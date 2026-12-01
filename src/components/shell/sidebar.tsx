@@ -17,6 +17,7 @@ import {
   ChevronDown,
   Sparkles,
   Archive,
+  Contact,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,8 @@ function navFor(
         // HÜE Prisma (estudio de prompts). Detrás de un flag mientras se prueba en la
         // rama: apagado se pinta como "Pronto", sin Link (ver `soon`).
         { key: "prisma", href: "/prisma", label: "HÜE Prisma", icon: Sparkles, soon: !prismaActivo(), accent: "spectrum" },
+        // Pool de Talentos (0103): actores para los planes de rodaje, de todos los clientes.
+        { key: "talentos", href: "/talentos", label: "Pool de Talentos", icon: Contact },
         { key: "performance", href: "/performance", label: "Performance", icon: GaugeCircle },
         { key: "entregas", href: "/entregas", label: "Entregas", icon: PackageCheck },
         // "Mi perfil" ya NO vive en la nav lateral (secciones de trabajo): las acciones
@@ -99,6 +102,7 @@ const RESERVED = new Set([
   "clientes",
   "mi-trabajo",
   "prisma",
+  "talentos",
   "performance",
   "workload",
   "entregas",
@@ -114,6 +118,7 @@ const RESERVED = new Set([
 function SidebarNav({
   role = DEFAULT_ROLE,
   prismaAcceso = false,
+  talentosAcceso = false,
   avisosCliente = null,
   vistaActual = null,
   onNavigate,
@@ -121,6 +126,8 @@ function SidebarNav({
   role?: ViewRole;
   /** Quien no tiene acceso a HÜE Prisma no lo ve en el menú (0090). */
   prismaAcceso?: boolean;
+  /** Igual para el Pool de Talentos (0103). */
+  talentosAcceso?: boolean;
   /** Los números rojos del cliente (0101); null para el equipo. */
   avisosCliente?: AvisosCliente | null;
   /** `?vista=` de la página (separa Portal de Archivo). */
@@ -153,7 +160,9 @@ function SidebarNav({
   // Filtrado por rol: en una vista previa el menú debe ENCOGER, que es
   // justamente lo que no se podía comprobar antes.
   const groups = navFor(clienteMostrado)
-    .map((g) => ({ ...g, items: g.items.filter((i) => canSee(role, i.key) && (i.key !== "prisma" || prismaAcceso)) }))
+    .map((g) => ({ ...g, items: g.items.filter(
+        (i) => canSee(role, i.key) && (i.key !== "prisma" || prismaAcceso) && (i.key !== "talentos" || talentosAcceso),
+      ) }))
     .filter((g) => g.items.length > 0);
 
   return (
@@ -299,15 +308,17 @@ function Nav(props: PropsNav) {
 export function Sidebar({
   role = DEFAULT_ROLE,
   prismaAcceso = false,
+  talentosAcceso = false,
   avisosCliente = null,
 }: {
   role?: ViewRole;
   prismaAcceso?: boolean;
+  talentosAcceso?: boolean;
   avisosCliente?: AvisosCliente | null;
 }) {
   return (
     <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col self-start bg-sidebar text-sidebar-foreground md:flex md:w-60">
-      <Nav role={role} prismaAcceso={prismaAcceso} avisosCliente={avisosCliente} />
+      <Nav role={role} prismaAcceso={prismaAcceso} talentosAcceso={talentosAcceso} avisosCliente={avisosCliente} />
     </aside>
   );
 }
@@ -319,10 +330,12 @@ export function Sidebar({
 export function MobileNav({
   role = DEFAULT_ROLE,
   prismaAcceso = false,
+  talentosAcceso = false,
   avisosCliente = null,
 }: {
   role?: ViewRole;
   prismaAcceso?: boolean;
+  talentosAcceso?: boolean;
   avisosCliente?: AvisosCliente | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -338,7 +351,13 @@ export function MobileNav({
         className="flex w-64 flex-col bg-sidebar p-0 text-sidebar-foreground [&>button]:top-5 [&>button]:text-sidebar-foreground/70"
       >
         <SheetTitle className="sr-only">Menú de navegación</SheetTitle>
-        <Nav role={role} prismaAcceso={prismaAcceso} avisosCliente={avisosCliente} onNavigate={() => setOpen(false)} />
+        <Nav
+          role={role}
+          prismaAcceso={prismaAcceso}
+          talentosAcceso={talentosAcceso}
+          avisosCliente={avisosCliente}
+          onNavigate={() => setOpen(false)}
+        />
       </SheetContent>
     </Sheet>
   );

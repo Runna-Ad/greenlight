@@ -2253,6 +2253,84 @@ console.log("\n▶ Revisor del cliente (0099): quién lo pone, cuándo y a quié
   eq("encendido sin usuario → todas (no esconde nada por error)", filtrarMias(items, rev, null, true).length, 3);
 }
 
+// ── 0103: Pool de Talentos ──
+console.log("\n▶ Pool de Talentos (lib/talentos)");
+{
+  const T = await import("../src/lib/talentos.ts");
+  const R = await import("../src/lib/roles.ts");
+  // Quién entra: leads y arriba con el interruptor; el Master siempre; especialista y cliente nunca.
+  ok("Master entra sin interruptor", R.tieneAccesoTalentos("master", false));
+  ok("admin con interruptor entra", R.tieneAccesoTalentos("admin", true));
+  ok("lead con interruptor entra", R.tieneAccesoTalentos("lead", true));
+  ok("lead sin interruptor no", !R.tieneAccesoTalentos("lead", false));
+  ok("especialista con interruptor no (sólo leads y arriba)", !R.tieneAccesoTalentos("creative", true));
+  ok("cliente nunca", !R.tieneAccesoTalentos("client", true));
+
+  eq("edad: cumple mañana todavía no", T.edad("2000-12-02", "2026-12-01"), 25);
+  eq("edad: cumple hoy", T.edad("2000-12-01", "2026-12-01"), 26);
+  eq("edad: sin fecha", T.edad(null, "2026-12-01"), null);
+  eq("edad: 29 de febrero en año no bisiesto", T.edad("2004-02-29", "2026-02-28"), 21);
+
+  const d = (disponibilidad, no_disponible_hasta = null) => ({ disponibilidad, no_disponible_hasta });
+  eq("«No» hasta hoy sigue en no", T.disponibilidadEfectiva(d("no", "2026-12-01"), "2026-12-01"), "no");
+  eq("«No» vuelve sola a «Sí» el día después", T.disponibilidadEfectiva(d("no", "2026-11-30"), "2026-12-01"), "si");
+  eq("congelado se queda congelado", T.disponibilidadEfectiva(d("congelado"), "2026-12-01"), "congelado");
+  ok("congelado no sale en el selector del plan", !T.elegibleParaPlan(d("congelado"), "2026-12-01"));
+  ok("«No» vencido sí sale en el selector", T.elegibleParaPlan(d("no", "2026-11-01"), "2026-12-01"));
+
+  ok("fecha que no existe", !T.fechaValida("2026-02-31"));
+  ok("fecha buena", T.fechaValida("2026-02-28"));
+
+  const DIDI = "11111111-1111-4111-8111-111111111111", CARD = "22222222-2222-4222-8222-222222222222";
+  const PREST = "33333333-3333-4333-8333-333333333333", FORD = "44444444-4444-4444-8444-444444444444";
+  const cuentas = [
+    { id: DIDI, name: "DiDi", marcas: [{ id: CARD, name: "Card" }, { id: PREST, name: "Préstamos" }] },
+    { id: FORD, name: "Ford", marcas: [] },
+  ];
+  const base = { nombres: " Jane ", apellidos: "Doe", fecha_nacimiento: "1999-05-04", genero: "mujer", demo_reel_url: "youtube.com/watch?v=1",
+    telefono: "55 2300 1682", tipos: ["ugc", "actor"], cuenta_clientes: [FORD, DIDI, "no-uuid"], cuenta_marcas: [CARD, CARD, FORD],
+    disponibilidad: "si", no_disponible_hasta: "2027-01-01" };
+  const r = T.limpiarTalento(base, cuentas, "2026-12-01");
+  ok("una tarjeta buena pasa", r.ok);
+  eq("recorta el nombre", r.fila.nombres, "Jane");
+  eq("al demo reel le pone https://", r.fila.demo_reel_url, "https://youtube.com/watch?v=1");
+  eq("sólo tipos conocidos", r.fila.tipos.join(), "ugc");
+  eq("DiDi (con marcas) no se aprueba entero; Ford sí", r.fila.cuenta_clientes.join(), FORD);
+  eq("marcas sin repetir y sólo marcas reales", r.fila.cuenta_marcas.join(), CARD);
+  eq("con «Sí» la fecha se ignora", r.fila.no_disponible_hasta, null);
+  ok("sin nombre no pasa", !T.limpiarTalento({ ...base, nombres: "  " }, cuentas, "2026-12-01").ok);
+  ok("nacido en el futuro no pasa", !T.limpiarTalento({ ...base, fecha_nacimiento: "2027-01-01" }, cuentas, "2026-12-01").ok);
+  ok("«No» sin fecha no pasa", !T.limpiarTalento({ ...base, disponibilidad: "no", no_disponible_hasta: "" }, cuentas, "2026-12-01").ok);
+  ok("«No» con fecha pasada no pasa", !T.limpiarTalento({ ...base, disponibilidad: "no", no_disponible_hasta: "2026-11-30" }, cuentas, "2026-12-01").ok);
+  ok("un demo reel con espacios no pasa", !T.limpiarTalento({ ...base, demo_reel_url: "no es link" }, cuentas, "2026-12-01").ok);
+  ok("un género inventado no pasa", !T.limpiarTalento({ ...base, genero: "x" }, cuentas, "2026-12-01").ok);
+
+  const t = (o) => ({ id: o.id ?? "x", nombres: "A", apellidos: null, fecha_nacimiento: null, genero: null, demo_reel_url: null, telefono: null,
+    tipos: [], cuenta_clientes: [], cuenta_marcas: [], disponibilidad: "si", no_disponible_hasta: null, foto_path: null, foto_url: null, ...o });
+  const F = T.FILTRO_VACIO;
+  ok("filtro DiDi incluye a quien tiene una marca de DiDi", T.pasaFiltro(t({ cuenta_marcas: [PREST] }), { ...F, clienteId: DIDI }, cuentas, "2026-12-01"));
+  ok("filtro DiDi › Card excluye a quien sólo tiene Préstamos", !T.pasaFiltro(t({ cuenta_marcas: [PREST] }), { ...F, clienteId: DIDI, marcaId: CARD }, cuentas, "2026-12-01"));
+  ok("filtro Ford incluye a quien tiene Ford", T.pasaFiltro(t({ cuenta_clientes: [FORD] }), { ...F, clienteId: FORD }, cuentas, "2026-12-01"));
+  ok("filtro Ford excluye a quien sólo tiene DiDi", !T.pasaFiltro(t({ cuenta_marcas: [CARD] }), { ...F, clienteId: FORD }, cuentas, "2026-12-01"));
+  ok("filtro «disponible» incluye un «No» vencido", T.pasaFiltro(t({ disponibilidad: "no", no_disponible_hasta: "2026-01-01" }), { ...F, disponibilidad: "si" }, cuentas, "2026-12-01"));
+  eq("Aliados con dos clientes lleva el cliente delante", T.nombresCuentas(t({ cuenta_clientes: [FORD], cuenta_marcas: [CARD] }), cuentas).join(), "DiDi Card,Ford");
+  eq("Aliados con un solo cliente: sólo la marca", T.nombresCuentas(t({ cuenta_marcas: [CARD] }), [cuentas[0]]).join(), "Card");
+
+  // Editar no borra aprobaciones que la tarjeta no enseña (marca apagada, cliente que estrenó marcas).
+  const APAGADA = "55555555-5555-4555-8555-555555555555";
+  const guardado = { cuenta_clientes: [FORD, DIDI], cuenta_marcas: [CARD, APAGADA] };
+  const r2 = T.conservarCuentasOcultas(guardado, { cuenta_clientes: [], cuenta_marcas: [PREST] }, cuentas);
+  eq("quitar Ford (visible) sí lo quita; DiDi entero (oculto) se queda", r2.cuenta_clientes.join(), DIDI);
+  eq("quitar Card (visible) sí la quita; la marca apagada se queda", r2.cuenta_marcas.join(), `${PREST},${APAGADA}`);
+
+  ok("un demo reel de más de 500 con https:// agregado no pasa", !T.limpiarTalento({ ...base, demo_reel_url: "a.co/" + "x".repeat(495) }, cuentas, "2026-12-01").ok);
+
+  const lista = [t({ id: "1", nombres: "Zoe", fecha_nacimiento: "2000-01-01" }), t({ id: "2", nombres: "ana", fecha_nacimiento: null }), t({ id: "3", nombres: "Álvaro", fecha_nacimiento: "1990-01-01" })];
+  eq("orden por nombre ignora acentos y mayúsculas", T.ordenarTalentos(lista, { campo: "nombres", dir: "asc" }, "2026-12-01").map((x) => x.id).join(), "3,2,1");
+  eq("orden por edad: sin edad al final", T.ordenarTalentos(lista, { campo: "edad", dir: "asc" }, "2026-12-01").map((x) => x.id).join(), "1,3,2");
+  eq("orden por edad descendente: sin edad sigue al final", T.ordenarTalentos(lista, { campo: "edad", dir: "desc" }, "2026-12-01").map((x) => x.id).join(), "3,1,2");
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

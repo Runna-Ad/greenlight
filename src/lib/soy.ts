@@ -26,6 +26,7 @@ export type Soy = {
   notify_slack: boolean;
   prisma_acceso: boolean;
   hue_creativo: boolean;
+  talentos_acceso: boolean;
 };
 
 /** The signed-in team member, or null (not signed in, or a client with no roster row). */

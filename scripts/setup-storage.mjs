@@ -38,6 +38,9 @@ const BUCKETS = [
   // la pide al leer un PSD). Sube el servidor, con el tipo que sale de leer sus bytes: las de Admin (hasta 4 MB, el
   // tope de Vercel) y las que trae de Google Fonts (variables de hasta 10 MB).
   { name: "greenlight-tipografias", public: false, fileSizeLimit: "10MB", allowedMimeTypes: ["font/otf", "font/ttf"] },
+  // Fotos del Pool de Talentos (0103): PRIVADO (son caras de personas reales). El navegador las achica antes de
+  // subirlas (una foto de 800 px pesa ~150 KB); sube el servidor y se leen por URL firmada.
+  { name: "greenlight-talentos", public: false, fileSizeLimit: "2MB", allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"] },
 ];
 
 // Cargar .env.local sin dependencias (los scripts de este repo no usan dotenv).

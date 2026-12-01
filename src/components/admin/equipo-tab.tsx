@@ -394,6 +394,22 @@ function MiembroCard({
           />
           HÜE Creativo
         </label>
+        {/* Pool de Talentos (0103): sólo Leads y arriba lo pueden usar, así que el
+            interruptor no sale para un especialista (no le serviría de nada). */}
+        {(m.role === "master" || m.role === "admin" || m.role === "lead") && (
+          <label
+            className="flex items-center gap-2 text-sm text-foreground"
+            title={m.role === "master" ? "El Master Builder siempre tiene acceso" : esMaster ? "Decide si esta persona ve y edita el Pool de Talentos" : "Sólo el Master Builder lo cambia"}
+          >
+            <Switch
+              checked={m.role === "master" || m.talentos_acceso}
+              disabled={!esMaster || m.role === "master"}
+              onCheckedChange={(v) => guardar(m.id, { talentos_acceso: v })}
+              aria-label={`Acceso de ${m.name} al Pool de Talentos`}
+            />
+            Pool de Talentos
+          </label>
+        )}
       </div>
     </div>
   );

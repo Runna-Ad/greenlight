@@ -1,5 +1,45 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-01 — Rama Producción · paso 1: Pool de Talentos (rama `feat/pool-talentos`, worktree ../greenlight-produccion)
+Next Step: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-storage.mjs --only greenlight-talentos`) en la base real, comprobar columna/tabla/bucket, LUEGO commit + push de la rama (la identidad lee `talentos_acceso`: código antes que migración = nadie entra en esa preview) → revisar la preview como Master.
+
+**2026-12-01, «Yes, add it» de Pedro:** 0103 APLICADA (`migrate.mjs --only 20261201120001 --project-ref …`; ledger ✓, tabla vacía con RLS, anon/authenticated sin lectura, interruptor en 6 admins + 2 leads) y bucket privado `greenlight-talentos` creado (2 MB, png/jpeg/webp). Rama pusheada para la preview.
+**Estado 2026-12-01:** código hecho en el worktree. 0103 sigue libre en prod (último 0102). En prod sólo hay un cliente activo: DiDi (Card, Préstamos); el backfill prende el Pool a 6 admins + 2 leads.
+- [x] D1 migración 0103 + bucket en setup-storage — `npm run test:db` 926/0 (bloque 0103: 13 chequeos + candado anon/authenticated)
+- [x] D2 página /talentos + tarjeta (código) — sin ver en navegador todavía (no hay base en local)
+- [x] D3 puerta única `tieneAccesoTalentos` (menú, página, acciones, fotos firmadas 15 min) — test-lib 1037/0
+- [x] D4 `npm test` exit 0 · tsc 0 · eslint 0 · next build 0
+- [x] Revisión (3 revisores): arreglados 4 serios (tarjeta con «No» vencido no guardaba; error de red perdía la tarjeta; editar borraba aprobaciones de marcas apagadas; carrera de fotos → update condicionado a updated_at) + seguridad (foto re-codificada con sharp: sin GPS, probado 3000×2000 con GPS → 800×533 sin EXIF; bajar de Lead apaga el Pool; revoke explícito) + 14 de diseño/accesibilidad.
+- [ ] NO arreglado (anotado): todo el Pool se lee y se firma en cada visita (bien para cientos, no para miles); sin límite de escrituras por persona; foco al cerrar la tarjeta sin probar.
+- [ ] Revisar en la preview como Master: agregar, editar, foto, filtro DiDi › Card, Congelado, eliminar; y que un lead sin interruptor no ve el menú.
+
+**Decisiones de Pedro (2026-12-01, en el chat), para todo Producción:**
+- P1 Sólo las ideas Real (video) pasan a Producción.
+- P2 Admin y Master: interruptor Creativo | Producción arriba del Tablero.
+- P3 Menú de alguien de Producción: Tablero, Briefs y Pool de Talentos. Pool de Talentos se prende/apaga por persona, igual que HÜE Prisma.
+- P4 El Lead de Producción asigna a cada tarea.
+- P5 Ideas Greenlit → Planes de Rodaje con un botón.
+- P6 Plan empezado en WiP Creativo: la tarjeta se queda ahí con pastilla «plan iniciado» hasta Greenlit.
+- P7 Revisión de diálogos: comparación de texto (sin IA). NUNCA cambia sola: enseña lo que tiene el plan y lo aprobado; el usuario decide cambiar o dejar. Si deja como está → aviso de Slack al Lead («está cambiando el guion»).
+- P8 Se copian también los encabezados de plano.
+- P9 Comentarios por plano: botón «Agregar comentario» junto a cada plano abre su caja, atada a ese plano.
+- P10 Locación: lista guardada que crece (nombre + link de Maps).
+- P11 «ACTRIZ 1» se queda como está (sin ligarlo al talento).
+- P12 Ignorar la lista de pendientes de la imagen 2.
+- P13 PDF carta: siempre intentar una hoja; 2 hojas sólo si no hay forma.
+- P14 Pool en el menú GENERAL, para todos los clientes. Filtro por cliente y luego marca (DiDi → Préstamos, Card…); cliente sin marcas = una sola casilla (Ford, Quiksilver). Las «Cuentas aprobadas» salen de los clientes/marcas activos de Greenlight.
+- P16 Lo ven Leads y arriba; nunca clientes.
+- P17 «No (hasta fecha)» vuelve sola a «Sí» pasada la fecha. Congelado: oculto en el selector del plan; en el Pool se ve con pastilla «Congelado».
+- Nomenclatura: FS, AS, MS, MCU, CU, ECU (la del texto, no la del mockup).
+- Orden: 1) Pool de Talentos 2) Tablero Producción y columnas 3) Editor del plan + PDF + revisión.
+
+**DONE del paso 1:**
+- D1 Migración: tabla de talentos (nombres, apellidos, fecha de nacimiento, género, demo reel, teléfono, tipos, cuentas aprobadas cliente/marca, disponibilidad sí/no-hasta/congelado, foto), bucket privado de fotos, interruptor por persona. Prueba: `npm run test:db`.
+- D2 Página Pool de Talentos (menú GENERAL): tabla con foto, orden por nombre/apellido/edad, filtro, paginación, botón «Agregar Talento» abre la tarjeta del mockup; editar y eliminar. Prueba: preview como Master.
+- D3 Puerta: sólo Leads y arriba con el interruptor prendido; clientes nunca (página, acciones y fotos). Prueba: tests + preview.
+- D4 `npm test`, tsc, eslint, `next build` en verde.
+- No hago: tablero de Producción ni plan de rodaje (pasos 2 y 3).
+
 ## ✅ 2026-11-19 — Carpeta de Drive por paquete + Entregas por paquete + Archivo del cliente (0100 APLICADA; EN VIVO main af01720, rollback dpl_ES1qE4ZvwVhAzynEppGfXCK1pTkF)
 **Pedro:** sólo un link a Google Drive (el cliente revisa que todo esté, en orden y bien nombrado), no una descarga. El link existe después de Greenlit: se pone en Briefs mientras el paquete sigue ahí, o en Entregas después. Entregas se ve como Briefs con la pastilla Greenlit, sólo paquetes aprobados. Cliente: el paquete aparece en su Archivo al aprobarse; «Carpeta en preparación» hasta que haya link.
 - [x] 0100 `paquetes.drive_url` (sólo https) + drive_por/drive_at — aplicada en vivo con `migrate.mjs --only` (columna vacía; main no la lee)

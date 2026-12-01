@@ -392,7 +392,8 @@ for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reserva
 }
 // 0098: los tokens de Slack (cifrados), las ligas de instalación y los interruptores sólo los
 // toca el servidor: ni anon ni alguien con sesión los lee ni los escribe.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales"]) {
+// 0103: el Pool de Talentos (teléfonos, fechas de nacimiento) igual: sólo el servidor.
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -3806,6 +3807,34 @@ console.log("\n▶ 0099 — revisor del cliente");
      await scalar(`select coalesce(revisor_cliente_id::text,'null') || '/' || coalesce(revisor_cliente_por::text,'null') from produccion.ideas where id=$1`, [I]), "null/null");
   ok("la tarea sigue viva", Number(await scalar(`select count(*) from produccion.ideas where id=$1`, [I])) === 1);
   await db.query(`update produccion.ideas set revisor_cliente_at=null where id=$1`, [I]);
+}
+
+// ── 0103: Pool de Talentos ──
+console.log("\n▶ 0103 — Pool de Talentos");
+{
+  const idNuevo = await scalar(`insert into produccion.track_members (name, track) values ('Prueba Talentos', 'real') returning id`);
+  eq("una persona nueva entra sin acceso al Pool", await scalar(`select talentos_acceso from produccion.track_members where id = $1`, [idNuevo]), false);
+  await db.query(`delete from produccion.track_members where id = $1`, [idNuevo]);
+
+  const T = await scalar(`insert into produccion.talentos (nombres, apellidos, tipos) values ('Jane', 'Doe', '{ugc,inhouse}') returning id`);
+  eq("un talento nuevo nace disponible", await scalar(`select disponibilidad from produccion.talentos where id = $1`, [T]), "si");
+  const falla = async (sql, params) => { try { await db.query(sql, params); return false; } catch { return true; } };
+  ok("nombre vacío se rechaza", await falla(`insert into produccion.talentos (nombres) values ('  ')`));
+  ok("un tipo inventado se rechaza", await falla(`update produccion.talentos set tipos = '{actor}' where id = $1`, [T]));
+  ok("un género inventado se rechaza", await falla(`update produccion.talentos set genero = 'x' where id = $1`, [T]));
+  ok("«No» sin fecha se rechaza", await falla(`update produccion.talentos set disponibilidad = 'no' where id = $1`, [T]));
+  ok("fecha con «Sí» se rechaza", await falla(`update produccion.talentos set no_disponible_hasta = '2030-01-01' where id = $1`, [T]));
+  ok("«No» con fecha pasa", !(await falla(`update produccion.talentos set disponibilidad = 'no', no_disponible_hasta = '2030-01-01' where id = $1`, [T])));
+  ok("una ruta de foto fuera de talentos/ se rechaza", await falla(`update produccion.talentos set foto_path = '../x.jpg' where id = $1`, [T]));
+  ok("una ruta de foto buena pasa", !(await falla(`update produccion.talentos set foto_path = 'talentos/0f8fad5b-d9cb-469f-a165-70867728950e.jpg' where id = $1`, [T])));
+  ok("un demo reel que no es web se rechaza", await falla(`update produccion.talentos set demo_reel_url = 'javascript:alert(1)' where id = $1`, [T]));
+  const antes = await scalar(`select updated_at::text from produccion.talentos where id = $1`, [T]);
+  await db.query(`select pg_sleep(0.01)`);
+  await db.query(`update produccion.talentos set telefono = '55-23-00-16-82' where id = $1`, [T]);
+  ok("updated_at se mueve al editar", (await scalar(`select updated_at::text from produccion.talentos where id = $1`, [T])) !== antes);
+  const q0103 = await scalar(`select string_agg(qual, ' ') from pg_policies where schemaname = 'produccion' and tablename = 'talentos'`);
+  ok("0103: la política directa es sólo del master", /master/.test(q0103) && !/lead|creative|client/.test(q0103));
+  await db.query(`delete from produccion.talentos where id = $1`, [T]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

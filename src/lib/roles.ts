@@ -71,12 +71,16 @@ export type NavKey =
   | "portal-archivo"
   // HÜE Prisma: el estudio de prompts (imagen/video/edición). Lo ve todo el equipo
   // interno — es una herramienta de trabajo, no de administración. El cliente no.
-  | "prisma";
+  | "prisma"
+  // Pool de Talentos (0103): la base de actores de Producción, para todos los clientes.
+  // Leads y arriba, con interruptor por persona (Pedro 2026-12-01). Nunca clientes.
+  | "talentos";
 
 const NAV_ALL: NavKey[] = [
   "clientes",
   "mi-trabajo",
   "prisma",
+  "talentos",
   "performance",
   "tablero",
   "briefs",
@@ -103,6 +107,7 @@ const NAV_BY_ROLE: Record<ViewRole, NavKey[]> = {
     "clientes",
     "mi-trabajo",
     "prisma",
+    "talentos",
     "performance",
     "tablero",
     "briefs",
@@ -183,6 +188,13 @@ export const tieneHueCreativo = (role: ViewRole, acceso: boolean | null | undefi
   canMoveStatus(role) && (role === "master" || acceso === true);
 
 export const MSG_SIN_HUE_CREATIVO = "No tienes acceso a HÜE Creativo. Pídeselo a tu Master Builder.";
+
+/** Pool de Talentos (0103): leads y arriba (`canSee`), persona por persona como Prisma. El Master
+ *  siempre entra. FUENTE ÚNICA para el menú, la página, las acciones y las fotos. */
+export const tieneAccesoTalentos = (role: ViewRole, acceso: boolean | null | undefined): boolean =>
+  canSee(role, "talentos") && (role === "master" || acceso === true);
+
+export const MSG_SIN_ACCESO_TALENTOS = "No tienes acceso al Pool de Talentos. Pídeselo a tu Master Builder.";
 
 /**
  * Quién entra al H.Ü.E HUB. Sólo el Master Builder — el HUB entrena y mide a

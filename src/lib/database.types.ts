@@ -59,6 +59,7 @@ export type Profile = {
   notify_slack: boolean;
   prisma_acceso: boolean;
   hue_creativo: boolean;
+  talentos_acceso: boolean;
   active: boolean;
 };
 

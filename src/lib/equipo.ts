@@ -41,6 +41,8 @@ export type MiembroRow = {
   prisma_acceso: boolean;
   /** ¿Puede crear guión y copy con H.Ü.E? (0092). Lo decide el Master; para leerlo usa `tieneHueCreativo`. */
   hue_creativo: boolean;
+  /** ¿Puede usar el Pool de Talentos? (0103). Lo decide el Master; para leerlo usa `tieneAccesoTalentos`. */
+  talentos_acceso: boolean;
   /** Tareas NO terminales asignadas a esta persona (el badge de carga). */
   carga: number;
 };
