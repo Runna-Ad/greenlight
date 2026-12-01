@@ -274,7 +274,8 @@ export function TarjetaTalento({
               ) : (
                 <div key={c.id} className="flex flex-col gap-1.5">
                   <span className="text-xs font-semibold text-foreground">{c.name}</span>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pl-1">
+                  {/* Las marcas van juntas, una tras otra (en una rejilla de 2 se iban a los extremos). */}
+                  <div className="flex flex-wrap gap-x-6 gap-y-1.5 pl-1">
                     {c.marcas.map((m) => (
                       <Casilla key={m.id} etiqueta={m.name} marcada={v.cuenta_marcas.includes(m.id)} onCambio={(on) => alternar("cuenta_marcas", m.id, on)} />
                     ))}
