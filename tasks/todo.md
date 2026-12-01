@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
-## 🔨 2026-12-01 — Rama Producción · paso 1: Pool de Talentos (rama `feat/pool-talentos`, worktree ../greenlight-produccion)
-Next Step (2026-12-01, tarde): esperar «ship it» de Pedro para llevar feat/pool-talentos a main; después, paso 2 (Tablero Producción). — Viejo: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-storage.mjs --only greenlight-talentos`) en la base real, comprobar columna/tabla/bucket, LUEGO commit + push de la rama (la identidad lee `talentos_acceso`: código antes que migración = nadie entra en esa preview) → revisar la preview como Master.
+## ✅ 2026-12-01 — Rama Producción · paso 1: Pool de Talentos (EN VIVO main 71db0ea, 0103 aplicada; rollback dpl_4omLsZW4zE9MSFWMp2rPKgqmvBB8)
+Next Step: paso 2, Tablero de Producción (columnas WiP Creativo → Handover Arte, sólo ideas Real, interruptor Creativo | Producción para admin/master). Empezar con la propuesta de cómo guardar la etapa de producción. — Viejo: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-storage.mjs --only greenlight-talentos`) en la base real, comprobar columna/tabla/bucket, LUEGO commit + push de la rama (la identidad lee `talentos_acceso`: código antes que migración = nadie entra en esa preview) → revisar la preview como Master.
 
 **2026-12-01, «Yes, add it» de Pedro:** 0103 APLICADA (`migrate.mjs --only 20261201120001 --project-ref …`; ledger ✓, tabla vacía con RLS, anon/authenticated sin lectura, interruptor en 6 admins + 2 leads) y bucket privado `greenlight-talentos` creado (2 MB, png/jpeg/webp). Rama pusheada para la preview.
 **Estado 2026-12-01:** código hecho en el worktree. 0103 sigue libre en prod (último 0102). En prod sólo hay un cliente activo: DiDi (Card, Préstamos); el backfill prende el Pool a 6 admins + 2 leads.
@@ -14,7 +14,7 @@ Next Step (2026-12-01, tarde): esperar «ship it» de Pedro para llevar feat/poo
 - [x] Preview como Master 2026-12-01 (87c5c99): agregar con foto (fila + JPEG 8 KB en el bucket, link con https:// agregado, edad 27), editar (Congelado + Préstamos + foto nueva: el bucket queda sólo con la nueva), filtro DiDi › Card = 1 y «Disponible» = 0 con «Limpiar filtro», Equipo: 10 interruptores (2 Master bloqueados + 6 admins + 2 leads), eliminar con confirmación (BD 0, bucket 0). Consola sin errores con clics reales.
 - [x] Bug hallado en el navegador y arreglado (87c5c99): Guardar no hacía nada con un link escrito sin https:// (validación del navegador de `type=url`).
 - [ ] Sin probar con su propia sesión: un lead sin interruptor y un especialista (cubierto por test-lib, no en navegador).
-- [ ] «Ship it» de Pedro → merge a main. La base ya tiene 0103 y el bucket, así que main puede salir sin otro paso de base.
+- [x] EN VIVO 2026-12-01 con «yes tighten it, then ship it» de Pedro: marcas juntas en la tarjeta (71db0ea, hueco 24 px medido en la preview), npm test exit 0 + build 0 sobre 71db0ea, main 822b68d → 71db0ea (fast-forward), deploy dpl_B1Wu35nyUDtighspJT4Aj5n8pLDU Ready con greenlight.runna.agency. Revisado en vivo: /talentos carga (0 talentos), /didi/tablero 16 tareas, consola limpia. **Para volver:** dpl_4omLsZW4zE9MSFWMp2rPKgqmvBB8 (main 822b68d); 0103 y el bucket se pueden quedar (main viejo no los lee).
 
 **Decisiones de Pedro (2026-12-01, en el chat), para todo Producción:**
 - P1 Sólo las ideas Real (video) pasan a Producción.
