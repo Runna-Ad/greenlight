@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 🔨 2026-12-01 — Rama Producción · paso 1: Pool de Talentos (rama `feat/pool-talentos`, worktree ../greenlight-produccion)
-Next Step: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-storage.mjs --only greenlight-talentos`) en la base real, comprobar columna/tabla/bucket, LUEGO commit + push de la rama (la identidad lee `talentos_acceso`: código antes que migración = nadie entra en esa preview) → revisar la preview como Master.
+Next Step (2026-12-01, tarde): esperar «ship it» de Pedro para llevar feat/pool-talentos a main; después, paso 2 (Tablero Producción). — Viejo: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-storage.mjs --only greenlight-talentos`) en la base real, comprobar columna/tabla/bucket, LUEGO commit + push de la rama (la identidad lee `talentos_acceso`: código antes que migración = nadie entra en esa preview) → revisar la preview como Master.
 
 **2026-12-01, «Yes, add it» de Pedro:** 0103 APLICADA (`migrate.mjs --only 20261201120001 --project-ref …`; ledger ✓, tabla vacía con RLS, anon/authenticated sin lectura, interruptor en 6 admins + 2 leads) y bucket privado `greenlight-talentos` creado (2 MB, png/jpeg/webp). Rama pusheada para la preview.
 **Estado 2026-12-01:** código hecho en el worktree. 0103 sigue libre en prod (último 0102). En prod sólo hay un cliente activo: DiDi (Card, Préstamos); el backfill prende el Pool a 6 admins + 2 leads.
@@ -11,7 +11,10 @@ Next Step: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-
 - [x] D4 `npm test` exit 0 · tsc 0 · eslint 0 · next build 0
 - [x] Revisión (3 revisores): arreglados 4 serios (tarjeta con «No» vencido no guardaba; error de red perdía la tarjeta; editar borraba aprobaciones de marcas apagadas; carrera de fotos → update condicionado a updated_at) + seguridad (foto re-codificada con sharp: sin GPS, probado 3000×2000 con GPS → 800×533 sin EXIF; bajar de Lead apaga el Pool; revoke explícito) + 14 de diseño/accesibilidad.
 - [ ] NO arreglado (anotado): todo el Pool se lee y se firma en cada visita (bien para cientos, no para miles); sin límite de escrituras por persona; foco al cerrar la tarjeta sin probar.
-- [ ] Revisar en la preview como Master: agregar, editar, foto, filtro DiDi › Card, Congelado, eliminar; y que un lead sin interruptor no ve el menú.
+- [x] Preview como Master 2026-12-01 (87c5c99): agregar con foto (fila + JPEG 8 KB en el bucket, link con https:// agregado, edad 27), editar (Congelado + Préstamos + foto nueva: el bucket queda sólo con la nueva), filtro DiDi › Card = 1 y «Disponible» = 0 con «Limpiar filtro», Equipo: 10 interruptores (2 Master bloqueados + 6 admins + 2 leads), eliminar con confirmación (BD 0, bucket 0). Consola sin errores con clics reales.
+- [x] Bug hallado en el navegador y arreglado (87c5c99): Guardar no hacía nada con un link escrito sin https:// (validación del navegador de `type=url`).
+- [ ] Sin probar con su propia sesión: un lead sin interruptor y un especialista (cubierto por test-lib, no en navegador).
+- [ ] «Ship it» de Pedro → merge a main. La base ya tiene 0103 y el bucket, así que main puede salir sin otro paso de base.
 
 **Decisiones de Pedro (2026-12-01, en el chat), para todo Producción:**
 - P1 Sólo las ideas Real (video) pasan a Producción.

@@ -3661,3 +3661,10 @@ Pick up next: try a real Drive and Frame.io save; watch the first DiDi user's re
 Pedro: the Frame.io link is used constantly, at different moments, so it must always be visible. Now the team sees and edits it in Modo Lectura and Modo Edición and on any task status (guardarIntake lets `entrega_url` through on closed statuses). Clients unchanged: open only, once a link exists. Branch feat/paquete-drive be4b393, tests/build pass; not live yet.
 Pick up next: check the preview in Modo Lectura, then Pedro's «ship it». Main has local doc commits, so ship by cherry-picking be4b393.
 LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4sgd7gGCgJpCTuM1 Ready; checked live in Modo Lectura on APPBFMOMCHAT. Rollback: dpl_3vi6fTapetqcuCSZbxQTchdSe8qU.
+
+## 2026-12-01 Session — Rama Producción, paso 1: Pool de Talentos (preview, 0103 APLICADA)
+**What we did:** Pedro mandó el plan de Producción (3 imágenes + texto de Planes de Rodaje) y contestó 17 preguntas (P1-P17 en tasks/todo.md, arriba). Construido el Pool de Talentos: menú General, Leads y arriba con interruptor por persona (Master siempre, clientes nunca), tabla con foto/orden/filtro cliente › marca/páginas, tarjeta agregar/editar/eliminar, foto re-codificada sin GPS, disponibilidad Sí / No hasta / Congelado.
+**Current state:** rama feat/pool-talentos (worktree ../greenlight-produccion), 87c5c99 en su preview. 0103 aplicada y bucket greenlight-talentos creado con el «Yes, add it» de Pedro. Probado en la preview como Master (agregar, editar, foto, filtro, Equipo, eliminar; BD y bucket quedaron en 0). La vida real (main) NO cambió.
+**Decisions made:** Cuentas aprobadas = clientes/marcas activos de Greenlight (hoy sólo DiDi Card y Préstamos). Interruptor arranca prendido para 6 admins + 2 leads (Pedro eligió esa opción). Bajar de Lead apaga el Pool.
+**Pick up next session:** «ship it» → merge a main (la base ya está lista). Luego paso 2: Tablero de Producción (columnas y movimientos por fecha).
+**Environment changes:** bucket privado greenlight-talentos (2 MB, png/jpeg/webp); columna track_members.talentos_acceso; tabla produccion.talentos.
