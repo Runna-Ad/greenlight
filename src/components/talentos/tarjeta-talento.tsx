@@ -187,6 +187,9 @@ export function TarjetaTalento({
   return (
     <form
       className="flex flex-col gap-5"
+      // La tarjeta valida sola (limpiarTalento): la del navegador bloqueaba en silencio un link
+      // escrito sin https:// («youtube.com/…»), que la tarjeta sí acepta y completa.
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         guardar();
@@ -247,7 +250,7 @@ export function TarjetaTalento({
           </select>
         </Campo>
         <Campo etiqueta="Link a demo reel" htmlFor={`${id}-reel`} ancho>
-          <Input id={`${id}-reel`} type="url" inputMode="url" placeholder="https://" value={v.demo_reel_url} onChange={(e) => poner("demo_reel_url", e.target.value)} maxLength={500} className="h-9 text-sm" />
+          <Input id={`${id}-reel`} type="text" inputMode="url" placeholder="https://" value={v.demo_reel_url} onChange={(e) => poner("demo_reel_url", e.target.value)} maxLength={500} className="h-9 text-sm" />
         </Campo>
         <Campo etiqueta="Teléfono de contacto" htmlFor={`${id}-tel`} ancho>
           <Input id={`${id}-tel`} type="tel" inputMode="tel" value={v.telefono} onChange={(e) => poner("telefono", e.target.value)} maxLength={40} className="h-9 text-sm" />
@@ -353,7 +356,7 @@ function Campo({ etiqueta, htmlFor, ancho, children }: { etiqueta: string; htmlF
 function Casilla({ etiqueta, marcada, onCambio }: { etiqueta: string; marcada: boolean; onCambio: (on: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-      <Checkbox checked={marcada} onCheckedChange={(c) => onCambio(c === true)} />
+      <Checkbox checked={marcada} onCheckedChange={(c) => onCambio(c === true)} aria-label={etiqueta} />
       {etiqueta}
     </label>
   );
