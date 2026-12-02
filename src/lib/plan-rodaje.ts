@@ -272,7 +272,13 @@ export function detalleDejados(difs: Diferencia[], aprobada: boolean): string {
 
 // ── Locación y talentos ────────────────────────────────────────────────────────
 
-export function limpiarLocacion(nombre: unknown, url: unknown): { ok: true; nombre: string; maps_url: string | null } | { ok: false; error: string } {
+export const MAX_DIRECCION = 300;
+
+export function limpiarLocacion(
+  nombre: unknown,
+  url: unknown,
+  direccion: unknown,
+): { ok: true; nombre: string; maps_url: string | null; direccion: string | null } | { ok: false; error: string } {
   const n = typeof nombre === "string" ? nombre.replace(/\s+/g, " ").trim() : "";
   if (!n) return { ok: false, error: "Escribe el nombre de la locación." };
   if (n.length > 120) return { ok: false, error: "El nombre de la locación es demasiado largo." };
@@ -285,7 +291,34 @@ export function limpiarLocacion(nombre: unknown, url: unknown): { ok: true; nomb
       return { ok: false, error: "El link de Google Maps no parece una dirección web." };
     }
   }
-  return { ok: true, nombre: n, maps_url: u || null };
+  const dir = typeof direccion === "string" ? direccion.replace(/\s+/g, " ").trim() : "";
+  if (dir.length > MAX_DIRECCION) return { ok: false, error: "La dirección es demasiado larga." };
+  return { ok: true, nombre: n, maps_url: u || null, direccion: dir || null };
+}
+
+/** Un link corto de Google Maps: lo único que el servidor abre para leer la dirección. */
+export const esLinkCorto = (url: string): boolean =>
+  URL.canParse(url) && new URL(url).protocol === "https:" && new URL(url).host === "maps.app.goo.gl";
+
+/** La dirección de la calle que trae un link LARGO de Google Maps. Un negocio («Centro de Servicio X»)
+ *  no es una dirección: pide un número y una coma. */
+export function direccionEnLink(url: string): string | null {
+  if (!URL.canParse(url)) return null;
+  const u = new URL(url);
+  if (!/^(www\.|maps\.)?google\.(com|[a-z]{2}|com?\.[a-z]{2})$/.test(u.hostname)) return null;
+  let t = u.searchParams.get("q") ?? "";
+  const m = /\/maps\/place\/([^/]+)/.exec(u.pathname);
+  if (m) {
+    try {
+      t = decodeURIComponent(m[1].replace(/\+/g, " "));
+    } catch {
+      return null;
+    }
+  }
+  t = t.replace(/\s+/g, " ").trim();
+  // «19.34,-99.18» son coordenadas, no una dirección.
+  if (!/\d/.test(t) || !t.includes(",") || !/\p{L}{3}/u.test(t) || t.length > MAX_DIRECCION) return null;
+  return t;
 }
 
 /** ¿Aprobado para la cuenta de esta tarea? Con marca, por esa marca (o el cliente entero, si no tiene marcas). */

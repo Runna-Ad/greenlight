@@ -12,7 +12,7 @@ export type DatosPdf = {
   notaGuion: string | null;
   plataformas: string[];
   duracion: string;
-  locacion: { nombre: string; maps_url: string | null } | null;
+  locacion: { nombre: string; maps_url: string | null; direccion: string | null } | null;
   /** "17/12/2026" y "11:00 am", ya escritas. */
   fecha: string | null;
   hora: string | null;
@@ -70,7 +70,6 @@ function estilos(k: number) {
     rotulo: { fontFamily: "Helvetica-Bold", fontSize: pt(8.5), marginBottom: pt(3) },
     chico: { fontSize: pt(8), color: GRIS },
     link: { fontSize: pt(8.5), color: "#1a56db", textDecoration: "underline" },
-    direccion: { fontSize: pt(7.5), color: GRIS, textDecoration: "none" },
     talento: { width: pt(50), alignItems: "center", marginRight: pt(3) },
     talentoTexto: { fontSize: pt(7), textAlign: "center" },
     foto: { width: pt(32), height: pt(32), borderRadius: pt(16), objectFit: "cover" },
@@ -104,18 +103,13 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
         <View style={s.cab}>
           <View style={[s.cabCol, { width: "25%" }]}>
             <Text style={s.rotulo}>{enColumna(d.locacion?.nombre, 24) || "Locación por definir"}</Text>
-            {/* Link de verdad: el texto solo lo adivina el visor, y de una dirección partida agarra un renglón.
-                Por eso se escribe sin https://: que nadie adivine encima. */}
+            {/* Link de verdad: si sólo fuera texto, el visor adivina y de un link partido agarra un renglón. */}
             {d.locacion?.maps_url ? (
-              <>
-                <Link src={d.locacion.maps_url} style={s.link}>
-                  Abrir en Google Maps
-                </Link>
-                <Link src={d.locacion.maps_url} style={s.direccion}>
-                  {enColumna(d.locacion.maps_url.replace(/^https?:\/\//i, ""), 28)}
-                </Link>
-              </>
+              <Link src={d.locacion.maps_url} style={s.link}>
+                Abrir en Google Maps
+              </Link>
             ) : null}
+            {d.locacion?.direccion ? <Text style={s.chico}>{enColumna(d.locacion.direccion, 28)}</Text> : null}
             <Text style={{ marginTop: 3 * k }}>{[d.fecha ?? "Fecha por definir", d.hora].filter(Boolean).join(" · ")}</Text>
           </View>
           <View style={s.cabCol}>

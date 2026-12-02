@@ -8,6 +8,7 @@ import { contextoProduccion, type ContextoProduccion } from "@/lib/produccion-co
 import { despacharAvisos } from "@/lib/notif-dispatch";
 import { elegibleParaPlan } from "@/lib/talentos";
 import {
+  COLUMNAS_LOCACION,
   cargarLocaciones,
   crearPlanSiFalta,
   diaDeTalentos,
@@ -21,6 +22,8 @@ import {
 import {
   aplicarDecisiones,
   detalleDejados,
+  direccionEnLink,
+  esLinkCorto,
   limpiarLocacion,
   limpiarPlan,
   type Decision,
@@ -158,43 +161,66 @@ export type LocacionResultado = { ok: true; locacion: Locacion; yaExistia: boole
 const llaveLocacion = (n: string): string => n.replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
- * `id` null = una nueva para la lista compartida; si el nombre ya existe se usa esa (y sólo se le
- * completa el link si no tenía). Con `id` = cambiar o quitar el link de esa locación.
+ * La dirección de la calle que trae un link de Google Maps, o null. De un link corto sólo se lee a
+ * dónde manda (no se sigue, y no se abre ningún otro sitio); si Google no contesta, se escribe a mano.
  */
-export async function guardarLocacion(ideaId: string, id: string | null, nombre: string, mapsUrl: string): Promise<LocacionResultado> {
+export async function direccionDelLink(ideaId: string, mapsUrl: string): Promise<string | null> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return null;
+  const limpio = limpiarLocacion("x", mapsUrl, "");
+  if (!limpio.ok || !limpio.maps_url) return null;
+  if (!esLinkCorto(limpio.maps_url)) return direccionEnLink(limpio.maps_url);
+  try {
+    const res = await fetch(limpio.maps_url, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(5000) });
+    return direccionEnLink(res.headers.get("location") ?? "");
+  } catch (e) {
+    console.error("[plan-rodaje] dirección del link:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * `id` null = una nueva para la lista compartida; si el nombre ya existe se usa esa (y sólo se le
+ * completa el link o la dirección que no tenía). Con `id` = cambiar o quitar los de esa locación.
+ */
+export async function guardarLocacion(ideaId: string, id: string | null, nombre: string, mapsUrl: string, direccion: string): Promise<LocacionResultado> {
   const r = await contextoProduccion(ideaId);
   if (!r.ok) return r;
   if (id !== null && (typeof id !== "string" || !UUID.test(id))) return { ok: false, error: "Locación no válida." };
-  const limpio = limpiarLocacion(nombre, mapsUrl);
+  const limpio = limpiarLocacion(nombre, mapsUrl, direccion);
   if (!limpio.ok) return limpio;
   const db = supabaseAdmin();
   const falla = (m: string | undefined): LocacionResultado => {
     console.error("[plan-rodaje] locación:", m);
     return { ok: false, error: "No se pudo guardar la locación. Intenta de nuevo." };
   };
-  const ponerLink = async (ya: Locacion, yaExistia: boolean): Promise<LocacionResultado> => {
+  const poner = async (ya: Locacion, cambio: Pick<Locacion, "maps_url" | "direccion">, yaExistia: boolean): Promise<LocacionResultado> => {
     const { error } = await db
       .from("locaciones")
-      .update({ maps_url: limpio.maps_url, actualizado_por: r.c.memberId, updated_at: new Date().toISOString() })
+      .update({ ...cambio, actualizado_por: r.c.memberId, updated_at: new Date().toISOString() })
       .eq("id", ya.id);
     if (error) return falla(error.message);
-    return { ok: true, locacion: { ...ya, maps_url: limpio.maps_url }, yaExistia };
+    return { ok: true, locacion: { ...ya, ...cambio }, yaExistia };
   };
 
   if (id !== null) {
-    const { data: ya, error } = await db.from("locaciones").select("id, nombre, maps_url").eq("id", id).maybeSingle<Locacion>();
+    const { data: ya, error } = await db.from("locaciones").select(COLUMNAS_LOCACION).eq("id", id).maybeSingle<Locacion>();
     if (error) return falla(error.message);
     if (!ya) return { ok: false, error: "Esa locación ya no existe. Recarga la página." };
-    if (ya.maps_url === limpio.maps_url) return { ok: true, locacion: ya, yaExistia: false };
-    // La lista es de todos los clientes: un link ya puesto sólo lo cambia quien manda.
-    if (ya.maps_url && !r.c.manda) return { ok: false, error: "Sólo el Lead de Producción cambia el link de una locación." };
-    return ponerLink(ya, false);
+    const cambio = { maps_url: limpio.maps_url, direccion: limpio.direccion };
+    const distinto = (k: "maps_url" | "direccion") => ya[k] !== cambio[k];
+    if (!distinto("maps_url") && !distinto("direccion")) return { ok: true, locacion: ya, yaExistia: false };
+    // La lista es de todos los clientes: lo ya puesto sólo lo cambia quien manda.
+    if (!r.c.manda && ((ya.maps_url && distinto("maps_url")) || (ya.direccion && distinto("direccion")))) {
+      return { ok: false, error: "Sólo el Lead de Producción cambia el link o la dirección de una locación." };
+    }
+    return poner(ya, cambio, false);
   }
 
   const nueva = await db
     .from("locaciones")
-    .insert({ nombre: limpio.nombre, maps_url: limpio.maps_url, creado_por: r.c.memberId })
-    .select("id, nombre, maps_url")
+    .insert({ nombre: limpio.nombre, maps_url: limpio.maps_url, direccion: limpio.direccion, creado_por: r.c.memberId })
+    .select(COLUMNAS_LOCACION)
     .maybeSingle<Locacion>();
   if (nueva.data) return { ok: true, locacion: nueva.data, yaExistia: false };
   // 23505 = ya existe con ese nombre (sin importar mayúsculas): se usa esa.
@@ -203,7 +229,8 @@ export async function guardarLocacion(ideaId: string, id: string | null, nombre:
     // Se busca en código: en `ilike` el * del nombre sería comodín.
     const ya = (await cargarLocaciones()).find((l) => llaveLocacion(l.nombre) === llaveLocacion(limpio.nombre));
     if (!ya) return { ok: false, error: "Ya existe una locación con ese nombre. Elígela de la lista." };
-    if (limpio.maps_url && !ya.maps_url) return ponerLink(ya, true);
+    const cambio = { maps_url: ya.maps_url ?? limpio.maps_url, direccion: ya.direccion ?? limpio.direccion };
+    if (cambio.maps_url !== ya.maps_url || cambio.direccion !== ya.direccion) return poner(ya, cambio, true);
     return { ok: true, locacion: ya, yaExistia: true };
   } catch (e) {
     return falla(e instanceof Error ? e.message : String(e));

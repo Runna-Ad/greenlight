@@ -58,7 +58,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           paquete_id: string | null;
         }>(),
       plan.locacion_id
-        ? db.from("locaciones").select("nombre, maps_url").eq("id", plan.locacion_id).maybeSingle<{ nombre: string; maps_url: string | null }>()
+        ? db
+            .from("locaciones")
+            .select("nombre, maps_url, direccion")
+            .eq("id", plan.locacion_id)
+            .maybeSingle<{ nombre: string; maps_url: string | null; direccion: string | null }>()
         : Promise.resolve({ data: null, error: null }),
       plan.talento_ids.length
         ? db.from("talentos").select("id, nombres, apellidos, foto_path").in("id", plan.talento_ids)

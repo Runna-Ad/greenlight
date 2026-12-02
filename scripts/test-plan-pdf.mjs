@@ -33,7 +33,7 @@ const bloque = (i, largo) => ({
 });
 const base = {
   naming: "PRUEBAPLAN", marca: "Marca", paquete: "Paquete de prueba", notaGuion: "1 actor en todo el video",
-  plataformas: ["Facebook"], duracion: "25-35s", locacion: { nombre: "Estudio 2", maps_url: "https://maps.example.com/abc" },
+  plataformas: ["Facebook"], duracion: "25-35s", locacion: { nombre: "Estudio 2", maps_url: "https://maps.example.com/abc", direccion: "Av Ejemplo del Río 111, Centro, 04319 Ciudad de México, CDMX" },
   fecha: "17/12/2026", hora: "11:00 am", talentos: [1, 2, 3, 4].map((n) => ({ nombre: `Nombre${n}`, apellido: "Apellido", foto: null })),
   horizontal: true, vertical: true, notas: "Llegar 30 minutos antes. Llevar cambio de outfit.",
 };
@@ -80,16 +80,17 @@ await completo("notas de muchos renglones", { ...plan(4, 1), notas: marcas(150, 
 const largo = "https://maps.example.com/" + "abcdefghij".repeat(12);
 await completo(
   "palabras enormes",
-  { ...uno({ comentario: largo, accion: largo, dialogo: "X".repeat(200) }), naming: "NOMBRE".repeat(15), locacion: { nombre: "L".repeat(120), maps_url: largo }, talentos: [{ nombre: "Maximilianoguadalupe", apellido: "Wolfeschlegelstein", foto: null }] },
-  [largo.replace("https://", ""), "X".repeat(200), "NOMBRE".repeat(15), "L".repeat(120), "Maximilianoguadalupe", "Wolfeschlegelstein"],
+  { ...uno({ comentario: largo, accion: largo, dialogo: "X".repeat(200) }), naming: "NOMBRE".repeat(15), locacion: { nombre: "L".repeat(120), maps_url: largo, direccion: "D".repeat(300) }, talentos: [{ nombre: "Maximilianoguadalupe", apellido: "Wolfeschlegelstein", foto: null }] },
+  [largo, "D".repeat(300), "X".repeat(200), "NOMBRE".repeat(15), "L".repeat(120), "Maximilianoguadalupe", "Wolfeschlegelstein"],
 );
-// El mapa es un link de verdad, con la dirección entera aunque se escriba en varios renglones.
+// El mapa es un link de verdad a la dirección web entera, que no se escribe; debajo va la de la calle.
 for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
-  const doc = await getDocumentProxy(new Uint8Array((await hacerPdf({ ...plan(4, 1), locacion: { nombre: "Estudio 2", maps_url: url } })).pdf));
-  const links = (await (await doc.getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link");
-  ok(`el mapa abre la dirección entera (${url.length} letras)`, links.length === 2 && links.every((a) => (a.unsafeUrl ?? a.url) === url), `→ ${links.length} links`);
-  const [x1, y1, x2, y2] = links[1]?.rect ?? [0, 0, 0, 0];
-  ok("y se puede tocar en todos sus renglones", x2 - x1 > 40 && y2 - y1 > 14, `→ ${Math.round(x2 - x1)} × ${Math.round(y2 - y1)}`);
+  const direccion = "Calle Uno 5, Centro, 04319 CDMX";
+  const { pdf } = await hacerPdf({ ...plan(4, 1), locacion: { nombre: "Estudio 2", maps_url: url, direccion } });
+  const { texto } = await leer(pdf);
+  const links = (await (await (await getDocumentProxy(new Uint8Array(pdf))).getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link");
+  ok(`el mapa abre el link entero (${url.length} letras)`, links.length === 1 && (links[0].unsafeUrl ?? links[0].url) === url);
+  ok("el PDF dice la dirección y no el link", texto.includes(direccion.replace(/\s/g, "")) && !texto.includes("maps."));
 }
 ok("el español queda igual", textoPdf("¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*") === "¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*");
 ok("lo que la letra no puede escribir no sale raro", textoPdf("a → b 🎬 ok") === "a -> b  ok");

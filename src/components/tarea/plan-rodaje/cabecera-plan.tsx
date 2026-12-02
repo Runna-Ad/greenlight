@@ -5,7 +5,7 @@ import { CalendarDays, Clock, Navigation, Pencil, Plus, Trash2, UserRoundPlus, X
 import { toast } from "sonner";
 
 import { guardarFilmacion } from "@/app/(app)/[cliente]/tablero/produccion-actions";
-import { borrarLocacion, guardarLocacion, talentosParaElegir, usoLocacion } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
+import { borrarLocacion, direccionDelLink, guardarLocacion, talentosParaElegir, usoLocacion } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
 import { FotoTalento } from "@/components/talentos/foto-talento";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import type { DatosPlan, Locacion, TalentoPlan } from "@/lib/plan-rodaje-data";
-import { MAX_TALENTOS, type PlanEditable } from "@/lib/plan-rodaje";
+import { MAX_DIRECCION, MAX_TALENTOS, type PlanEditable } from "@/lib/plan-rodaje";
 
 type Cambiar = (cambio: Partial<PlanEditable>) => void;
 
@@ -76,8 +76,27 @@ function CampoLocacion({
   alElegir: (id: string | null) => void;
 }) {
   const [lista, setLista] = useState(iniciales);
-  // null = cerrado; si no, lo que se está escribiendo (`id` null = una nueva; si no, el link de esa).
-  const [forma, setForma] = useState<{ id: string | null; nombre: string; url: string } | null>(null);
+  // null = cerrado; si no, lo que se está escribiendo (`id` null = una nueva; si no, los datos de esa).
+  // `leido` = el link del que ya se buscó la dirección; `auto` = la dirección que venía con él: si la
+  // persona no la tocó, un link nuevo la cambia.
+  const [forma, setForma] = useState<{ id: string | null; nombre: string; url: string; direccion: string; leido: string; auto: string } | null>(null);
+  const [leyendo, setLeyendo] = useState(false);
+  const abrirForma = (l: Locacion | null) => {
+    const f = { id: l?.id ?? null, nombre: l?.nombre ?? "", url: l?.maps_url ?? "", direccion: l?.direccion ?? "", leido: l?.direccion ? (l.maps_url ?? "") : "", auto: l?.direccion ?? "" };
+    setForma(f);
+    void leerDireccion(f.id, f.url, f.leido);
+  };
+  const leerDireccion = async (id: string | null, url: string, leido: string) => {
+    if (!url.trim() || url === leido) return;
+    setLeyendo(true);
+    const dir = await direccionDelLink(ideaId, url).catch(() => null);
+    setLeyendo(false);
+    // Sólo si sigue siendo el mismo link y nadie escribió la dirección mientras tanto.
+    setForma((f) => {
+      if (!f || f.id !== id || f.url !== url) return f;
+      return { ...f, leido: url, ...(f.direccion === f.auto ? { direccion: dir ?? "", auto: dir ?? "" } : {}) };
+    });
+  };
   // Por confirmar: en cuántos otros planes está la locación que se va a borrar.
   const [borrar, setBorrar] = useState<{ id: string; otros: number } | null>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
@@ -87,10 +106,15 @@ function CampoLocacion({
 
   const guardar = (e: FormEvent) => {
     e.preventDefault();
-    if (!forma || guardando || !forma.nombre.trim()) return;
+    if (!forma || guardando || leyendo || !forma.nombre.trim()) return;
+    // Enter en el link: primero se lee su dirección, para verla antes de guardar.
+    if (forma.url.trim() && forma.url !== forma.leido) {
+      void leerDireccion(forma.id, forma.url, forma.leido);
+      return;
+    }
     startTransition(async () => {
       try {
-        const r = await guardarLocacion(ideaId, forma.id, forma.nombre, forma.url);
+        const r = await guardarLocacion(ideaId, forma.id, forma.nombre, forma.url, forma.direccion);
         if (!r.ok) {
           toast.error(r.error);
           return;
@@ -182,14 +206,23 @@ function CampoLocacion({
             value={forma.url}
             maxLength={500}
             onChange={(e) => setForma({ ...forma, url: e.target.value })}
+            onBlur={() => void leerDireccion(forma.id, forma.url, forma.leido)}
             placeholder="Link de Google Maps"
             className="h-8 text-xs"
+          />
+          <Textarea
+            aria-label="Dirección"
+            value={forma.direccion}
+            maxLength={MAX_DIRECCION}
+            onChange={(e) => setForma({ ...forma, direccion: e.target.value })}
+            placeholder={leyendo ? "Leyendo la dirección del link…" : "Dirección (sale en el PDF)"}
+            className="min-h-14 text-xs"
           />
           <div className="flex justify-end gap-1.5">
             <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setForma(null)}>
               Cancelar
             </Button>
-            <Button type="submit" size="sm" className="h-7 text-[11px]" disabled={guardando || !forma.nombre.trim()}>
+            <Button type="submit" size="sm" className="h-7 text-[11px]" disabled={guardando || leyendo || !forma.nombre.trim()}>
               Guardar
             </Button>
           </div>
@@ -230,20 +263,21 @@ function CampoLocacion({
               {manda && (
                 <button
                   type="button"
-                  onClick={() => setForma({ id: elegida.id, nombre: elegida.nombre, url: elegida.maps_url ?? "" })}
+                  onClick={() => abrirForma(elegida)}
                   className={accion}
                 >
-                  <Pencil className="size-3" /> {elegida.maps_url ? "Cambiar link" : "Agregar link de Maps"}
+                  <Pencil className="size-3" /> {elegida.maps_url || elegida.direccion ? "Editar" : "Agregar link de Maps"}
                 </button>
               )}
             </p>
           )}
-          {elegida && !elegida.maps_url && !manda && (
-            <button type="button" onClick={() => setForma({ id: elegida.id, nombre: elegida.nombre, url: "" })} className={accion}>
-              <Navigation className="size-3" /> Agregar link de Maps
+          {elegida?.direccion && <p className="text-[11px] text-muted-foreground">{elegida.direccion}</p>}
+          {elegida && (!elegida.maps_url || !elegida.direccion) && !manda && (
+            <button type="button" onClick={() => abrirForma(elegida)} className={accion}>
+              <Navigation className="size-3" /> {elegida.maps_url ? "Agregar dirección" : "Agregar link de Maps"}
             </button>
           )}
-          <button type="button" onClick={() => setForma({ id: null, nombre: "", url: "" })} className={accion}>
+          <button type="button" onClick={() => abrirForma(null)} className={accion}>
             <Plus className="size-3" /> Agregar locación
           </button>
           {elegida && manda && (

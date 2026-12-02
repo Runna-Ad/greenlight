@@ -3895,6 +3895,8 @@ console.log("\n▶ 0105 — plan de rodaje");
   ok("la misma locación con otras mayúsculas se rechaza", await falla(`insert into produccion.locaciones (nombre) values ('  estudio 0105 ')`));
   ok("una locación sin nombre se rechaza", await falla(`insert into produccion.locaciones (nombre) values ('   ')`));
   ok("un link que no es web se rechaza", await falla(`insert into produccion.locaciones (nombre, maps_url) values ('Otra 0105', 'javascript:alert(1)')`));
+  ok("0106: una dirección vacía se rechaza", await falla(`update produccion.locaciones set direccion = ' ' where id = '${loc}'`));
+  ok("0106: una dirección normal pasa", !(await falla(`update produccion.locaciones set direccion = 'Calle 1, Centro' where id = '${loc}'`)));
 
   await db.query(`insert into produccion.planes_rodaje (idea_id, locacion_id, bloques) values ($1, $2, '[]')`, [I, loc]);
   ok("un segundo plan de la misma idea se rechaza", await falla(`insert into produccion.planes_rodaje (idea_id) values ($1)`, [I]));

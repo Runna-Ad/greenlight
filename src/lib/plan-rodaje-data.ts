@@ -35,7 +35,9 @@ type FilaPlan = {
   dejados: Dejado[];
 };
 
-export type Locacion = { id: string; nombre: string; maps_url: string | null };
+export type Locacion = { id: string; nombre: string; maps_url: string | null; direccion: string | null };
+
+export const COLUMNAS_LOCACION = "id, nombre, maps_url, direccion";
 
 /** Lo mínimo de un talento para el plan: nombre y foto. Nunca teléfono ni fecha de nacimiento. */
 export type TalentoPlan = {
@@ -107,7 +109,7 @@ export async function diferenciasPendientes(ideaId: string, plan: PlanGuardado):
 }
 
 export async function cargarLocaciones(): Promise<Locacion[]> {
-  const { data, error } = await supabaseAdmin().from("locaciones").select("id, nombre, maps_url").order("nombre").limit(1000);
+  const { data, error } = await supabaseAdmin().from("locaciones").select(COLUMNAS_LOCACION).order("nombre").limit(1000);
   if (error) throw new Error(`No se pudieron leer las locaciones: ${error.message}`);
   return (data ?? []) as Locacion[];
 }

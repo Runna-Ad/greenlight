@@ -2493,10 +2493,20 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
   ok("null no truena", !P.limpiarPlan(null).ok && !P.limpiarPlan({ ...base, bloques: [null] }).ok);
   ok("un campo de más no se guarda", !("hack" in P.limpiarPlan({ ...base, bloques: [{ ...bs[0], hack: 1 }] }).plan.bloques[0]));
 
-  eq("locación sin https se completa", P.limpiarLocacion(" Estudio  2 ", "shorturl.at/XHcty").maps_url, "https://shorturl.at/XHcty");
+  eq("locación sin https se completa", P.limpiarLocacion(" Estudio  2 ", "shorturl.at/XHcty", "").maps_url, "https://shorturl.at/XHcty");
   ok("locación sin nombre se rechaza", !P.limpiarLocacion("  ", "").ok);
   ok("link que se disfraza de Google se rechaza", !P.limpiarLocacion("X", "https://google.com@malo.com/x").ok);
   ok("link con javascript se rechaza", !P.limpiarLocacion("X", "javascript:alert(1)").ok);
+  eq("la dirección se limpia", P.limpiarLocacion("X", "", "  Calle 1,\n Col. Centro ").direccion, "Calle 1, Col. Centro");
+  ok("una dirección enorme se rechaza", !P.limpiarLocacion("X", "", "a".repeat(301)).ok);
+  const largo = "https://www.google.com/maps/place/";
+  eq("la dirección sale del link largo", P.direccionEnLink(`${largo}Av+Ejemplo+del+R%C3%ADo+111,+Centro,+04319+Ciudad+de+M%C3%A9xico,+CDMX/@19.3,-99.1,17z/data=!3m1`), "Av Ejemplo del Río 111, Centro, 04319 Ciudad de México, CDMX");
+  eq("un negocio no es una dirección", P.direccionEnLink(`${largo}Centro+de+Servicio/@19.3,-99.1`), null);
+  eq("unas coordenadas no son una dirección", P.direccionEnLink("https://maps.google.com/?q=19.34,-99.18"), null);
+  eq("también lee ?q=", P.direccionEnLink("https://maps.google.com/?q=Calle+Uno+5,+Centro"), "Calle Uno 5, Centro");
+  eq("otro sitio no", P.direccionEnLink("https://google.com.malo.com/maps/place/Calle+1,+X/"), null);
+  eq("un link mal escrito no truena", P.direccionEnLink(`${largo}%E0%A4%A,+1/`), null);
+  ok("sólo se abre el link corto de Google", P.esLinkCorto("https://maps.app.goo.gl/abc") && !P.esLinkCorto("http://maps.app.goo.gl/abc") && !P.esLinkCorto("https://maps.app.goo.gl.malo.com/a") && !P.esLinkCorto("https://maps.app.goo.gl:8443/a") && !P.esLinkCorto("https://127.0.0.1/a"));
 
   const cuentas = [{ id: "c1", name: "DiDi", marcas: [{ id: "m1", name: "Card" }, { id: "m2", name: "Préstamos" }] }, { id: "c2", name: "Ford", marcas: [] }];
   const t = { cuenta_clientes: ["c2"], cuenta_marcas: ["m1"] };
