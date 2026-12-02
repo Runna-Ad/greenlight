@@ -1,5 +1,32 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-02 — Rama Producción · paso 3: Plan de Rodaje (rama `feat/plan-rodaje`, worktree ../greenlight-plan-rodaje, sale de feat/tablero-produccion 3cdc545)
+Next Step: D1 (0105 + reglas puras + tests). Nada se aplica en la base real sin el OK de Pedro.
+
+**Decisiones de Pedro (2026-12-02):** A1 un bloque por plano. B2 un .pdf DESCARGADO (mi opción era imprimir). C1 el selector enseña talentos aprobados para el cliente/marca, con «Ver todos». «The rest im ok with your choices»: modo «Plan de Rodaje» en la barra de abajo de la tarea; edita el Lead de Producción, los asignados y admin/master (Creativo no lo abre, cliente nunca); lista de locaciones compartida por todos los clientes; la fecha/hora del plan es la MISMA de la tarjeta (`ideas.filmacion_*`); plan empezado en WiP = pastilla «plan iniciado» y en Ideas Greenlit un aviso si cambió un diálogo; revisión de diálogos con «Usar el aprobado» / «Dejar el mío», y «Dejar» avisa por Slack al Lead de Producción.
+Librería nueva: `@react-pdf/renderer` 4.9.2 (MIT, gratis, corre en el servidor; `npm view` confirmó nombre y versión).
+
+**Diseño**
+- 0105 `produccion.locaciones` (id, nombre 1..120, maps_url null o http(s) ≤500, creado_por → track_members on delete set null, created_at; único por lower(btrim(nombre))) y `produccion.planes_rodaje` (idea_id pk → ideas cascade, version int ≥1, locacion_id → locaciones on delete set null, horizontal bool, vertical bool, notas text ≤4000, talento_ids uuid[] máx 4, bloques jsonb array ≤100, dejados jsonb array ≤300, creado_por/actualizado_por → track_members set null, created_at, updated_at). RLS master, revoke public/anon/authenticated, grant service_role. Sin triggers en vivo.
+- `bloques` = [{id uuid, origen uuid|null (plano de Creativo), titulo, accion, dialogo, comentario}]. `dejados` = [{clave, aprobado, mio}]: diferencias que alguien decidió dejar (vuelven a salir si cambia cualquiera de los dos textos).
+- Copiar el guion: por plano en orden, título con `encabezadoPlano`, acción y diálogo sin `**` (desmarcarNegrita); se saltan los planos con los tres vacíos. Los demás campos (gfx, sfx, copy, cta, edición) NO pasan.
+- Diferencias (texto completo, sólo se ignoran espacios y `**`): `cambio` (bloque con origen vivo y diálogo distinto), `falta` (plano aprobado con diálogo que el plan no tiene), `sobra` (bloque con diálogo sin plano aprobado). Aprobado = los planos de hoy; si la idea no está `delivered` el aviso dice que se compara con lo que Creativo tiene ahora.
+- «Usar el aprobado»: cambio → copia el diálogo; falta → agrega el bloque después del anterior por orden; sobra → vacía el diálogo. «Dejar el mío» → guarda en `dejados` y UN aviso (in_app + Slack, no correo) con todo lo dejado en esa ronda. Destinatario: el lead de Producción de la tarjeta; sin él, los leads activos de la rama; sin ellos, los master. Nunca a quien lo dejó.
+- El servidor recalcula las diferencias al decidir y al exportar (409 si queda una sin decidir): el navegador nunca manda el texto «aprobado».
+- Guardado: un solo plan con `version` (update condicional); si otra persona guardó antes → aviso y recargar. La fecha va aparte a `ideas.filmacion_*`.
+- Puerta: `contexto` de produccion-actions pasa a `src/lib/produccion-contexto.ts` y la usan el tablero, el plan y la ruta del PDF. Leer y editar el plan: quien manda o el asignado.
+- PDF: GET /api/plan-rodaje/[id] (attachment). Escalas 1 → 0.62; la primera que quepa en 1 hoja; si ninguna, la mayor que quepa en 2; si no, la menor. Fotos 160 px. Helvetica: se quitan los caracteres que no puede escribir.
+
+**DONE (con prueba)**
+- D1 0105 + reglas puras: `npm run test:db` y `node scripts/test-lib.mjs` en verde, con bloques 0105.
+- D2 Acciones (crear/guardar plan, fecha, locación, decidir diálogos) + aviso de Slack: tsc + check-server-actions.
+- D3 Pantalla «Plan de Rodaje» en la tarea (arriba: locación, fecha/hora, talentos ×4, ratio, notas; nombre + red + duración; nomenclatura; bloques + comentarios por plano). Prueba: preview como Master.
+- D4 Revisión de diálogos: preview como Master con un diálogo cambiado a mano en el plan.
+- D5 PDF descargado: abrirlo y contar hojas (script con unpdf) con un guion corto y uno largo.
+- D6 Tablero: pastillas «plan iniciado» y «Diálogos cambiaron»; «Empezar plan de rodaje» crea el plan.
+- D7 `npm test`, tsc, eslint, build; revisión de 3.
+**No hago:** ligar «ACTRIZ 1» a un talento (P11), la lista de pendientes de la imagen 2 (P12), tablero de Diseño, reordenar planos con arrastre (flechas sí).
+
 ## 🔨 2026-12-01 — Rama Producción · paso 2: Tablero de Producción (rama `feat/tablero-produccion`, worktree ../greenlight-tablero-prod)
 Next Step: construir migración 0104 + reglas puras + tablero; luego pedir OK para aplicar 0104.
 
