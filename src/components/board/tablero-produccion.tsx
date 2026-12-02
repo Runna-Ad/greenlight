@@ -263,6 +263,7 @@ function Tarjeta({
               className="h-7 text-[11px]"
               disabled={ocupado}
               onClick={() => acciones.mover(t, "regresar")}
+              aria-label={ACCION_LABEL.regresar}
               title={t.columna === "handover" ? "Sale de Handover Arte y vuelve a Producción" : "Vuelve a Ideas Greenlit y borra la fecha de filmación"}
             >
               <Undo2 className="size-3" /> {ACCION_LABEL.regresar}
