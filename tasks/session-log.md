@@ -3693,3 +3693,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pedro: «ship it». main 6d9ea67 → f30c660, deploy dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu. Sin migración. Volver: dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR.
 - Regresar quita el plan sin tocar (versión 1); Borrar locación (Master, admin, Lead Producción; avisa si otros planes la usan); link real de Google Maps en el PDF (opción 2 de Pedro).
 - Sin probar a clic: Empezar → Regresar sobre una tarjeta sin trabajo; un borrado real; especialista. CMSELLINGCAR tiene un plan empezado en WiP sin guion (0 planos).
+
+## 2026-12-02 (cierre 2) Dirección de la calle EN VIVO
+- Pedro corrigió la opción «Link + address»: quería la dirección de la calle. Eligió la opción 2 (llenarla del link). 0106 aplicada con su OK; «ship it»: main 26a1138, deploy dpl_7F5j9MVSMarY416iXYCcvK47PNKZ. Volver: dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu.
+- En vivo: PDF de CMCOOKINGSP con 1 link, botón Editar. Sin probar: guardar una dirección y exportarla; especialista.
+- Pendiente de Pedro: Editar + Guardar en los dos estudios (el 2 se escribe a mano); revisar el link del Estudio 2 (abre Centro de Servicio MetLife Universidad).
