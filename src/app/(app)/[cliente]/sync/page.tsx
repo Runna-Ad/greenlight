@@ -3,7 +3,8 @@ import { SyncPanel } from "@/components/sync/sync-panel";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { type PoolMember } from "@/components/intake/task-card";
 import { getViewAs } from "@/lib/view-as";
-import { canSee, ROLE_LABEL } from "@/lib/roles";
+import { getSoy } from "@/lib/soy";
+import { canSee, canSeeEn, ROLE_LABEL } from "@/lib/roles";
 import { getSyncMode } from "./actions";
 
 // La server action `importRows` hace una tanda de inserts por fila (todavía secuencial
@@ -19,12 +20,14 @@ export default async function SyncPage({
   const { cliente } = await params;
   // Guard de ruta: sync trae el roster + la herramienta de import — no para
   // creative/client aunque tecleen la URL (el middleware ya los amarra). (reap pre-launch)
-  const role = await getViewAs();
-  if (!canSee(role, "sync")) {
+  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
+  if (!canSeeEn(role, soy?.rama, "sync")) {
     return (
       <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
         <Lock className="mx-auto size-5 text-muted-foreground" />
-        <p className="mt-3 text-sm text-foreground">Un {ROLE_LABEL[role]} no entra a Sync.</p>
+        <p className="mt-3 text-sm text-foreground">
+          {canSee(role, "sync") ? "La rama Producción" : `Un ${ROLE_LABEL[role]}`} no entra a Sync.
+        </p>
       </div>
     );
   }

@@ -2,7 +2,7 @@ import { Lock } from "lucide-react";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
-import { ROLE_LABEL, canSee, canAdmin, tracksVisibles } from "@/lib/roles";
+import { ROLE_LABEL, canSee, canSeeEn, canAdmin, tracksVisibles } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
 import { EntregasBoard, type BriefArchivo } from "@/components/entregas/entregas-board";
 import { paquetesDeTareas, cargarPaquetes } from "@/lib/paquetes-data";
@@ -153,19 +153,20 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
 }
 
 export default async function EntregasPage() {
-  // Entregas es sólo para leads y arriba — un especialista no entra (ni por URL).
-  const role = await getViewAs();
-  if (!canSee(role, "entregas")) {
+  // Entregas es sólo para leads y arriba — un especialista no entra (ni por URL), ni la rama Producción.
+  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
+  if (!canSeeEn(role, soy?.rama, "entregas")) {
     return (
       <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
         <Lock className="mx-auto size-5 text-muted-foreground" />
-        <p className="mt-3 text-sm text-foreground">Un {ROLE_LABEL[role]} no entra a Entregas.</p>
+        <p className="mt-3 text-sm text-foreground">
+          {canSee(role, "entregas") ? "La rama Producción" : `Un ${ROLE_LABEL[role]}`} no entra a Entregas.
+        </p>
       </div>
     );
   }
 
   // Scope por track: un lead ve sólo su(s) equipo(s); admin/master (null) ven todo. (reap S4)
-  const soy = await getSoy();
   const briefs = await cargarArchivo(tracksVisibles(role, soy?.tracks ?? null));
   const puedeEstrellar = canAdmin(role);
   return (

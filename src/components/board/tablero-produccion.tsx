@@ -268,7 +268,8 @@ function Tarjeta({
             .filter((a) => a !== "regresar")
             .map((a) => (
               <Button key={a} size="sm" className="h-7 text-[11px]" disabled={ocupado} onClick={() => acciones.mover(t, a)}>
-                {ACCION_LABEL[a]}
+                {/* El plan ya existe (se empezó en WiP o la tarjeta regresó): aquí sólo cambia de columna. */}
+                {a === "empezar" && t.plan ? "Pasar a Planes de Rodaje" : ACCION_LABEL[a]}
               </Button>
             ))}
           {botones.includes("regresar") && (
@@ -387,7 +388,7 @@ function PickerProduccion({
           <p className="mt-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Especialistas</p>
           {especialistas.length === 0 ? (
             <p className="px-1 py-1 text-[11px] text-muted-foreground/70">
-              Nadie está en la rama Producción todavía. Se cambia en Configuración › Equipo.
+              Aún no hay especialistas en la rama Producción. Se cambia en Configuración › Equipo.
             </p>
           ) : (
             <ul className="max-h-40 space-y-0.5 overflow-y-auto">

@@ -11,7 +11,7 @@ import { paquetesDeTareas } from "@/lib/paquetes-data";
 import { etiquetaBrief } from "@/lib/paquetes";
 import { gruposMiTrabajo } from "@/lib/mi-trabajo-grupos";
 import { misTarjetasProduccion, type MiTarjetaProduccion } from "@/lib/tablero-produccion-data";
-import { COLUMNAS_PRODUCCION } from "@/lib/produccion";
+import { COLUMNAS_PRODUCCION, esDeProduccion } from "@/lib/produccion";
 
 export const dynamic = "force-dynamic";
 
@@ -121,7 +121,9 @@ export default async function MiTrabajoPage() {
         <div>
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
             <span className="size-2 rounded-full" style={{ backgroundColor: soy.color }} />
-            {soy.name}{soy.track ? ` · ${soy.track}` : ""}
+            {soy.name}
+            {/* Producción no trabaja por Real/Normal: su etiqueta es la rama. */}
+            {esDeProduccion({ role, rama: soy.rama }) ? " · Producción" : soy.track ? ` · ${soy.track}` : ""}
           </p>
           <h1 className="mt-1 text-2xl font-semibold text-foreground">Mi trabajo</h1>
         </div>

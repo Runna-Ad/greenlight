@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
-import { ROLE_LABEL, canSee, tracksVisibles } from "@/lib/roles";
+import { ROLE_LABEL, canSee, canSeeEn, tracksVisibles } from "@/lib/roles";
 import { cargarWorkload, cargarEvaluacion, resolverMes } from "./data";
 import { PerformanceTabs } from "@/components/performance/performance-tabs";
 
@@ -13,11 +13,13 @@ export default async function PerformancePage({
   searchParams: Promise<{ mes?: string; tab?: string }>;
 }) {
   const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
-  if (!canSee(role, "performance")) {
+  if (!canSeeEn(role, soy?.rama, "performance")) {
     return (
       <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
         <Lock className="mx-auto size-5 text-muted-foreground" />
-        <p className="mt-3 text-sm text-foreground">Un {ROLE_LABEL[role]} no entra a Performance.</p>
+        <p className="mt-3 text-sm text-foreground">
+          {canSee(role, "performance") ? "La rama Producción" : `Un ${ROLE_LABEL[role]}`} no entra a Performance.
+        </p>
       </div>
     );
   }
