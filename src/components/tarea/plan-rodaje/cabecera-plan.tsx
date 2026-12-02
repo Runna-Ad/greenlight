@@ -199,7 +199,7 @@ function CampoLocacion({
           role="alertdialog"
           aria-label="Borrar locación"
           aria-describedby={textoBorrarId}
-          onKeyDown={(e) => e.key === "Escape" && setBorrar(null)}
+          onKeyDown={(e) => e.key === "Escape" && !guardando && setBorrar(null)}
           className="space-y-1.5 rounded-md border border-border p-2 text-xs text-foreground"
         >
           <p id={textoBorrarId}>
@@ -207,7 +207,8 @@ function CampoLocacion({
             {borrar.otros > 0 && ` También está en ${borrar.otros === 1 ? "otro plan, que quedará" : `otros ${borrar.otros} planes, que quedarán`} sin locación.`}
           </p>
           <div className="flex justify-end gap-1.5">
-            <Button type="button" autoFocus size="sm" variant="ghost" className="h-7 text-[11px]" disabled={guardando} onClick={() => setBorrar(null)}>
+            {/* Sin `disabled`: al abrirse la caja todavía corre la consulta, y un botón apagado no toma el foco. */}
+            <Button type="button" autoFocus size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => !guardando && setBorrar(null)}>
               Cancelar
             </Button>
             <Button type="button" size="sm" variant="destructive" className="h-7 text-[11px]" disabled={guardando} onClick={confirmarBorrar}>
