@@ -1812,3 +1812,10 @@ TAGS: #override #pedro #pdf #produccion
 [2026-12-02] LESSON (un paso de regreso tiene que deshacer lo que creó el paso de ida): «Empezar plan de rodaje» crea un plan y «Regresar» sólo movía la tarjeta, así que la pastilla «Plan iniciado» se quedaba sin que nadie hubiera hecho nada; y se podía agregar una locación pero no borrarla. ROOT CAUSE: probé la ida y la vuelta de la columna, no lo que la ida dejó creado. RULE: para cada botón que CREA algo, probar su vuelta mirando también los datos y las pastillas; toda lista que crece necesita cómo quitar un renglón. TAGS: #tablero #plan-rodaje #undo #greenlight
 
 [2026-12-02] LESSON (borrar una fila que otra pestaña está editando): quitar el plan sin tocar dejaba a otra pestaña con texto sin guardar recibiendo «alguien más guardó». FIX: si al guardar la fila ya no existe, se vuelve a crear con lo escrito. RULE: cada borrado nuevo se prueba contra el autoguardado de otra pestaña. TAGS: #autoguardado #plan-rodaje #reap #greenlight
+
+[2026-12-02] PEDRO_OVERRIDE (link del mapa en el PDF): le ofrecí «Link + address» queriendo decir la dirección WEB en chico; Pedro lo leyó como la dirección de la calle.
+PEDRO'S APPROACH: el link y, debajo, la dirección de la calle; no el link largo escrito.
+WHY IT WAS BETTER: en papel nadie teclea un link; la dirección de la calle sí sirve.
+TECHNICAL ROOT CAUSE: «address» tiene dos sentidos, sólo mostré una muestra con un link de ejemplo y no le enseñé la imagen antes de publicar.
+RULE: en una opción visual, enseñar el ejemplo con el texto exacto que saldrá (o la imagen) antes de que Pedro elija; nunca «address» a secas para un link.
+TAGS: #override #pedro #pdf #plan-rodaje #opciones
