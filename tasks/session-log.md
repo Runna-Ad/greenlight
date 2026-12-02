@@ -3682,3 +3682,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Review fixes done (3 reviewers), 0105 APPLIED to prod with Pedro's "Yes, apply 0105" and verified, branch pushed (5169b4d, d226b34), preview tested as Master on CMCOOKINGSP and test rows removed. npm test exit 0 (lib 1139, PDF 24, db 973), tsc 0, eslint 0 errors, build 0. Waiting on Pedro: "ship it". Not checked: lead/specialist sessions, real Slack warning, picking talents (live Pool is empty).
 - LIVE: Pedro said "Ship it"; main fast-forwarded be6be9f → 9418024, deploy dpl_D1w8kmW63pvHHuuanKouquhT9k4X Ready on greenlight.runna.agency (Producción board checked live). Rollback dpl_6L2LRDKbFo2ocT6CNErc99uJP5fV. Pedro's Producción list has 3 steps, all live; next is testing with real people.
 - Live test with a real Producción lead (Pedro's ask, pedro@ borrowed and restored exactly, temporary client deleted, 19 counts equal before/after): whole flow passed. 4 small findings in tasks/todo.md, not fixed yet. Specialist session still untested.
+
+## 2026-12-02 Session: Plan de Rodaje en vivo + cuatro detalles
+- Step 3 live (main 9418024, 0105 applied). Then, at Pedro's request, the whole Producción flow was tested live with a real lead (pedro@ borrowed and restored, temporary client deleted); Pedro confirmed both Slack messages arrived.
+- Four small flaws found there were fixed (6d9ea67): picker text, Sync/Performance/Entregas closed to rama Producción by URL, button "Pasar a Planes de Rodaje" when the plan exists, Mi trabajo label. Pedro said "ship it": main pushed 9418024 → 6d9ea67, no migration; live deploy was still building when this note was written (live check not done yet).
+- Rollback: dpl_D1w8kmW63pvHHuuanKouquhT9k4X (main 9418024).
+- Next: confirm the live deploy and the fixes; then a specialist session, and the Diseño branch (needs Pedro's spec).
