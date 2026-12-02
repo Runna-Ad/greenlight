@@ -1,10 +1,12 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 🔨 2026-12-02 — Rama Producción · paso 3: Plan de Rodaje (rama `feat/plan-rodaje`, worktree ../greenlight-plan-rodaje, sale de feat/tablero-produccion 3cdc545)
-Next Step: probar en la preview como Master (0105 APLICADA a prod 2026-12-02 con «Yes, apply 0105» de Pedro; comprobado columnas, RLS y permisos). En vivo sólo con su «ship it».
+Next Step: «ship it» de Pedro → fast-forward de main a feat/plan-rodaje (anotar el deploy de regreso), push una vez, revisar en vivo. 0105 ya APLICADA.
+
+**Preview (2026-12-02, d226b34, como Master, CMCOOKINGSP):** empezar plan (6 planos copiados), locación nueva con Enter, fecha y hora, ratio, comentario, notas, quitar + Deshacer, mover, salir sin esperar y botón Atrás (lo último guardado), aviso de diálogo distinto, 409 al pedir el PDF con uno sin decidir, «Usar el aprobado» → PDF de 1 hoja, pastilla «Plan iniciado» + fecha en el tablero. Datos de prueba borrados y tarjeta como estaba (comprobado en la base).
 
 **Review (2026-12-02):** construido y revisado por 3 revisores (errores, seguridad, accesibilidad/pantallas); sin hallazgos críticos de seguridad; lo confirmado quedó arreglado. Pruebas tras el último cambio: `npm test` exit 0 (lib 1139, PDF 24, db 973), tsc 0, eslint 0 errores, build exit 0 con `/api/plan-rodaje/[id]`.
-No probado: nada en el navegador todavía (falta la preview); sesiones reales de lead y especialista de Producción (nadie está en la rama); el aviso real de Slack.
+No probado: sesiones reales de lead y especialista de Producción (nadie está en la rama); el aviso real de Slack («Dejar el mío» no se usó a propósito); elegir talentos (el Pool en vivo está vacío: sólo se vio el selector vacío); guardar el archivo en el disco (se capturó dentro de la página); dos personas editando a la vez.
 No arreglado (anotado): decidir y avisar son dos llamadas (si el servidor muere entre las dos, la decisión queda sin aviso); un fallo pasajero al cargar el plan desmonta el editor; tablas viejas sin clasificar en reset-blank-slate (talentos, asignaciones_produccion, paquetes, slack_*, notif_canales).
 Nota para Pedro: la gente de Producción ve Modo Lectura | Plan de Rodaje (sin Modo Edición), como en su maqueta.
 
