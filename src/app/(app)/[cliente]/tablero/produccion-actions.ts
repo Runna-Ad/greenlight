@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { diaLocal } from "@/lib/paquetes";
 import { contextoProduccion } from "@/lib/produccion-contexto";
-import { crearPlanSiFalta } from "@/lib/plan-rodaje-data";
+import { crearPlanSiFalta, quitarPlanSinTocar } from "@/lib/plan-rodaje-data";
 import {
   accionesPermitidas,
   limpiarFilmacion,
@@ -65,6 +65,11 @@ export async function moverProduccion(ideaId: string, accion: AccionProduccion):
   if (accion === "empezar") {
     const plan = await crearPlanSiFalta(c.ideaId, c.memberId);
     if (!plan.ok) console.error("[plan-rodaje] no se pudo crear al empezar:", plan.error);
+  }
+  // De vuelta en Ideas Greenlit, un plan que nadie tocó no cuenta como iniciado (Pedro, 2026-12-02).
+  if (destino === null) {
+    await quitarPlanSinTocar(c.ideaId);
+    if (c.clienteSlug) revalidatePath(`/${c.clienteSlug}/tareas/${c.ideaId}`);
   }
   refrescar(c.clienteSlug);
   return { ok: true };

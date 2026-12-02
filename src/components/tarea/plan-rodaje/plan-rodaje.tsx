@@ -101,7 +101,8 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     if (!sucio.current) return true;
     sucio.current = false;
     setEstado("guardando");
-    const vuelo = guardarPlan(ideaId, version.current, docRef.current, token).catch(() => ({
+    const enviado = docRef.current;
+    const vuelo = guardarPlan(ideaId, version.current, enviado, token).catch(() => ({
       ok: false as const,
       error: "No hubo conexión. Tus cambios siguen aquí; intenta guardar otra vez.",
       ajeno: false,
@@ -111,6 +112,11 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     enVuelo.current = null;
     if (r.ok) {
       version.current = r.version;
+      if (r.sinLocacion && docRef.current.locacion_id === enviado.locacion_id) {
+        docRef.current = { ...docRef.current, locacion_id: null };
+        setDoc(docRef.current);
+        toast("Alguien borró esa locación de la lista. El plan quedó sin locación.");
+      }
       if (sucio.current) return guardar();
       setEstado("guardado");
       return true;

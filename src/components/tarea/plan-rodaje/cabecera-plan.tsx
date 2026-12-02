@@ -1,11 +1,11 @@
 "use client";
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { CalendarDays, Clock, Navigation, Pencil, Plus, UserRoundPlus, X } from "lucide-react";
+import { CalendarDays, Clock, Navigation, Pencil, Plus, Trash2, UserRoundPlus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { guardarFilmacion } from "@/app/(app)/[cliente]/tablero/produccion-actions";
-import { guardarLocacion, talentosParaElegir } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
+import { borrarLocacion, guardarLocacion, talentosParaElegir, usoLocacion } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
 import { FotoTalento } from "@/components/talentos/foto-talento";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -78,6 +78,10 @@ function CampoLocacion({
   const [lista, setLista] = useState(iniciales);
   // null = cerrado; si no, lo que se está escribiendo (`id` null = una nueva; si no, el link de esa).
   const [forma, setForma] = useState<{ id: string | null; nombre: string; url: string } | null>(null);
+  // Por confirmar: en cuántos otros planes está la locación que se va a borrar.
+  const [borrar, setBorrar] = useState<{ id: string; otros: number } | null>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const textoBorrarId = useId();
   const [guardando, startTransition] = useTransition();
   const elegida = lista.find((l) => l.id === valor) ?? null;
 
@@ -101,13 +105,47 @@ function CampoLocacion({
     });
   };
 
+  const pedirBorrar = (id: string) =>
+    startTransition(async () => {
+      try {
+        const r = await usoLocacion(ideaId, id);
+        if (r.ok) setBorrar({ id, otros: r.otros });
+        else toast.error(r.error);
+      } catch {
+        toast.error("No hubo conexión. Intenta otra vez.");
+      }
+    });
+  const confirmarBorrar = () => {
+    if (!borrar || guardando) return;
+    startTransition(async () => {
+      try {
+        const r = await borrarLocacion(ideaId, borrar.id, borrar.otros);
+        setBorrar(null);
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setLista((l) => l.filter((x) => x.id !== borrar.id));
+        alElegir(null);
+        // El botón que tenía el foco desapareció.
+        setTimeout(() => selectRef.current?.focus(), 0);
+        toast.success("Locación borrada de la lista");
+      } catch {
+        toast.error("No hubo conexión. Intenta otra vez.");
+      }
+    });
+  };
+
   return (
     <div className="space-y-2">
       <select
+        ref={selectRef}
         aria-label="Locación"
         value={valor ?? ""}
+        disabled={guardando}
         onChange={(e) => {
           setForma(null);
+          setBorrar(null);
           alElegir(e.target.value || null);
         }}
         className={`${caja} w-full`}
@@ -156,6 +194,27 @@ function CampoLocacion({
             </Button>
           </div>
         </form>
+      ) : borrar && elegida?.id === borrar.id ? (
+        <div
+          role="alertdialog"
+          aria-label="Borrar locación"
+          aria-describedby={textoBorrarId}
+          onKeyDown={(e) => e.key === "Escape" && setBorrar(null)}
+          className="space-y-1.5 rounded-md border border-border p-2 text-xs text-foreground"
+        >
+          <p id={textoBorrarId}>
+            ¿Borrar «{elegida.nombre}» de la lista de todos?
+            {borrar.otros > 0 && ` También está en ${borrar.otros === 1 ? "otro plan, que quedará" : `otros ${borrar.otros} planes, que quedarán`} sin locación.`}
+          </p>
+          <div className="flex justify-end gap-1.5">
+            <Button type="button" autoFocus size="sm" variant="ghost" className="h-7 text-[11px]" disabled={guardando} onClick={() => setBorrar(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" size="sm" variant="destructive" className="h-7 text-[11px]" disabled={guardando} onClick={confirmarBorrar}>
+              Borrar locación
+            </Button>
+          </div>
+        </div>
       ) : (
         <>
           {elegida && (elegida.maps_url || manda) && (
@@ -186,6 +245,11 @@ function CampoLocacion({
           <button type="button" onClick={() => setForma({ id: null, nombre: "", url: "" })} className={accion}>
             <Plus className="size-3" /> Agregar locación
           </button>
+          {elegida && manda && (
+            <button type="button" disabled={guardando} onClick={() => pedirBorrar(elegida.id)} className={`${accion} disabled:opacity-60`}>
+              <Trash2 className="size-3" /> Borrar locación
+            </button>
+          )}
         </>
       )}
     </div>

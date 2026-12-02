@@ -94,6 +94,13 @@ export async function crearPlanSiFalta(ideaId: string, memberId: string | null):
   }
 }
 
+/** Quita un plan que nadie llegó a tocar (versión 1 = sólo la copia del guion). Cada guardado sube la
+ *  versión, así que un plan con trabajo nunca se borra, ni si alguien lo guarda en este instante. */
+export async function quitarPlanSinTocar(ideaId: string): Promise<void> {
+  const { error } = await supabaseAdmin().from("planes_rodaje").delete().eq("idea_id", ideaId).eq("version", 1);
+  if (error) console.error("[plan-rodaje] quitar sin tocar:", ideaId, error.message);
+}
+
 /** Las diferencias de diálogo que faltan por decidir. */
 export async function diferenciasPendientes(ideaId: string, plan: PlanGuardado): Promise<Diferencia[]> {
   return pendientes(diferencias(plan.bloques, await planosDe(ideaId)), plan.dejados);

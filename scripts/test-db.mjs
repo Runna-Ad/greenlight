@@ -3907,6 +3907,7 @@ console.log("\n▶ 0105 — plan de rodaje");
   const v1 = await db.query(`update produccion.planes_rodaje set version = 2 where idea_id=$1 and version=1 returning 1`, [I]);
   const v2 = await db.query(`update produccion.planes_rodaje set version = 2 where idea_id=$1 and version=1 returning 1`, [I]);
   eq("el segundo guardado sobre la misma versión no pisa", `${v1.rows.length}/${v2.rows.length}`, "1/0");
+  eq("quitar el plan sin tocar no borra uno con trabajo", (await db.query(`delete from produccion.planes_rodaje where idea_id=$1 and version=1 returning 1`, [I])).rows.length, 0);
   await db.query(`delete from produccion.locaciones where id=$1`, [loc]);
   eq("borrar la locación deja el plan sin ella", await scalar(`select coalesce(locacion_id::text,'-') from produccion.planes_rodaje where idea_id=$1`, [I]), "-");
 
@@ -3948,6 +3949,8 @@ console.log("\n▶ 0105 — plan de rodaje");
   const q0105 = await scalar(`select string_agg(qual, ' ') from pg_policies where schemaname='produccion' and tablename in ('locaciones','planes_rodaje')`);
   ok("0105: las políticas directas son sólo del master", /master/.test(q0105) && !/lead|creative|client/.test(q0105));
   await limpiar();
+  await db.query(`update produccion.planes_rodaje set version = 1 where idea_id=$1`, [I]);
+  eq("y sí borra el que se quedó en la copia", (await db.query(`delete from produccion.planes_rodaje where idea_id=$1 and version=1 returning 1`, [I])).rows.length, 1);
   await db.query(`delete from produccion.planes_rodaje where idea_id=$1`, [I]);
   await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[M, E, L1, L2]]);
   await db.query(`delete from produccion.profiles where id::text like 'aaaaaaaa-0105-%'`);

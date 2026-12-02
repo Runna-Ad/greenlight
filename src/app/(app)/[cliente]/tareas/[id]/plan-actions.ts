@@ -52,7 +52,8 @@ export async function empezarPlan(ideaId: string): Promise<{ ok: true } | { ok: 
 }
 
 export type GuardarPlanResultado =
-  | { ok: true; version: number }
+  /** `sinLocacion`: la que traía ya la borraron de la lista; el plan quedó sin ella. */
+  | { ok: true; version: number; sinLocacion: boolean }
   | { ok: false; error: string; ajeno?: boolean };
 
 /**
@@ -92,29 +93,35 @@ export async function guardarPlan(ideaId: string, version: number, entrada: unkn
       return { ok: false, error: `${t.nombres} ya no está disponible. Quítalo del plan para guardar.` };
     }
   }
+  const campos = {
+    locacion_id: loc.data ? plan.locacion_id : null,
+    horizontal: plan.horizontal,
+    vertical: plan.vertical,
+    notas: plan.notas.trim() || null,
+    talento_ids: plan.talento_ids.filter((t) => vivos.has(t)),
+    bloques: plan.bloques,
+    token,
+    actualizado_por: r.c.memberId,
+    updated_at: new Date().toISOString(),
+  };
   const escribir = (desde: number) =>
     db
       .from("planes_rodaje")
-      .update({
-        version: desde + 1,
-        locacion_id: loc.data ? plan.locacion_id : null,
-        horizontal: plan.horizontal,
-        vertical: plan.vertical,
-        notas: plan.notas.trim() || null,
-        talento_ids: plan.talento_ids.filter((t) => vivos.has(t)),
-        bloques: plan.bloques,
-        token,
-        actualizado_por: r.c.memberId,
-        updated_at: new Date().toISOString(),
-      })
+      .update({ version: desde + 1, ...campos })
       .eq("idea_id", ideaId)
       .eq("version", desde)
       .select("version");
   let res = await escribir(version);
   let quedo = version + 1;
   if (!res.error && !res.data?.length) {
-    const { data: fila } = await db.from("planes_rodaje").select("version, token").eq("idea_id", ideaId).maybeSingle<{ version: number; token: string | null }>();
-    if (fila?.version === version + 1 && fila.token === token) {
+    const { data: fila, error } = await db.from("planes_rodaje").select("version, token").eq("idea_id", ideaId).maybeSingle<{ version: number; token: string | null }>();
+    if (!fila && !error) {
+      // Regresaron la tarjeta y el plan se quitó por no tener cambios, pero aquí sí los había: vuelve con ellos.
+      res = await db
+        .from("planes_rodaje")
+        .upsert({ idea_id: ideaId, version: version + 1, creado_por: r.c.memberId, ...campos }, { onConflict: "idea_id", ignoreDuplicates: true })
+        .select("version");
+    } else if (fila?.version === version + 1 && fila.token === token) {
       res = await escribir(version + 1);
       quedo = version + 2;
     }
@@ -126,7 +133,7 @@ export async function guardarPlan(ideaId: string, version: number, entrada: unkn
   if (!res.data?.length) return { ok: false, error: MSG_AJENO, ajeno: true };
   // El botón Atrás del navegador enseñaría el plan viejo.
   refrescar(r.c);
-  return { ok: true, version: quedo };
+  return { ok: true, version: quedo, sinLocacion: plan.locacion_id !== null && !loc.data };
 }
 
 export type TalentosResultado = { ok: true; talentos: TalentoPlan[] } | { ok: false; error: string };
@@ -201,6 +208,57 @@ export async function guardarLocacion(ideaId: string, id: string | null, nombre:
   } catch (e) {
     return falla(e instanceof Error ? e.message : String(e));
   }
+}
+
+const MSG_BORRAR_LOC = "No se pudo borrar la locación. Intenta de nuevo.";
+
+/** En cuántos OTROS planes está una locación: se dice antes de borrarla. */
+async function otrosPlanesCon(locacionId: string, ideaId: string): Promise<number> {
+  const { count, error } = await supabaseAdmin()
+    .from("planes_rodaje")
+    .select("idea_id", { count: "exact", head: true })
+    .eq("locacion_id", locacionId)
+    .neq("idea_id", ideaId);
+  if (error || count === null) throw new Error(error?.message ?? "sin conteo");
+  return count;
+}
+
+/** La lista es de todos los clientes: sólo quien manda borra de ella. */
+async function puertaBorrarLocacion(ideaId: string, id: string): Promise<{ ok: true; c: ContextoProduccion } | { ok: false; error: string }> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  if (!r.c.manda) return { ok: false, error: "Sólo el Lead de Producción borra una locación." };
+  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, error: "Locación no válida." };
+  return r;
+}
+
+export async function usoLocacion(ideaId: string, id: string): Promise<{ ok: true; otros: number } | { ok: false; error: string }> {
+  const r = await puertaBorrarLocacion(ideaId, id);
+  if (!r.ok) return r;
+  try {
+    return { ok: true, otros: await otrosPlanesCon(id, ideaId) };
+  } catch (e) {
+    console.error("[plan-rodaje] uso locación:", e instanceof Error ? e.message : e);
+    return { ok: false, error: MSG_BORRAR_LOC };
+  }
+}
+
+/** Borra una locación de la lista; los planes que la tenían quedan sin locación (llave «set null»).
+ *  `otros` = lo que la persona leyó antes de confirmar: si ya son más, no se borra. */
+export async function borrarLocacion(ideaId: string, id: string, otros: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const r = await puertaBorrarLocacion(ideaId, id);
+  if (!r.ok) return r;
+  if (!Number.isInteger(otros) || otros < 0) return { ok: false, error: MSG_BORRAR_LOC };
+  try {
+    if ((await otrosPlanesCon(id, ideaId)) > otros) return { ok: false, error: "Otro plan empezó a usar esa locación. Vuelve a intentarlo." };
+    const { error } = await supabaseAdmin().from("locaciones").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    console.error("[plan-rodaje] borrar locación:", e instanceof Error ? e.message : e);
+    return { ok: false, error: MSG_BORRAR_LOC };
+  }
+  refrescar(r.c);
+  return { ok: true };
 }
 
 export type RevisionResultado =
