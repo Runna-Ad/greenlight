@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 🔨 2026-12-02 — Rama Producción · paso 3: Plan de Rodaje (rama `feat/plan-rodaje`, worktree ../greenlight-plan-rodaje, sale de feat/tablero-produccion 3cdc545)
-Next Step: «ship it» de Pedro → fast-forward de main a feat/plan-rodaje (anotar el deploy de regreso), push una vez, revisar en vivo. 0105 ya APLICADA.
+Next Step: nada por construir en Producción (el orden de Pedro eran 3 pasos). Falta probar con personas reales: poner gente en rama Producción y talentos en el Pool. EN VIVO 2026-12-02 con «Ship it» de Pedro: main be6be9f → 9418024, deploy dpl_D1w8kmW63pvHHuuanKouquhT9k4X Ready en greenlight.runna.agency. **Para volver:** dpl_6L2LRDKbFo2ocT6CNErc99uJP5fV (main be6be9f); 0105 se puede quedar.
 
 **Preview (2026-12-02, d226b34, como Master, CMCOOKINGSP):** empezar plan (6 planos copiados), locación nueva con Enter, fecha y hora, ratio, comentario, notas, quitar + Deshacer, mover, salir sin esperar y botón Atrás (lo último guardado), aviso de diálogo distinto, 409 al pedir el PDF con uno sin decidir, «Usar el aprobado» → PDF de 1 hoja, pastilla «Plan iniciado» + fecha en el tablero. Datos de prueba borrados y tarjeta como estaba (comprobado en la base).
 
