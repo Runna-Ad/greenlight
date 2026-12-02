@@ -15,7 +15,7 @@
     "test:db": "node scripts/test-db.mjs",
     "test:sync": "node scripts/test-sync.mjs",
     "test:import": "node scripts/test-import.mjs",
-    "test": "node scripts/check-isolation.mjs && node scripts/check-server-actions.mjs && node scripts/test-lib.mjs && node scripts/test-prisma.mjs && node scripts/test-formatos.mjs && node scripts/test-db.mjs && node scripts/test-import.mjs && node scripts/test-sync.mjs",
+    "test": "node scripts/check-isolation.mjs && node scripts/check-server-actions.mjs && node scripts/test-lib.mjs && node scripts/test-plan-pdf.mjs && node scripts/test-prisma.mjs && node scripts/test-formatos.mjs && node scripts/test-db.mjs && node scripts/test-import.mjs && node scripts/test-sync.mjs",
     "check:actions": "node scripts/check-server-actions.mjs",
     "check:leak": "node scripts/check-leak.mjs",
     "check:isolation": "node scripts/check-isolation.mjs",
@@ -24,6 +24,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.120.0",
     "@dnd-kit/core": "^6.3.1",
+    "@react-pdf/renderer": "4.9.2",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.3",
     "@types/nodemailer": "^8.0.1",

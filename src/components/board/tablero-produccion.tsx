@@ -199,7 +199,8 @@ function Tarjeta({
   return (
     <article className="relative rounded-lg border border-border bg-card p-2.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <Link
-        href={`/${cliente}/tareas/${t.id}`}
+        // Con plan, la tarjeta abre directo en él.
+        href={`/${cliente}/tareas/${t.id}${t.plan ? "?modo=plan" : ""}`}
         aria-label={`Abrir ${t.naming_base ?? "tarea"}`}
         className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
@@ -212,7 +213,7 @@ function Tarjeta({
         ) : null}
         {enCreativo && (
           <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground" title="Creativo todavía la trabaja">
-            <Lock className="size-3" /> Sólo lectura
+            <Lock className="size-3" /> Guion sólo lectura
           </span>
         )}
       </div>
@@ -224,7 +225,21 @@ function Tarjeta({
         {t.paquete ? ` · ${t.paquete.nombre}` : ""}
       </p>
 
-      {!enCreativo && (
+      {t.plan && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {(enCreativo || t.columna === "greenlit") && (
+            <span className="rounded-full bg-[#7c5cc4]/15 px-2 py-0.5 text-[11px] font-semibold text-[#5b3fa3] dark:text-[#c9b8f0]">Plan iniciado</span>
+          )}
+          {t.plan.pendientes > 0 && t.columna !== "handover" && (
+            <span className="rounded-full bg-status-warning/20 px-2 py-0.5 text-[11px] font-semibold text-foreground">
+              {t.plan.pendientes === 1 ? "1 diálogo cambió" : `${t.plan.pendientes} diálogos cambiaron`}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* En WiP Creativo también se asigna: así un especialista puede empezar su plan antes (P6). */}
+      {(!enCreativo || datos.manda || t.equipo.length > 0) && (
         <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5">
           {datos.manda && datos.miembros ? (
             <PickerProduccion
@@ -241,7 +256,7 @@ function Tarjeta({
         </div>
       )}
 
-      {(fechable || t.filmacion_fecha) && t.columna !== "greenlit" && t.columna !== "handover" && (
+      {(fechable || t.filmacion_fecha) && t.columna !== "handover" && (
         <div className="relative z-10 mt-1.5">
           <FechaFilmacion t={t} editable={fechable} ocupado={ocupado} onGuardar={acciones.fecha} />
         </div>

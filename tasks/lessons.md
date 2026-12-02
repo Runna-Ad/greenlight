@@ -1800,3 +1800,11 @@ WHY IT WAS BETTER: no dio la razón; un clic deja el archivo listo para mandar o
 TECHNICAL ROOT CAUSE: pesé «cero dependencias» por encima de que exportar sea un solo paso.
 RULE: en pantallas de equipo, «Exportar» significa un archivo descargado; ofrecer la impresión del navegador sólo como respaldo.
 TAGS: #override #pedro #pdf #produccion
+
+[2026-12-02] LESSON (volver a pegar el guion le da ids NUEVOS a todos los planos): la revisión de diálogos comparaba por id de plano; un guion pegado de nuevo, idéntico, habría marcado TODO como cambiado. Lo cazó la revisión, no los tests. FIX: `emparejar` (por origen; si el origen ya no existe, por texto y luego por orden) y aplicar una decisión vuelve a ligar. ROOT CAUSE: traté el id de un plano como estable; `planos` se borra y se vuelve a crear al pegar. RULE: lo que apunte a una fila de `planos` necesita qué hacer cuando esa fila se re-crea. TAGS: #planos #plan-rodaje #reap #greenlight
+
+[2026-12-02] LESSON (un test de PDF que sólo cuenta hojas no ve el texto que se corta, y leer el texto no ve el que quedó fuera del papel): un bloque sin partir más alto que la hoja se dibuja fuera y el archivo igual dice «1 hoja». FIX: test-plan-pdf extrae el texto con unpdf, busca cada palabra y revisa la posición de cada renglón. RULE: un PDF se prueba por (1) hojas, (2) todas las palabras, (3) posición dentro de la hoja. TAGS: #pdf #tests #plan-rodaje #greenlight
+
+[2026-12-02] LESSON (autoguardado con versión: tres trampas): (1) otra escritura que usa la versión debe guardar PRIMERO lo pendiente; (2) si la respuesta se pierde en la red, el siguiente guardado propio parece «de otra persona» (se firma con un token por pestaña); (3) sin `revalidatePath`, el botón Atrás enseña lo viejo. RULE: revisar las tres en cualquier editor con candado de versión. TAGS: #autoguardado #candado-optimista #nextjs #greenlight
+
+[2026-12-02] LESSON (`ilike` de PostgREST trata `*` como comodín, aunque escapes % y _): buscar una locación por nombre con `ilike` podía traer otra y pisarle el link. RULE: para un nombre exacto, comparar en código o con una columna normalizada; nunca `ilike` con texto de la persona. TAGS: #postgrest #seguridad #greenlight

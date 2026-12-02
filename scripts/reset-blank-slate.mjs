@@ -69,6 +69,7 @@ const KEEP = new Set([
   "prisma_vigia_estado",    // candado del Vigía (una fila)
   "prisma_characters",      // personajes/productos guardados por marca (biblioteca)
   "tipografias",            // biblioteca de fuentes por cliente (0079)
+  "locaciones",             // lista compartida de locaciones (0105)
   // Trabajo de prueba de HÜE Prisma / Formatos: Pedro (2026-10-22) "only greenlight projects and tasks"
   // → se queda. Ojo si un día pasa a DELETE: prisma_specs.correccion_de ↔ prisma_resultados.spec_id es un
   // ciclo de FK y deleteOrder() aborta; anular correccion_de antes.
@@ -97,6 +98,7 @@ const DELETE = new Set([
   "hue_top_performers",           // "ganadores" = ideas estrelladas (apuntan a las tareas borradas)
   "referencia_lecturas",          // caché de lo que H.Ü.E leyó de las referencias de las tareas (0064)
   "correccion_respuestas",        // conversación de cada cambio de una tarea (0082)
+  "planes_rodaje",                // plan de rodaje de cada idea (0105)
   "track_members", "profiles",
 ]);
 

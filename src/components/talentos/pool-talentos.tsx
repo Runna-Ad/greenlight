@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Image from "next/image";
 import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Plus, SlidersHorizontal, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { FotoTalento } from "./foto-talento";
 import {
   FILTRO_VACIO,
   GENEROS,
@@ -265,21 +265,6 @@ const Vacio = () => (
     <span className="sr-only">Sin dato</span>
   </>
 );
-
-/** La foto del talento; si la liga firmada ya venció (pestaña abierta mucho rato), cae a la inicial. */
-function FotoTalento({ url, nombre, inicial }: { url: string | null; nombre: string; inicial: string }) {
-  const [rota, setRota] = useState<string | null>(null);
-  const ver = url && rota !== url;
-  return (
-    <span className="relative flex size-11 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-semibold text-muted-foreground">
-      {ver ? (
-        <Image src={url} alt={`Foto de ${nombre}`} fill sizes="44px" className="object-cover" unoptimized onError={() => setRota(url)} />
-      ) : (
-        <span aria-hidden>{inicial}</span>
-      )}
-    </span>
-  );
-}
 
 function FiltroPopover({
   filtro,

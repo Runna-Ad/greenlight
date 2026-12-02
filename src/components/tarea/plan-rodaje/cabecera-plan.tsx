@@ -1,0 +1,383 @@
+"use client";
+
+import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { CalendarDays, Clock, Navigation, Pencil, Plus, UserRoundPlus, X } from "lucide-react";
+import { toast } from "sonner";
+
+import { guardarFilmacion } from "@/app/(app)/[cliente]/tablero/produccion-actions";
+import { guardarLocacion, talentosParaElegir } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
+import { FotoTalento } from "@/components/talentos/foto-talento";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
+import type { DatosPlan, Locacion, TalentoPlan } from "@/lib/plan-rodaje-data";
+import { MAX_TALENTOS, type PlanEditable } from "@/lib/plan-rodaje";
+
+type Cambiar = (cambio: Partial<PlanEditable>) => void;
+
+const caja = "h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground";
+const titulo = "text-xs font-semibold text-foreground";
+const accion = "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground";
+
+/** La parte de arriba del plan (maqueta): locación, fecha y hora, talentos, ratio y notas. */
+export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; datos: DatosPlan; doc: PlanEditable; cambiar: Cambiar }) {
+  const notasId = useId();
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 xl:flex-row xl:divide-x xl:divide-border">
+      <div className="space-y-2 xl:w-64 xl:shrink-0">
+        <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
+        <CampoFecha ideaId={ideaId} fechaInicial={datos.fecha} horaInicial={datos.hora} editable={datos.puedeFechar} />
+      </div>
+      <div className="xl:pl-4">
+        <p className={titulo}>Talentos</p>
+        <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
+      </div>
+      <fieldset className="xl:pl-4">
+        <legend className={titulo}>Ratio</legend>
+        <div className="mt-2 space-y-2">
+          {(["horizontal", "vertical"] as const).map((r) => (
+            <label key={r} className="flex items-center gap-2 text-xs text-foreground">
+              <Checkbox checked={doc[r]} onCheckedChange={(v) => cambiar({ [r]: v === true })} />
+              {r === "horizontal" ? "Horizontal" : "Vertical"}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="min-w-0 flex-1 xl:pl-4">
+        <label htmlFor={notasId} className={titulo}>
+          Notas generales
+        </label>
+        <Textarea
+          id={notasId}
+          value={doc.notas}
+          maxLength={4000}
+          onChange={(e) => cambiar({ notas: e.target.value })}
+          placeholder="Comentarios para los videógrafos"
+          className="mt-1 min-h-20 text-xs"
+        />
+      </div>
+    </div>
+  );
+}
+
+function CampoLocacion({
+  ideaId,
+  manda,
+  iniciales,
+  valor,
+  alElegir,
+}: {
+  ideaId: string;
+  manda: boolean;
+  iniciales: Locacion[];
+  valor: string | null;
+  alElegir: (id: string | null) => void;
+}) {
+  const [lista, setLista] = useState(iniciales);
+  // null = cerrado; si no, lo que se está escribiendo (`id` null = una nueva; si no, el link de esa).
+  const [forma, setForma] = useState<{ id: string | null; nombre: string; url: string } | null>(null);
+  const [guardando, startTransition] = useTransition();
+  const elegida = lista.find((l) => l.id === valor) ?? null;
+
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    if (!forma || guardando || !forma.nombre.trim()) return;
+    startTransition(async () => {
+      try {
+        const r = await guardarLocacion(ideaId, forma.id, forma.nombre, forma.url);
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setLista((l) => [...l.filter((x) => x.id !== r.locacion.id), r.locacion].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")));
+        alElegir(r.locacion.id);
+        setForma(null);
+        if (r.yaExistia) toast(`«${r.locacion.nombre}» ya estaba en la lista. Se usa esa.`);
+      } catch {
+        toast.error("No hubo conexión. Intenta otra vez.");
+      }
+    });
+  };
+
+  return (
+    <div className="space-y-2">
+      <select
+        aria-label="Locación"
+        value={valor ?? ""}
+        onChange={(e) => {
+          setForma(null);
+          alElegir(e.target.value || null);
+        }}
+        className={`${caja} w-full`}
+      >
+        <option value="">Elegir locación</option>
+        {lista.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.nombre}
+          </option>
+        ))}
+      </select>
+      {forma ? (
+        <form
+          noValidate
+          onSubmit={guardar}
+          onKeyDown={(e) => e.key === "Escape" && setForma(null)}
+          className="space-y-1.5 rounded-md border border-border p-2"
+        >
+          {forma.id === null && (
+            <Input
+              aria-label="Nombre de la locación"
+              autoFocus
+              value={forma.nombre}
+              maxLength={120}
+              onChange={(e) => setForma({ ...forma, nombre: e.target.value })}
+              placeholder="Nombre (Rünna Estudio 2)"
+              className="h-8 text-xs"
+            />
+          )}
+          <Input
+            aria-label="Link de Google Maps"
+            autoFocus={forma.id !== null}
+            inputMode="url"
+            value={forma.url}
+            maxLength={500}
+            onChange={(e) => setForma({ ...forma, url: e.target.value })}
+            placeholder="Link de Google Maps"
+            className="h-8 text-xs"
+          />
+          <div className="flex justify-end gap-1.5">
+            <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setForma(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" size="sm" className="h-7 text-[11px]" disabled={guardando || !forma.nombre.trim()}>
+              Guardar
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {elegida && (elegida.maps_url || manda) && (
+            <p className="flex items-center gap-1.5 text-xs">
+              <Navigation className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              {elegida.maps_url && (
+                <a href={elegida.maps_url} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-primary underline underline-offset-2">
+                  {elegida.maps_url.replace(/^https?:\/\//i, "")}
+                </a>
+              )}
+              {/* La lista es de todos los clientes: un link ya puesto sólo lo cambia quien manda. */}
+              {manda && (
+                <button
+                  type="button"
+                  onClick={() => setForma({ id: elegida.id, nombre: elegida.nombre, url: elegida.maps_url ?? "" })}
+                  className={accion}
+                >
+                  <Pencil className="size-3" /> {elegida.maps_url ? "Cambiar link" : "Agregar link de Maps"}
+                </button>
+              )}
+            </p>
+          )}
+          {elegida && !elegida.maps_url && !manda && (
+            <button type="button" onClick={() => setForma({ id: elegida.id, nombre: elegida.nombre, url: "" })} className={accion}>
+              <Navigation className="size-3" /> Agregar link de Maps
+            </button>
+          )}
+          <button type="button" onClick={() => setForma({ id: null, nombre: "", url: "" })} className={accion}>
+            <Plus className="size-3" /> Agregar locación
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CampoFecha({
+  ideaId,
+  fechaInicial,
+  horaInicial,
+  editable,
+}: {
+  ideaId: string;
+  fechaInicial: string | null;
+  horaInicial: string | null;
+  editable: boolean;
+}) {
+  const servidor = { fecha: fechaInicial ?? "", hora: horaInicial ?? "" };
+  const [fecha, setFecha] = useState(servidor.fecha);
+  const [hora, setHora] = useState(servidor.hora);
+  const [guardado, setGuardado] = useState(servidor);
+  const [visto, setVisto] = useState(servidor);
+  const [, startTransition] = useTransition();
+
+  // Llegó otra fecha del servidor (la cambiaron en el tablero): se toma, sin pisar lo que se está escribiendo.
+  if (visto.fecha !== servidor.fecha || visto.hora !== servidor.hora) {
+    setVisto(servidor);
+    if (fecha === guardado.fecha && hora === guardado.hora) {
+      setFecha(servidor.fecha);
+      setHora(servidor.hora);
+    }
+    setGuardado(servidor);
+  }
+
+  const guardar = () => {
+    // Sin día no hay hora (al teclear el día, el navegador lo vacía un momento: por eso no se borra ahí).
+    const h = fecha ? hora : "";
+    if (fecha === guardado.fecha && h === guardado.hora) {
+      setHora(h);
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const r = await guardarFilmacion(ideaId, fecha, h);
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setGuardado({ fecha, hora: h });
+        if (!fecha) setHora("");
+        toast.success(fecha ? "Fecha de filmación guardada" : "Fecha quitada");
+      } catch {
+        toast.error("No hubo conexión. Intenta otra vez.");
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
+      <input
+        type="date"
+        aria-label="Día de la filmación"
+        value={fecha}
+        disabled={!editable}
+        onChange={(e) => setFecha(e.target.value)}
+        onBlur={guardar}
+        className={caja}
+      />
+      <Clock className="size-4 text-muted-foreground" aria-hidden />
+      <input
+        type="time"
+        aria-label="Hora de la filmación"
+        value={hora}
+        disabled={!editable}
+        onChange={(e) => setHora(e.target.value)}
+        onBlur={guardar}
+        className={caja}
+      />
+    </div>
+  );
+}
+
+function CampoTalentos({
+  ideaId,
+  talentos,
+  valor,
+  alCambiar,
+}: {
+  ideaId: string;
+  /** Los que ya están en el plan; el resto del Pool se pide al abrir el selector. */
+  talentos: TalentoPlan[];
+  valor: string[];
+  alCambiar: (ids: string[]) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [todos, setTodos] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [pool, setPool] = useState<TalentoPlan[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const agregarRef = useRef<HTMLButtonElement>(null);
+  const porId = new Map([...(pool ?? []), ...talentos].map((t) => [t.id, t]));
+  const puestos = valor.map((id) => porId.get(id)).filter((t): t is TalentoPlan => !!t);
+  // Un talento borrado del Pool ya no cuenta (el servidor lo saca al guardar).
+  const ids = puestos.map((t) => t.id);
+  const libres = (pool ?? []).filter((t) => !ids.includes(t.id) && (todos || t.aprobado));
+  const q = busca.trim().toLocaleLowerCase("es");
+  const visibles = q ? libres.filter((t) => t.completo.toLocaleLowerCase("es").includes(q)) : libres;
+
+  const abrir = (o: boolean) => {
+    setAbierto(o);
+    if (!o) return;
+    setBusca("");
+    setError(null);
+    void talentosParaElegir(ideaId)
+      .then((r) => (r.ok ? setPool(r.talentos) : setError(r.error)))
+      .catch(() => setError("No hubo conexión. Cierra y vuelve a abrir."));
+  };
+  const quitar = (id: string) => {
+    alCambiar(ids.filter((x) => x !== id));
+    // El botón que tenía el foco desaparece: pasa a «Agregar talento».
+    setTimeout(() => agregarRef.current?.focus(), 0);
+  };
+
+  return (
+    <div className="mt-2 flex flex-wrap items-start gap-3">
+      {puestos.map((t) => (
+        <div key={t.id} className="relative w-16 text-center">
+          <FotoTalento url={t.foto_url} nombre={t.completo} inicial={t.nombre.charAt(0).toUpperCase()} className="mx-auto size-12" />
+          <button
+            type="button"
+            aria-label={`Quitar a ${t.completo}`}
+            onClick={() => quitar(t.id)}
+            className="absolute -top-2 -right-1 rounded-full border border-border bg-card p-1.5 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+          <p className="mt-1 truncate text-[11px] font-semibold text-foreground">{t.nombre}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{t.apellido}</p>
+          {!t.elegible && <p className="text-[11px] font-medium text-foreground">No disponible</p>}
+        </div>
+      ))}
+      {ids.length < MAX_TALENTOS && (
+        <Popover open={abierto} onOpenChange={abrir}>
+          <PopoverTrigger asChild>
+            <button ref={agregarRef} type="button" className="w-16 text-center text-[11px] text-muted-foreground hover:text-foreground">
+              <span className="mx-auto flex size-12 items-center justify-center rounded-full border border-dashed border-border bg-secondary/40">
+                <UserRoundPlus className="size-5 text-primary" />
+              </span>
+              <span className="mt-1 block leading-tight">Agregar talento</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" aria-label="Elegir talento" className="w-72 space-y-2 p-2">
+            <Input aria-label="Buscar talento" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre" className="h-8 text-xs" />
+            <label className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+              <Checkbox checked={todos} onCheckedChange={(v) => setTodos(v === true)} /> Ver todos (también los no aprobados para esta cuenta)
+            </label>
+            {error || !pool ? (
+              <p role={error ? "alert" : "status"} className="px-1 py-2 text-[11px] text-muted-foreground">
+                {error ?? "Cargando…"}
+              </p>
+            ) : visibles.length === 0 ? (
+              <p className="px-1 py-2 text-[11px] text-muted-foreground">
+                {q
+                  ? "Nadie con ese nombre."
+                  : todos
+                    ? "No hay más talentos disponibles en el Pool."
+                    : "No hay talentos aprobados para esta cuenta. Prende «Ver todos»."}
+              </p>
+            ) : (
+              <ul className="max-h-60 space-y-0.5 overflow-y-auto">
+                {visibles.map((t) => (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        alCambiar([...ids, t.id]);
+                        setAbierto(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-secondary"
+                    >
+                      <FotoTalento url={t.foto_url} nombre={t.completo} inicial={t.nombre.charAt(0).toUpperCase()} className="size-8 text-xs" />
+                      <span className="min-w-0 flex-1 truncate">{t.completo}</span>
+                      {todos && !t.aprobado && <span className="shrink-0 text-[11px] text-muted-foreground">No aprobado aquí</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  );
+}

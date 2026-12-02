@@ -1,0 +1,480 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Clapperboard, FileDown, Info, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
+
+import { decidirDialogos, empezarPlan, guardarPlan, revisarDialogos } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import type { Canal } from "@/lib/iconos";
+import type { DatosPlan } from "@/lib/plan-rodaje-data";
+import { MAX_BLOQUES, NOMENCLATURA, type Bloque, type Decision, type Diferencia, type PlanEditable, type PlanGuardado } from "@/lib/plan-rodaje";
+import { useWorkspaceView } from "../workspace-provider";
+import { CabeceraPlan } from "./cabecera-plan";
+import { RevisionDialogos } from "./revision-dialogos";
+
+type Props = {
+  ideaId: string;
+  datos: DatosPlan;
+  canales: Canal[];
+  duracion: string;
+  nombreArchivo: string;
+  hero: ReactNode;
+  referencia: ReactNode;
+};
+
+/** El modo «Plan de Rodaje» de una tarea (0105). Sin plan todavía: ofrece empezarlo. */
+export function PlanRodaje(props: Props) {
+  if (!props.datos.plan) return <SinPlan ideaId={props.ideaId} aprobada={props.datos.aprobada} />;
+  return <Editor {...props} plan={props.datos.plan} />;
+}
+
+function SinPlan({ ideaId, aprobada }: { ideaId: string; aprobada: boolean }) {
+  const router = useRouter();
+  const [ocupado, startTransition] = useTransition();
+  const empezar = () =>
+    startTransition(async () => {
+      try {
+        const r = await empezarPlan(ideaId);
+        if (!r.ok) toast.error(r.error);
+        else startTransition(() => router.refresh());
+      } catch {
+        toast.error("No hubo conexión. Intenta otra vez.");
+      }
+    });
+  return (
+    <div className="rounded-xl border border-dashed border-border p-10 text-center">
+      <Clapperboard className="mx-auto size-6 text-muted-foreground" />
+      <p className="mt-3 text-sm font-semibold text-foreground">Esta idea todavía no tiene plan de rodaje</p>
+      <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+        Se copian las acciones y los diálogos del guion. Lo que cambies aquí no toca el guion de Creativo.
+        {!aprobada && " La idea aún no está Greenlit: antes de exportar se revisa que los diálogos sigan iguales."}
+      </p>
+      <Button className="mt-4" disabled={ocupado} onClick={empezar}>
+        Empezar plan de rodaje
+      </Button>
+    </div>
+  );
+}
+
+type Estado = "limpio" | "pendiente" | "guardando" | "guardado" | "error";
+const ESTADO_INFO: Record<Estado, { texto: string; Icono: LucideIcon } | null> = {
+  limpio: null,
+  pendiente: { texto: "Sin guardar", Icono: Pencil },
+  guardando: { texto: "Guardando…", Icono: RefreshCw },
+  guardado: { texto: "Guardado", Icono: Check },
+  error: { texto: "No se guardó", Icono: AlertTriangle },
+};
+
+const editable = (p: PlanGuardado): PlanEditable => ({
+  locacion_id: p.locacion_id,
+  horizontal: p.horizontal,
+  vertical: p.vertical,
+  notas: p.notas,
+  talento_ids: p.talento_ids,
+  bloques: p.bloques,
+});
+
+function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, referencia }: Props & { plan: PlanGuardado }) {
+  const { vistaPlan, slotPlan } = useWorkspaceView();
+  const [doc, setDoc] = useState<PlanEditable>(() => editable(plan));
+  const [estado, setEstado] = useState<Estado>("limpio");
+  const [ajeno, setAjeno] = useState(false);
+  const [revision, setRevision] = useState<{ diferencias: Diferencia[]; aprobada: boolean; exportar: boolean } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  // La firma de esta pestaña: el servidor reconoce su propio guardado si la respuesta se perdió.
+  const [token] = useState(() => crypto.randomUUID());
+
+  // Autoguardado del plan ENTERO, de a uno por vez. Los refs llevan lo último sin esperar un render.
+  const docRef = useRef(doc);
+  const version = useRef(plan.version);
+  const sucio = useRef(false);
+  const enVuelo = useRef<Promise<unknown> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const guardar = async (): Promise<boolean> => {
+    if (timer.current) clearTimeout(timer.current);
+    while (enVuelo.current) await enVuelo.current;
+    if (!sucio.current) return true;
+    sucio.current = false;
+    setEstado("guardando");
+    const vuelo = guardarPlan(ideaId, version.current, docRef.current, token).catch(() => ({
+      ok: false as const,
+      error: "No hubo conexión. Tus cambios siguen aquí; intenta guardar otra vez.",
+      ajeno: false,
+    }));
+    enVuelo.current = vuelo;
+    const r = await vuelo;
+    enVuelo.current = null;
+    if (r.ok) {
+      version.current = r.version;
+      if (sucio.current) return guardar();
+      setEstado("guardado");
+      return true;
+    }
+    sucio.current = true;
+    setEstado("error");
+    if (r.ajeno) setAjeno(true);
+    toast.error(r.error);
+    return false;
+  };
+
+  const cambiar = (cambio: Partial<PlanEditable>) => {
+    docRef.current = { ...docRef.current, ...cambio };
+    setDoc(docRef.current);
+    sucio.current = true;
+    setEstado("pendiente");
+    if (timer.current) clearTimeout(timer.current);
+    // Si otra persona guardó antes, reintentar a cada letra sólo repetiría el error.
+    if (!ajeno) timer.current = setTimeout(() => void guardar(), 900);
+  };
+  const cambiarBloques = (fn: (b: Bloque[]) => Bloque[]) => cambiar({ bloques: fn(docRef.current.bloques) });
+  const cambiarBloque = (id: string, c: Partial<Bloque>) => cambiarBloques((bs) => bs.map((b) => (b.id === id ? { ...b, ...c } : b)));
+
+  // Cerrar la pestaña con algo sin guardar pregunta; salir a otra página guarda lo que falte.
+  useEffect(() => {
+    const alCerrar = (e: BeforeUnloadEvent) => {
+      if (sucio.current || enVuelo.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", alCerrar);
+    return () => {
+      window.removeEventListener("beforeunload", alCerrar);
+      if (timer.current) clearTimeout(timer.current);
+      if (sucio.current && !enVuelo.current) {
+        sucio.current = false;
+        void guardarPlan(ideaId, version.current, docRef.current, token)
+          .then((r) => r.ok || toast.error(`Tu último cambio al plan no se guardó. ${r.error}`))
+          .catch(() => toast.error("Tu último cambio al plan no se guardó: no hubo conexión."));
+      }
+    };
+  }, [ideaId, token]);
+
+  const mover = (i: number, d: -1 | 1) =>
+    cambiarBloques((bs) => {
+      const j = i + d;
+      if (j < 0 || j >= bs.length) return bs;
+      const out = [...bs];
+      [out[i], out[j]] = [out[j], out[i]];
+      return out;
+    });
+  const agregar = (i: number) =>
+    cambiarBloques((bs) => {
+      if (bs.length >= MAX_BLOQUES) return bs;
+      const nuevo: Bloque = { id: crypto.randomUUID(), origen: null, titulo: "", accion: "", dialogo: "", comentario: "" };
+      return [...bs.slice(0, i + 1), nuevo, ...bs.slice(i + 1)];
+    });
+  const quitar = (i: number) => {
+    const b = docRef.current.bloques[i];
+    cambiarBloques((bs) => bs.filter((x) => x.id !== b.id));
+    toast("Plano quitado del plan", {
+      duration: 10_000,
+      action: {
+        label: "Deshacer",
+        onClick: () => cambiarBloques((bs) => (bs.some((x) => x.id === b.id) ? bs : [...bs.slice(0, i), b, ...bs.slice(i)])),
+      },
+    });
+  };
+
+  const descargar = async () => {
+    const res = await fetch(`/api/plan-rodaje/${ideaId}`, { cache: "no-store" });
+    if (!res.ok) {
+      const cuerpo = (await res.json().catch(() => null)) as { error?: string } | null;
+      toast.error(cuerpo?.error ?? "No se pudo hacer el PDF. Intenta de nuevo.");
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${nombreArchivo.replace(/[^\p{L}\p{N}_-]+/gu, "_")}_plan-de-rodaje.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    toast.success("PDF descargado");
+  };
+
+  /** Guarda lo pendiente, revisa los diálogos y, si se pidió y no falta nada, descarga. */
+  const revisar = async (exportar: boolean) => {
+    if (ocupado || ajeno) return;
+    setOcupado(true);
+    try {
+      if (!(await guardar())) return;
+      const r = await revisarDialogos(ideaId);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      if (r.diferencias.length) setRevision({ diferencias: r.diferencias, aprobada: r.aprobada, exportar });
+      else if (exportar) await descargar();
+      else toast.success("Los diálogos están iguales.");
+    } catch {
+      toast.error("No hubo conexión. Intenta otra vez.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const decidir = async (decisiones: Decision[]) => {
+    if (!revision || ocupado) return;
+    setOcupado(true);
+    try {
+      // Lo escrito y no guardado va primero: la decisión se guarda sobre esa versión.
+      if (!(await guardar())) return;
+      const r = await decidirDialogos(ideaId, version.current, decisiones);
+      if (!r.ok) {
+        toast.error(r.error);
+        if (r.ajeno) setAjeno(true);
+        setRevision(null);
+        return;
+      }
+      version.current = r.plan.version;
+      docRef.current = editable(r.plan);
+      sucio.current = false;
+      setDoc(docRef.current);
+      setRevision(null);
+      setEstado("guardado");
+      if (r.aviso) toast(r.aviso);
+      if (revision.exportar && r.pendientes === 0) await descargar();
+      else if (revision.exportar) toast("Creativo cambió otro diálogo mientras decidías. Exporta otra vez para revisarlo.");
+    } catch {
+      toast.error("No hubo conexión. Intenta otra vez.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const info = ESTADO_INFO[estado];
+  return (
+    <div className="space-y-4">
+      {ajeno && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-warning bg-status-warning/10 px-3 py-2 text-xs text-foreground">
+          Alguien más guardó este plan. Copia lo que quieras conservar y recarga: lo que escribiste aquí no se guardó.
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              // Ya se avisó que esto no se guardó: que el navegador no lo vuelva a preguntar.
+              sucio.current = false;
+              window.history.replaceState(null, "", "?modo=plan");
+              window.location.reload();
+            }}
+          >
+            <RefreshCw className="size-3.5" /> Recargar
+          </Button>
+        </div>
+      )}
+      {datos.pendientes > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-warning bg-status-warning/10 px-3 py-2 text-xs text-foreground">
+          {datos.pendientes === 1 ? "1 diálogo del plan es distinto" : `${datos.pendientes} diálogos del plan son distintos`} de{" "}
+          {datos.aprobada ? "la idea aprobada" : "lo que Creativo tiene hoy"}.
+          <Button size="sm" variant="outline" aria-disabled={ocupado || ajeno} className="aria-disabled:opacity-50" onClick={() => void revisar(false)}>
+            Revisar diálogos
+          </Button>
+        </div>
+      )}
+
+      <CabeceraPlan ideaId={ideaId} datos={datos} doc={doc} cambiar={cambiar} />
+      {hero}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[11px] italic text-muted-foreground">
+          <Info className="size-3.5 shrink-0 text-status-warning" /> Nomenclatura de Tomas: {NOMENCLATURA}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {referencia}
+          {canales.map((c) => (
+            <span key={c.code} className="rounded-full px-3 py-1 text-[11px] font-semibold text-white" style={{ backgroundColor: `color-mix(in srgb, ${c.color} 80%, #000)` }}>
+              {c.label}
+            </span>
+          ))}
+          {duracion && <span className="rounded-full bg-secondary px-3 py-1 text-[11px] font-semibold text-secondary-foreground">{duracion}</span>}
+        </div>
+      </div>
+
+      <p className="text-[11px] text-muted-foreground">{doc.bloques.length === 1 ? "1 plano" : `${doc.bloques.length} planos`}</p>
+
+      {doc.bloques.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border p-8 text-center">
+          <p className="text-sm text-muted-foreground">El plan no tiene planos.</p>
+          <Button size="sm" variant="outline" className="mt-3" onClick={() => agregar(-1)}>
+            <Plus className="size-3.5" /> Agregar plano
+          </Button>
+        </div>
+      ) : (
+        <ol className="space-y-4 lg:space-y-0">
+          {doc.bloques.map((b, i) => (
+            <Plano
+              key={b.id}
+              bloque={b}
+              numero={i + 1}
+              primero={i === 0}
+              ultimo={i === doc.bloques.length - 1}
+              lleno={doc.bloques.length >= MAX_BLOQUES}
+              alCambiar={(c) => cambiarBloque(b.id, c)}
+              alSubir={() => mover(i, -1)}
+              alBajar={() => mover(i, 1)}
+              alAgregar={() => agregar(i)}
+              alQuitar={() => quitar(i)}
+            />
+          ))}
+        </ol>
+      )}
+
+      {vistaPlan &&
+        slotPlan &&
+        createPortal(
+          <>
+            {info && (
+              <span className={cn("inline-flex items-center gap-1.5 text-xs", estado === "error" ? "font-semibold text-destructive" : "text-foreground")}>
+                <info.Icono className="size-3.5" aria-hidden /> {info.texto}
+              </span>
+            )}
+            {/* Sólo el error se anuncia: «Guardado» a cada pausa sería ruido. */}
+            <span aria-live="polite" className="sr-only">
+              {estado === "error" ? "No se guardó el plan." : ""}
+            </span>
+            {estado === "error" && !ajeno && (
+              <Button size="sm" variant="outline" onClick={() => void guardar()}>
+                Guardar otra vez
+              </Button>
+            )}
+            <Button aria-disabled={ocupado || ajeno} className="aria-disabled:opacity-50" onClick={() => void revisar(true)}>
+              <FileDown className="size-4" /> {ocupado ? "Revisando…" : "Exportar PDF"}
+            </Button>
+          </>,
+          slotPlan,
+        )}
+
+      {revision && (
+        <RevisionDialogos
+          diferencias={revision.diferencias}
+          aprobada={revision.aprobada}
+          paraExportar={revision.exportar}
+          ocupado={ocupado}
+          alCerrar={() => setRevision(null)}
+          alGuardar={(d) => void decidir(d)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Plano({
+  bloque,
+  numero,
+  primero,
+  ultimo,
+  lleno,
+  alCambiar,
+  alSubir,
+  alBajar,
+  alAgregar,
+  alQuitar,
+}: {
+  bloque: Bloque;
+  numero: number;
+  primero: boolean;
+  ultimo: boolean;
+  lleno: boolean;
+  alCambiar: (c: Partial<Bloque>) => void;
+  alSubir: () => void;
+  alBajar: () => void;
+  alAgregar: () => void;
+  alQuitar: () => void;
+}) {
+  const [comentando, setComentando] = useState(false);
+  const boton = (label: string, Icono: typeof ArrowUp, onClick: () => void, disabled = false) => (
+    <button
+      type="button"
+      aria-label={`${label} (plano ${numero})`}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30"
+    >
+      <Icono className="size-3.5" />
+    </button>
+  );
+  return (
+    <li className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-3">
+      <div className={cn("border border-border bg-card px-4 py-3 lg:border-b-0", primero && "lg:rounded-t-lg", ultimo && "lg:rounded-b-lg lg:border-b")}>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Texto etiqueta={`Encabezado del plano ${numero}`} valor={bloque.titulo} max={2000} placeholder={`Plano ${numero}`} alCambiar={(titulo) => alCambiar({ titulo })} className="text-xs font-medium uppercase text-foreground" />
+          </div>
+          <div className="flex shrink-0">
+            {boton("Subir", ArrowUp, alSubir, primero)}
+            {boton("Bajar", ArrowDown, alBajar, ultimo)}
+            {boton("Agregar plano abajo", Plus, alAgregar, lleno)}
+            {boton("Quitar plano", Trash2, alQuitar)}
+          </div>
+        </div>
+        <Texto etiqueta={`Acción del plano ${numero}`} valor={bloque.accion} max={20_000} placeholder="Acción" alCambiar={(accion) => alCambiar({ accion })} className="mt-1 text-left text-[13px] text-foreground" />
+        <Texto etiqueta={`Diálogo del plano ${numero}`} valor={bloque.dialogo} max={20_000} placeholder="Diálogo" alCambiar={(dialogo) => alCambiar({ dialogo })} className="mt-1 text-center text-[13px] font-semibold text-[#c5221f] dark:text-[#ff8a80]" />
+      </div>
+      <div className={cn("flex border border-dashed border-border p-2 lg:border-b-0", primero && "lg:rounded-t-lg", ultimo && "lg:rounded-b-lg lg:border-b")}>
+        {comentando || bloque.comentario ? (
+          <textarea
+            aria-label={`Comentario del plano ${numero}`}
+            autoFocus={comentando}
+            value={bloque.comentario}
+            maxLength={4000}
+            onChange={(e) => alCambiar({ comentario: e.target.value })}
+            // Con foco se queda abierto aunque se borre todo lo escrito.
+            onFocus={() => setComentando(true)}
+            onBlur={() => setComentando(false)}
+            placeholder="Comentario de este plano"
+            className="min-h-16 w-full flex-1 resize-none field-sizing-content rounded bg-transparent p-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setComentando(true)}
+            className="inline-flex items-center gap-1.5 self-start rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+          >
+            <MessageSquarePlus className="size-3.5" /> Agregar comentario
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Un texto que crece con lo que se escribe. El espejo invisible mide el alto (CSS grid): así
+ * también queda bien cuando el plan se monta escondido, donde medir con JS daría cero.
+ */
+function Texto({
+  etiqueta,
+  valor,
+  max,
+  placeholder,
+  alCambiar,
+  className,
+}: {
+  etiqueta: string;
+  valor: string;
+  max: number;
+  placeholder: string;
+  alCambiar: (v: string) => void;
+  className: string;
+}) {
+  const base = "col-start-1 row-start-1 w-full whitespace-pre-wrap break-words rounded px-1.5 py-1 [line-height:inherit]";
+  return (
+    <div className={cn("grid leading-relaxed", className)}>
+      <div aria-hidden className={cn(base, "invisible")}>
+        {valor || placeholder}{" "}
+      </div>
+      <textarea
+        aria-label={etiqueta}
+        value={valor}
+        maxLength={max}
+        rows={1}
+        placeholder={placeholder}
+        onChange={(e) => alCambiar(e.target.value)}
+        className={cn(base, "resize-none overflow-hidden bg-transparent text-inherit outline-none [font:inherit] [text-align:inherit] [text-transform:inherit] placeholder:font-normal placeholder:text-muted-foreground hover:bg-secondary/40 focus-visible:bg-secondary/40 focus-visible:ring-1 focus-visible:ring-ring")}
+      />
+    </div>
+  );
+}

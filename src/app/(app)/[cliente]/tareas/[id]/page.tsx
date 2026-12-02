@@ -13,7 +13,13 @@ import {
   ROLE_LABEL, canSee, canOverrideStatus, canAssign, puedeSerLead, puedeSerEspecialista, tieneHueCreativo,
   type ViewRole,
 } from "@/lib/roles";
-import { esDeProduccion } from "@/lib/produccion";
+import { esDeProduccion, veTableroProduccion } from "@/lib/produccion";
+import { contextoProduccion } from "@/lib/produccion-contexto";
+import { cargarDatosPlan, type DatosPlan } from "@/lib/plan-rodaje-data";
+import { canales } from "@/lib/iconos";
+import { BotonReferencia } from "@/components/tarea/boton-referencia";
+import { PlanRodaje } from "@/components/tarea/plan-rodaje/plan-rodaje";
+import { SegunModo } from "@/components/tarea/plan-rodaje/segun-modo";
 import type { Track } from "@/lib/vocab";
 import { type AssetStatus } from "@/lib/brand";
 import { ESTADOS_SOLO_LECTURA, plantillaPara, requiereCortinilla, notaGlobal, LEGAL_SECONDS } from "@/lib/plantilla";
@@ -64,10 +70,14 @@ type Idea = {
 
 export default async function TareaPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ cliente: string; id: string }>;
+  searchParams: Promise<{ modo?: string }>;
 }) {
   const { cliente, id } = await params;
+  // `?modo=plan` (0105): el tablero de Producción abre la tarea directo en su plan de rodaje.
+  const { modo } = await searchParams;
   const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
 
   if (!canSee(role, "tablero")) {
@@ -516,6 +526,20 @@ export default async function TareaPage({
   }
   const puedeEditar = canOverrideStatus(rolTarea);
 
+  // Plan de rodaje (0105): sólo el guion de una idea Real, y sólo quien manda en Producción o
+  // está asignado ahí. Para los demás no se carga nada (ni en el payload).
+  const ctxPlan =
+    plantilla === "guion" && veTableroProduccion({ role, rama: soy?.rama ?? null }) ? await contextoProduccion(id) : null;
+  let datosPlan: DatosPlan | null = null;
+  if (ctxPlan?.ok) {
+    try {
+      datosPlan = await cargarDatosPlan(ctxPlan.c, idea.marca_id);
+    } catch (e) {
+      // El plan no tumba la tarea: sin datos, el modo no se ofrece.
+      console.error("[plan-rodaje] no se pudo cargar", e);
+    }
+  }
+
   // ── Ronda en BORRADOR ────────────────────────────────────────────────────────
   // Mientras la tarea está en `under_review`, el lead está ARMANDO la ronda: lo que fija
   // todavía no se ha mandado (mandar = `rpc_task_send_corrections`, under_review →
@@ -569,7 +593,8 @@ export default async function TareaPage({
       key={idea.id}
       planosIniciales={planos}
       estaticoInicial={estatico}
-      verClienteInicial={puedeEditar}
+      verClienteInicial={puedeEditar || esProduccion}
+      vistaPlanInicial={datosPlan !== null && modo === "plan"}
     >
       {/* key por idea.id en el Workspace (provider EXTERIOR): al pasar de una tarea a
           otra con las flechas del bundle (nav client-side que sólo cambia [id]), React
@@ -620,6 +645,37 @@ export default async function TareaPage({
             />
           </div>
 
+          <SegunModo
+            plan={
+              datosPlan && (
+                <PlanRodaje
+                  ideaId={idea.id}
+                  datos={datosPlan}
+                  canales={canales(idea.plataformas ?? [])}
+                  duracion={(idea.duracion ?? []).join(" / ")}
+                  nombreArchivo={idea.naming_base ?? idea.code ?? "plan"}
+                  referencia={<BotonReferencia ideaId={idea.id} valorInicial={idea.trend} soloLectura />}
+                  hero={
+                    <HeroTarea
+                      // Nota nueva en el guion = el campo vuelve a leerla (guarda su propio estado).
+                      key={idea.nota_guion ?? ""}
+                      ideaId={idea.id}
+                      marca={marca?.name ?? null}
+                      logoUrl={marca?.logo_url ?? null}
+                      briefLabel={briefLabel}
+                      paqueteNombre={paqueteNombre}
+                      naming={idea.naming_base}
+                      status={idea.status}
+                      notaGuion={idea.nota_guion}
+                      notaPlaceholder="Sin notas de guion"
+                      plantilla={plantilla}
+                      soloLectura
+                    />
+                  }
+                />
+              )
+            }
+          >
           {/* Cambios del cliente: cancha del LEAD. Él edita y reenvía, o reasigna. El
               especialista no ve esta tarea (visibilidad). Sólo para lead/admin/master. */}
           {clientChangesPending && canOverrideStatus(rolTarea) && (
@@ -749,9 +805,15 @@ export default async function TareaPage({
               </div>
             )}
           </div>
+          </SegunModo>
 
           <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
-            <BottomBarTarea plantilla={plantilla} cortinillaS={cortinillaS} />
+            <BottomBarTarea
+              plantilla={plantilla}
+              cortinillaS={cortinillaS}
+              conEdicion={!esProduccion}
+              conPlan={datosPlan !== null}
+            />
           </div>
         </div>
       </CorreccionesProvider>

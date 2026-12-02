@@ -44,12 +44,14 @@ export async function cargarCuentas(): Promise<ClienteCuentas[]> {
 const COLUMNAS =
   "id, nombres, apellidos, fecha_nacimiento, genero, demo_reel_url, telefono, tipos, cuenta_clientes, cuenta_marcas, disponibilidad, no_disponible_hasta, foto_path";
 
-/** Todo el Pool, con las fotos ya firmadas. Lee por páginas de 1000: PostgREST corta en silencio al tope. */
-export async function cargarTalentos(): Promise<Talento[]> {
+/** Todo el Pool (o sólo `ids`), con las fotos ya firmadas. Lee por páginas de 1000: PostgREST corta en silencio al tope. */
+export async function cargarTalentos(ids?: string[]): Promise<Talento[]> {
+  if (ids && !ids.length) return [];
   const db = supabaseAdmin();
   const filas: Omit<Talento, "foto_url">[] = [];
   for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await db.from("talentos").select(COLUMNAS).order("nombres").order("id").range(desde, desde + 999);
+    const q = db.from("talentos").select(COLUMNAS);
+    const { data, error } = await (ids ? q.in("id", ids) : q).order("nombres").order("id").range(desde, desde + 999);
     if (error) throw new Error(`No se pudo leer el Pool de Talentos: ${error.message}`);
     filas.push(...((data ?? []) as Omit<Talento, "foto_url">[]));
     if (!data || data.length < 1000) break;

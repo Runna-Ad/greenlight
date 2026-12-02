@@ -1,0 +1,295 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { after } from "next/server";
+import { revalidatePath } from "next/cache";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { contextoProduccion, type ContextoProduccion } from "@/lib/produccion-contexto";
+import { despacharAvisos } from "@/lib/notif-dispatch";
+import { elegibleParaPlan } from "@/lib/talentos";
+import {
+  cargarLocaciones,
+  crearPlanSiFalta,
+  diaDeTalentos,
+  diferenciasPendientes,
+  leerPlan,
+  planosDe,
+  talentosDelPlan,
+  type Locacion,
+  type TalentoPlan,
+} from "@/lib/plan-rodaje-data";
+import {
+  aplicarDecisiones,
+  detalleDejados,
+  limpiarLocacion,
+  limpiarPlan,
+  type Decision,
+  type Diferencia,
+  type PlanGuardado,
+} from "@/lib/plan-rodaje";
+
+// Plan de Rodaje (0105): lo que Producción escribe en su plan. Nada de esto toca los planos de
+// Creativo. La puerta es la misma del tablero (contextoProduccion): quien manda o el asignado.
+
+const MSG_AJENO = "Alguien más guardó este plan mientras lo editabas. Recarga para ver lo último.";
+const MSG_FALLA = "No se pudo guardar. Intenta de nuevo.";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function refrescar(c: ContextoProduccion) {
+  if (!c.clienteSlug) return;
+  revalidatePath(`/${c.clienteSlug}/tablero`);
+  revalidatePath(`/${c.clienteSlug}/tareas/${c.ideaId}`);
+}
+
+/** «Empezar plan»: copia el guion. También antes del Greenlit (P6). */
+export async function empezarPlan(ideaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  const creado = await crearPlanSiFalta(ideaId, r.c.memberId);
+  if (!creado.ok) return creado;
+  refrescar(r.c);
+  return { ok: true };
+}
+
+export type GuardarPlanResultado =
+  | { ok: true; version: number }
+  | { ok: false; error: string; ajeno?: boolean };
+
+/**
+ * Guarda el plan entero si nadie lo guardó desde `version`. `token` es de la pestaña: si su guardado
+ * anterior sí entró pero la respuesta se perdió, se reconoce como suyo y no como de otra persona.
+ */
+export async function guardarPlan(ideaId: string, version: number, entrada: unknown, token: string): Promise<GuardarPlanResultado> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  if (!Number.isInteger(version) || version < 1 || typeof token !== "string" || !UUID.test(token)) return { ok: false, error: MSG_FALLA };
+  const limpio = limpiarPlan(entrada);
+  if (!limpio.ok) return limpio;
+  const { plan } = limpio;
+  const db = supabaseAdmin();
+
+  // Un talento o una locación borrados mientras tanto no tumban el guardado: salen del plan.
+  const [tal, loc, actual] = await Promise.all([
+    plan.talento_ids.length
+      ? db.from("talentos").select("id, nombres, disponibilidad, no_disponible_hasta").in("id", plan.talento_ids)
+      : Promise.resolve({ data: [], error: null }),
+    plan.locacion_id ? db.from("locaciones").select("id").eq("id", plan.locacion_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    db.from("planes_rodaje").select("talento_ids").eq("idea_id", ideaId).maybeSingle<{ talento_ids: string[] }>(),
+  ]);
+  const falla = tal.error ?? loc.error ?? actual.error;
+  if (falla) {
+    console.error("[plan-rodaje] guardar:", falla.message);
+    return { ok: false, error: MSG_FALLA };
+  }
+  const vivos = new Map(
+    ((tal.data ?? []) as { id: string; nombres: string; disponibilidad: "si" | "no" | "congelado"; no_disponible_hasta: string | null }[]).map((t) => [t.id, t]),
+  );
+  // La disponibilidad se mira sólo en quien ENTRA: el que ya estaba se queda aunque deje de estarlo.
+  const dia = diaDeTalentos(r.c.filmacionFecha);
+  for (const id of plan.talento_ids) {
+    const t = vivos.get(id);
+    if (t && !actual.data?.talento_ids.includes(id) && !elegibleParaPlan(t, dia)) {
+      return { ok: false, error: `${t.nombres} ya no está disponible. Quítalo del plan para guardar.` };
+    }
+  }
+  const escribir = (desde: number) =>
+    db
+      .from("planes_rodaje")
+      .update({
+        version: desde + 1,
+        locacion_id: loc.data ? plan.locacion_id : null,
+        horizontal: plan.horizontal,
+        vertical: plan.vertical,
+        notas: plan.notas.trim() || null,
+        talento_ids: plan.talento_ids.filter((t) => vivos.has(t)),
+        bloques: plan.bloques,
+        token,
+        actualizado_por: r.c.memberId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("idea_id", ideaId)
+      .eq("version", desde)
+      .select("version");
+  let res = await escribir(version);
+  let quedo = version + 1;
+  if (!res.error && !res.data?.length) {
+    const { data: fila } = await db.from("planes_rodaje").select("version, token").eq("idea_id", ideaId).maybeSingle<{ version: number; token: string | null }>();
+    if (fila?.version === version + 1 && fila.token === token) {
+      res = await escribir(version + 1);
+      quedo = version + 2;
+    }
+  }
+  if (res.error) {
+    console.error("[plan-rodaje] guardar:", res.error.message);
+    return { ok: false, error: MSG_FALLA };
+  }
+  if (!res.data?.length) return { ok: false, error: MSG_AJENO, ajeno: true };
+  // El botón Atrás del navegador enseñaría el plan viejo.
+  refrescar(r.c);
+  return { ok: true, version: quedo };
+}
+
+export type TalentosResultado = { ok: true; talentos: TalentoPlan[] } | { ok: false; error: string };
+
+/** El selector de talentos, al abrirlo: los que se pueden elegir hoy (Congelado y «No» fuera). */
+export async function talentosParaElegir(ideaId: string): Promise<TalentosResultado> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  try {
+    const { data, error } = await supabaseAdmin().from("ideas").select("marca_id").eq("id", ideaId).maybeSingle<{ marca_id: string | null }>();
+    if (error) throw new Error(error.message);
+    const todos = await talentosDelPlan(r.c, data?.marca_id ?? null);
+    return { ok: true, talentos: todos.filter((t) => t.elegible) };
+  } catch (e) {
+    console.error("[plan-rodaje] talentos:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "No se pudo leer el Pool de Talentos. Intenta de nuevo." };
+  }
+}
+
+export type LocacionResultado = { ok: true; locacion: Locacion; yaExistia: boolean } | { ok: false; error: string };
+
+const llaveLocacion = (n: string): string => n.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * `id` null = una nueva para la lista compartida; si el nombre ya existe se usa esa (y sólo se le
+ * completa el link si no tenía). Con `id` = cambiar o quitar el link de esa locación.
+ */
+export async function guardarLocacion(ideaId: string, id: string | null, nombre: string, mapsUrl: string): Promise<LocacionResultado> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  if (id !== null && (typeof id !== "string" || !UUID.test(id))) return { ok: false, error: "Locación no válida." };
+  const limpio = limpiarLocacion(nombre, mapsUrl);
+  if (!limpio.ok) return limpio;
+  const db = supabaseAdmin();
+  const falla = (m: string | undefined): LocacionResultado => {
+    console.error("[plan-rodaje] locación:", m);
+    return { ok: false, error: "No se pudo guardar la locación. Intenta de nuevo." };
+  };
+  const ponerLink = async (ya: Locacion, yaExistia: boolean): Promise<LocacionResultado> => {
+    const { error } = await db
+      .from("locaciones")
+      .update({ maps_url: limpio.maps_url, actualizado_por: r.c.memberId, updated_at: new Date().toISOString() })
+      .eq("id", ya.id);
+    if (error) return falla(error.message);
+    return { ok: true, locacion: { ...ya, maps_url: limpio.maps_url }, yaExistia };
+  };
+
+  if (id !== null) {
+    const { data: ya, error } = await db.from("locaciones").select("id, nombre, maps_url").eq("id", id).maybeSingle<Locacion>();
+    if (error) return falla(error.message);
+    if (!ya) return { ok: false, error: "Esa locación ya no existe. Recarga la página." };
+    if (ya.maps_url === limpio.maps_url) return { ok: true, locacion: ya, yaExistia: false };
+    // La lista es de todos los clientes: un link ya puesto sólo lo cambia quien manda.
+    if (ya.maps_url && !r.c.manda) return { ok: false, error: "Sólo el Lead de Producción cambia el link de una locación." };
+    return ponerLink(ya, false);
+  }
+
+  const nueva = await db
+    .from("locaciones")
+    .insert({ nombre: limpio.nombre, maps_url: limpio.maps_url, creado_por: r.c.memberId })
+    .select("id, nombre, maps_url")
+    .maybeSingle<Locacion>();
+  if (nueva.data) return { ok: true, locacion: nueva.data, yaExistia: false };
+  // 23505 = ya existe con ese nombre (sin importar mayúsculas): se usa esa.
+  if (nueva.error?.code !== "23505") return falla(nueva.error?.message);
+  try {
+    // Se busca en código: en `ilike` el * del nombre sería comodín.
+    const ya = (await cargarLocaciones()).find((l) => llaveLocacion(l.nombre) === llaveLocacion(limpio.nombre));
+    if (!ya) return { ok: false, error: "Ya existe una locación con ese nombre. Elígela de la lista." };
+    if (limpio.maps_url && !ya.maps_url) return ponerLink(ya, true);
+    return { ok: true, locacion: ya, yaExistia: true };
+  } catch (e) {
+    return falla(e instanceof Error ? e.message : String(e));
+  }
+}
+
+export type RevisionResultado =
+  | { ok: true; version: number; diferencias: Diferencia[]; aprobada: boolean }
+  | { ok: false; error: string };
+
+/** La revisión de diálogos: lo que falta por decidir. No cambia nada. */
+export async function revisarDialogos(ideaId: string): Promise<RevisionResultado> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  try {
+    const plan = await leerPlan(ideaId);
+    if (!plan) return { ok: false, error: "El plan de rodaje todavía no empieza." };
+    return { ok: true, version: plan.version, diferencias: await diferenciasPendientes(ideaId, plan), aprobada: r.c.aprobada };
+  } catch (e) {
+    console.error("[plan-rodaje] revisar:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "No se pudieron revisar los diálogos. Intenta de nuevo." };
+  }
+}
+
+export type DecidirResultado =
+  | { ok: true; plan: PlanGuardado; pendientes: number; aviso: string | null }
+  | { ok: false; error: string; ajeno?: boolean };
+
+const esDecision = (d: unknown): d is Decision => {
+  const x = d as Decision;
+  return !!x && typeof x.clave === "string" && (x.accion === "usar" || x.accion === "dejar") && typeof x.mio === "string" && typeof x.aprobado === "string";
+};
+
+/**
+ * Guarda lo que la persona decidió (P7). «Usar» copia lo aprobado; «dejar» conserva lo del plan y
+ * avisa al Lead de Producción. Lo aprobado se vuelve a leer aquí: el navegador no lo decide.
+ */
+export async function decidirDialogos(ideaId: string, version: number, decisiones: Decision[]): Promise<DecidirResultado> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  if (!Array.isArray(decisiones) || !decisiones.length || decisiones.length > 200 || !decisiones.every(esDecision)) {
+    return { ok: false, error: MSG_FALLA };
+  }
+  try {
+    const [plan, planos] = await Promise.all([leerPlan(ideaId), planosDe(ideaId)]);
+    if (!plan) return { ok: false, error: "El plan de rodaje todavía no empieza." };
+    if (plan.version !== version) return { ok: false, error: MSG_AJENO, ajeno: true };
+    const res = aplicarDecisiones(plan.bloques, planos, plan.dejados, decisiones, randomUUID);
+    if (!res.ok) return res;
+    const db = supabaseAdmin();
+    const { data, error } = await db
+      .from("planes_rodaje")
+      .update({
+        version: version + 1,
+        bloques: res.bloques,
+        dejados: res.dejados,
+        token: null,
+        actualizado_por: r.c.memberId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("idea_id", ideaId)
+      .eq("version", version)
+      .select("version");
+    if (error) {
+      console.error("[plan-rodaje] decidir:", error.message);
+      return { ok: false, error: MSG_FALLA };
+    }
+    if (!data?.length) return { ok: false, error: MSG_AJENO, ajeno: true };
+
+    // El aviso sale DESPUÉS de guardar; si falla, se dice (lo decidido ya quedó).
+    let aviso: string | null = null;
+    if (res.recienDejados.length) {
+      const { data: n, error: e2 } = await db.rpc("rpc_avisar_cambio_guion", {
+        p_idea_id: ideaId,
+        p_actor_member: r.c.memberId,
+        p_detalle: detalleDejados(res.recienDejados, r.c.aprobada),
+      });
+      if (e2) {
+        console.error("[plan-rodaje] aviso:", e2.message);
+        aviso = "Tu versión quedó, pero no se pudo avisar por Slack. Avisa tú al Lead de Producción.";
+      } else if (Number(n) > 0) {
+        after(() => despacharAvisos());
+        aviso = "Tu versión quedó y se avisó por Slack.";
+      } else {
+        aviso = "Tu versión quedó. No hay nadie más a quien avisar.";
+      }
+    }
+    const nuevo: PlanGuardado = { ...plan, version: version + 1, bloques: res.bloques, dejados: res.dejados };
+    const faltan = await diferenciasPendientes(ideaId, nuevo);
+    refrescar(r.c);
+    return { ok: true, plan: nuevo, pendientes: faltan.length, aviso };
+  } catch (e) {
+    console.error("[plan-rodaje] decidir:", e instanceof Error ? e.message : e);
+    return { ok: false, error: MSG_FALLA };
+  }
+}

@@ -386,15 +386,15 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
 // 0098: los tokens de Slack (cifrados), las ligas de instalación y los interruptores sólo los
 // toca el servidor: ni anon ni alguien con sesión los lee ni los escribe.
 // 0103: el Pool de Talentos (teléfonos, fechas de nacimiento) igual: sólo el servidor.
-// 0104: quién lleva cada tarjeta en Producción, igual.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion"]) {
+// 0104: quién lleva cada tarjeta en Producción, igual. 0105: los planes de rodaje y sus locaciones.
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -3883,6 +3883,75 @@ console.log("\n▶ 0104 — tablero de Producción");
   await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[L, E1, E2]]);
   eq("borrar a la persona borra su asignación", Number(await scalar(`select count(*) from produccion.asignaciones_produccion where idea_id=$1`, [I])), 0);
   await db.query(`update produccion.ideas set produccion_etapa=null, produccion_etapa_at=null, filmacion_fecha=null, filmacion_hora=null where id=$1`, [I]);
+}
+
+// ── 0105: Plan de Rodaje ──
+console.log("\n▶ 0105 — plan de rodaje");
+{
+  const falla = async (sql, params) => { try { await db.query(sql, params); return false; } catch { return true; } };
+  const I = await scalar(`select i.id from produccion.ideas i join produccion.briefs b on b.id=i.brief_id
+                          where i.deleted_at is null and b.client_id is not null limit 1`);
+  const loc = await scalar(`insert into produccion.locaciones (nombre, maps_url) values ('Estudio 0105', 'https://maps.app/x') returning id`);
+  ok("la misma locación con otras mayúsculas se rechaza", await falla(`insert into produccion.locaciones (nombre) values ('  estudio 0105 ')`));
+  ok("una locación sin nombre se rechaza", await falla(`insert into produccion.locaciones (nombre) values ('   ')`));
+  ok("un link que no es web se rechaza", await falla(`insert into produccion.locaciones (nombre, maps_url) values ('Otra 0105', 'javascript:alert(1)')`));
+
+  await db.query(`insert into produccion.planes_rodaje (idea_id, locacion_id, bloques) values ($1, $2, '[]')`, [I, loc]);
+  ok("un segundo plan de la misma idea se rechaza", await falla(`insert into produccion.planes_rodaje (idea_id) values ($1)`, [I]));
+  await db.query(`insert into produccion.planes_rodaje (idea_id, notas) values ($1, 'pisado') on conflict (idea_id) do nothing`, [I]);
+  eq("crear si falta no pisa el que ya está", await scalar(`select coalesce(notas,'-') from produccion.planes_rodaje where idea_id=$1`, [I]), "-");
+  const u = "gen_random_uuid()";
+  ok("4 talentos pasan", !(await falla(`update produccion.planes_rodaje set talento_ids = array[${u},${u},${u},${u}] where idea_id=$1`, [I])));
+  ok("5 talentos se rechazan", await falla(`update produccion.planes_rodaje set talento_ids = array[${u},${u},${u},${u},${u}] where idea_id=$1`, [I]));
+  ok("bloques que no son lista se rechazan", await falla(`update produccion.planes_rodaje set bloques = '{}' where idea_id=$1`, [I]));
+  const v1 = await db.query(`update produccion.planes_rodaje set version = 2 where idea_id=$1 and version=1 returning 1`, [I]);
+  const v2 = await db.query(`update produccion.planes_rodaje set version = 2 where idea_id=$1 and version=1 returning 1`, [I]);
+  eq("el segundo guardado sobre la misma versión no pisa", `${v1.rows.length}/${v2.rows.length}`, "1/0");
+  await db.query(`delete from produccion.locaciones where id=$1`, [loc]);
+  eq("borrar la locación deja el plan sin ella", await scalar(`select coalesce(locacion_id::text,'-') from produccion.planes_rodaje where idea_id=$1`, [I]), "-");
+
+  // El aviso «dejó su versión»: a quién le llega y por qué canales.
+  const persona = async (n, nombre, role, rama) => {
+    const perfil = `aaaaaaaa-0105-4000-8000-00000000000${n}`;
+    await db.query(`insert into produccion.profiles (id, email, full_name, role) values ($1, $2, $3, $4)`, [perfil, `p${n}-0105@x.mx`, nombre, role]);
+    return scalar(`insert into produccion.track_members (name, track, role, rama, profile_id) values ($1, 'real', $2, $3, $4) returning id`, [nombre, role, rama, perfil]);
+  };
+  const otrosMasters = (await q(`select id from produccion.track_members where role='master' and active and profile_id is not null`)).map((r) => r.id);
+  await db.query(`update produccion.track_members set active=false where id = any($1::uuid[])`, [otrosMasters]);
+  const M = await persona(1, "Master 0105", "master", "creativo");
+  const avisar = async (actor) => Number(await scalar(`select produccion.rpc_avisar_cambio_guion($1, $2, 'Plano 1: cambió.')`, [I, actor]));
+  const quienes = async () => (await q(`select tm.name from produccion.notifications n join produccion.track_members tm on tm.id = n.recipient_member_id
+     where n.type='plan_guion_cambiado' and n.entity_id=$1 order by 1`, [I])).map((r) => r.name).join(",");
+  const limpiar = () => db.query(`delete from produccion.notifications where type='plan_guion_cambiado' and entity_id=$1`, [I]);
+  const E = await persona(2, "Esp 0105", "creative", "produccion");
+  await avisar(E);
+  eq("sin leads de Producción le llega al master", await quienes(), "Master 0105");
+  await limpiar();
+  const L1 = await persona(3, "Lead A 0105", "lead", "produccion");
+  const L2 = await persona(4, "Lead B 0105", "lead", "produccion");
+  await avisar(E);
+  eq("sin lead en la tarjeta, a los leads de la rama", await quienes(), "Lead A 0105,Lead B 0105");
+  await limpiar();
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, $2, $3::uuid[], null)`, [I, L1, [E]]);
+  eq("con lead en la tarjeta, sólo a él", await avisar(E), 1);
+  eq("y es él", await quienes(), "Lead A 0105");
+  eq("sale por campana y Slack, no por correo",
+     (await q(`select d.channel::text as c, d.status::text as s from produccion.notification_deliveries d join produccion.notifications n on n.id=d.notification_id
+        where n.type='plan_guion_cambiado' and n.entity_id=$1 order by 1`, [I])).map((r) => `${r.c}:${r.s}`).sort().join(","), "in_app:sent,slack:pending");
+  ok("dice quién lo dejó", /Esp 0105 dejó su versión/.test(await scalar(`select body from produccion.notifications where type='plan_guion_cambiado' and entity_id=$1`, [I])));
+  await limpiar();
+  eq("si lo deja el propio lead, no se avisa a sí mismo ni a los demás", await avisar(L1), 0);
+  await db.query(`update produccion.track_members set rama='creativo' where id=$1`, [L1]);
+  await avisar(E);
+  eq("un lead de la tarjeta que pasó a Creativo ya no lo recibe; sí los de la rama", await quienes(), "Lead B 0105");
+
+  const q0105 = await scalar(`select string_agg(qual, ' ') from pg_policies where schemaname='produccion' and tablename in ('locaciones','planes_rodaje')`);
+  ok("0105: las políticas directas son sólo del master", /master/.test(q0105) && !/lead|creative|client/.test(q0105));
+  await limpiar();
+  await db.query(`delete from produccion.planes_rodaje where idea_id=$1`, [I]);
+  await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[M, E, L1, L2]]);
+  await db.query(`delete from produccion.profiles where id::text like 'aaaaaaaa-0105-%'`);
+  await db.query(`update produccion.track_members set active=true where id = any($1::uuid[])`, [otrosMasters]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

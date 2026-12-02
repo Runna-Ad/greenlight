@@ -47,6 +47,12 @@ import type { PlanoVista, EstaticoVista } from "@/lib/vista-tipos";
 type WorkspaceView = {
   verCliente: boolean;
   setVerCliente: (v: boolean) => void;
+  /** Modo «Plan de Rodaje» (0105): tapa el documento de Creativo sin desmontarlo. */
+  vistaPlan: boolean;
+  setVistaPlan: (v: boolean) => void;
+  /** El hueco de la barra inferior donde el plan pinta «Exportar PDF». */
+  slotPlan: HTMLElement | null;
+  setSlotPlan: (el: HTMLElement | null) => void;
   setPlanos: Dispatch<SetStateAction<PlanoVista[]>>;
   setEstatico: Dispatch<SetStateAction<EstaticoVista | null>>;
   /** Sube el nonce de re-siembra de un campo (setter estable). */
@@ -76,6 +82,7 @@ export function WorkspaceProvider({
   planosIniciales,
   estaticoInicial,
   verClienteInicial = false,
+  vistaPlanInicial = false,
   children,
 }: {
   planosIniciales: PlanoVista[];
@@ -83,11 +90,14 @@ export function WorkspaceProvider({
   /** Vista inicial: los leads/admin arrancan en "Vista cliente" (revisan), los
       especialistas en "Vista editor" (producen). Sigue siendo un toggle. */
   verClienteInicial?: boolean;
+  vistaPlanInicial?: boolean;
   children: ReactNode;
 }) {
   // "Vista cliente" pasa el documento a lectura; el toggle vive en memoria (no
   // cookie), a diferencia del rol gl_view_as del sistema.
   const [verCliente, setVerCliente] = useState(verClienteInicial);
+  const [vistaPlan, setVistaPlan] = useState(vistaPlanInicial);
+  const [slotPlan, setSlotPlan] = useState<HTMLElement | null>(null);
   const [planos, setPlanos] = useState(planosIniciales);
   const [estatico, setEstatico] = useState(estaticoInicial);
   const [reseed, setReseed] = useState<Record<string, number>>({});
@@ -99,8 +109,8 @@ export function WorkspaceProvider({
 
   // VISTA: cambia identidad SÓLO cuando `verCliente` alterna (los setters son estables).
   const view = useMemo<WorkspaceView>(
-    () => ({ verCliente, setVerCliente, setPlanos, setEstatico, bumpReseed }),
-    [verCliente, bumpReseed],
+    () => ({ verCliente, setVerCliente, vistaPlan, setVistaPlan, slotPlan, setSlotPlan, setPlanos, setEstatico, bumpReseed }),
+    [verCliente, vistaPlan, slotPlan, bumpReseed],
   );
   // DOCUMENTO: cambia identidad en cada tecla (planos/estatico) o re-siembra.
   const doc = useMemo<WorkspaceDoc>(() => ({ planos, estatico, reseed }), [planos, estatico, reseed]);

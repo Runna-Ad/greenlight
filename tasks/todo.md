@@ -1,7 +1,12 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 🔨 2026-12-02 — Rama Producción · paso 3: Plan de Rodaje (rama `feat/plan-rodaje`, worktree ../greenlight-plan-rodaje, sale de feat/tablero-produccion 3cdc545)
-Next Step: D1 (0105 + reglas puras + tests). Nada se aplica en la base real sin el OK de Pedro.
+Next Step: probar en la preview como Master (0105 APLICADA a prod 2026-12-02 con «Yes, apply 0105» de Pedro; comprobado columnas, RLS y permisos). En vivo sólo con su «ship it».
+
+**Review (2026-12-02):** construido y revisado por 3 revisores (errores, seguridad, accesibilidad/pantallas); sin hallazgos críticos de seguridad; lo confirmado quedó arreglado. Pruebas tras el último cambio: `npm test` exit 0 (lib 1139, PDF 24, db 973), tsc 0, eslint 0 errores, build exit 0 con `/api/plan-rodaje/[id]`.
+No probado: nada en el navegador todavía (falta la preview); sesiones reales de lead y especialista de Producción (nadie está en la rama); el aviso real de Slack.
+No arreglado (anotado): decidir y avisar son dos llamadas (si el servidor muere entre las dos, la decisión queda sin aviso); un fallo pasajero al cargar el plan desmonta el editor; tablas viejas sin clasificar en reset-blank-slate (talentos, asignaciones_produccion, paquetes, slack_*, notif_canales).
+Nota para Pedro: la gente de Producción ve Modo Lectura | Plan de Rodaje (sin Modo Edición), como en su maqueta.
 
 **Decisiones de Pedro (2026-12-02):** A1 un bloque por plano. B2 un .pdf DESCARGADO (mi opción era imprimir). C1 el selector enseña talentos aprobados para el cliente/marca, con «Ver todos». «The rest im ok with your choices»: modo «Plan de Rodaje» en la barra de abajo de la tarea; edita el Lead de Producción, los asignados y admin/master (Creativo no lo abre, cliente nunca); lista de locaciones compartida por todos los clientes; la fecha/hora del plan es la MISMA de la tarjeta (`ideas.filmacion_*`); plan empezado en WiP = pastilla «plan iniciado» y en Ideas Greenlit un aviso si cambió un diálogo; revisión de diálogos con «Usar el aprobado» / «Dejar el mío», y «Dejar» avisa por Slack al Lead de Producción.
 Librería nueva: `@react-pdf/renderer` 4.9.2 (MIT, gratis, corre en el servidor; `npm view` confirmó nombre y versión).

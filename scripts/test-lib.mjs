@@ -2415,6 +2415,94 @@ console.log("\n▶ Rama Producción fuera del picker de Creativo");
   ok("lead de Creativo sí crea briefs", R.canCreateBrief("lead", "creativo") && R.canCreateBrief("lead"));
 }
 
+console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
+{
+  const P = await import("../src/lib/plan-rodaje.ts");
+  const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  let sig = 100;
+  const nuevoId = () => id(sig++);
+  const planos = [
+    { id: id(1), orden: 1, titulo: "Plano 9 - int. Cocina - MS", accion: "Entra **rápido**.", dialogo: "(Actor) Hola, *PRUEBA*" },
+    { id: id(2), orden: 2, titulo: null, accion: "", dialogo: "  " },
+    { id: id(3), orden: 3, titulo: "CU", accion: "Sonríe.", dialogo: "(Actor) Adiós" },
+  ];
+  const bs = P.copiarGuion(planos, nuevoId);
+  eq("un plano vacío no pasa; el número es el del guion", bs.map((b) => b.titulo).join(" / "), "Plano 1 - int. Cocina - MS / Plano 3 - CU");
+  eq("la acción pasa sin marcas de negrita", bs[0].accion, "Entra rápido.");
+  eq("el asterisco legal se queda", bs[0].dialogo, "(Actor) Hola, *PRUEBA*");
+  eq("recién copiado no hay diferencias", P.diferencias(bs, planos).length, 0);
+
+  const espacios = bs.map((b, i) => (i ? b : { ...b, dialogo: "(Actor)  Hola,\n*PRUEBA* " }));
+  eq("los espacios no cuentan", P.diferencias(espacios, planos).length, 0);
+  const cambiado = bs.map((b, i) => (i ? b : { ...b, dialogo: "(Actor) Hola" }));
+  const d1 = P.diferencias(cambiado, planos);
+  eq("un diálogo distinto sale como cambio", d1.map((d) => d.tipo).join(","), "cambio");
+  eq("las acciones no cuentan", P.diferencias(bs.map((b) => ({ ...b, accion: "otra" })), planos).length, 0);
+  eq("un plano quitado sale como falta", P.diferencias(bs.slice(0, 1), planos).map((d) => d.tipo).join(","), "falta");
+  const extra = [...bs, { id: id(50), origen: null, titulo: "", accion: "", dialogo: "Nuevo", comentario: "" }];
+  eq("un diálogo agregado sale como sobra", P.diferencias(extra, planos).map((d) => d.tipo).join(","), "sobra");
+  eq("un plano agregado SIN diálogo no cuenta", P.diferencias([...bs, { ...extra[2], dialogo: " " }], planos).length, 0);
+  eq("si Creativo borra un plano, el del plan sobra", P.diferencias(bs, planos.slice(0, 2)).map((d) => d.tipo).join(","), "sobra");
+
+  const repegado = planos.map((p, i) => ({ ...p, id: id(200 + i) }));
+  eq("volver a pegar el MISMO guion no es una diferencia", P.diferencias(bs, repegado).length, 0);
+  const repegadoCon = repegado.map((p, i) => (i ? p : { ...p, dialogo: "(Actor) Cambió al pegar" }));
+  eq("volver a pegarlo con un cambio da sólo ese cambio", P.diferencias(bs, repegadoCon).map((d) => d.tipo).join(","), "cambio");
+  const dr = P.diferencias(bs, repegadoCon)[0];
+  const religado = P.aplicarDecisiones(bs, repegadoCon, [], [{ clave: dr.clave, accion: "usar", mio: dr.mio, aprobado: dr.aprobado }], nuevoId);
+  eq("y al usarlo queda ligado a los planos nuevos, sin duplicar", religado.bloques.map((b) => b.origen).join(","), `${id(200)},${id(202)}`);
+  ok("un plan enorme se rechaza", P.excesoDePlan(Array.from({ length: 10 }, (_, i) => ({ ...bs[0], id: id(300 + i), accion: "x".repeat(7000) }))) !== null);
+  ok("un guion normal cabe", P.excesoDePlan(bs) === null);
+  ok("un plan con miles de renglones se rechaza", P.excesoDePlan([{ ...bs[0], accion: "a\n".repeat(2000) }]) !== null);
+
+  const dec = (d, accion) => ({ clave: d.clave, accion, mio: d.mio, aprobado: d.aprobado });
+  const usar = P.aplicarDecisiones(cambiado, planos, [], [dec(d1[0], "usar")], nuevoId);
+  eq("Usar el aprobado copia el diálogo", usar.ok && usar.bloques[0].dialogo, "(Actor) Hola, *PRUEBA*");
+  eq("y ya no hay diferencias", P.diferencias(usar.bloques, planos).length, 0);
+  eq("Usar no avisa a nadie", usar.recienDejados.length, 0);
+  const dejar = P.aplicarDecisiones(cambiado, planos, [], [dec(d1[0], "dejar")], nuevoId);
+  eq("Dejar el mío no toca el plan", dejar.ok && dejar.bloques[0].dialogo, "(Actor) Hola");
+  eq("Dejar avisa una vez", dejar.recienDejados.length, 1);
+  eq("lo dejado ya no se pregunta", P.pendientes(P.diferencias(cambiado, planos), dejar.dejados).length, 0);
+  const otroPlan = cambiado.map((b, i) => (i ? b : { ...b, dialogo: "(Actor) Hola otra vez" }));
+  eq("si cambia el plan, se vuelve a preguntar", P.pendientes(P.diferencias(otroPlan, planos), dejar.dejados).length, 1);
+  const otroGuion = planos.map((p, i) => (i ? p : { ...p, dialogo: "(Actor) Nuevo aprobado" }));
+  eq("si cambia lo aprobado, se vuelve a preguntar", P.pendientes(P.diferencias(cambiado, otroGuion), dejar.dejados).length, 1);
+  ok("decidir sobre un texto viejo se rechaza", !P.aplicarDecisiones(cambiado, otroGuion, [], [dec(d1[0], "usar")], nuevoId).ok);
+  ok("una decisión repetida se rechaza", !P.aplicarDecisiones(cambiado, planos, [], [dec(d1[0], "usar"), dec(d1[0], "dejar")], nuevoId).ok);
+  ok("una clave inventada se rechaza", !P.aplicarDecisiones(cambiado, planos, [], [{ ...dec(d1[0], "usar"), clave: "b:x" }], nuevoId).ok);
+
+  const sinPrimero = bs.slice(1);
+  const f = P.diferencias(sinPrimero, planos)[0];
+  const agregado = P.aplicarDecisiones(sinPrimero, planos, [], [dec(f, "usar")], nuevoId);
+  eq("agregar el que falta lo pone en su lugar", agregado.bloques.map((b) => b.origen).join(","), `${id(1)},${id(3)}`);
+  const sinUltimo = bs.slice(0, 1);
+  const f2 = P.diferencias(sinUltimo, planos)[0];
+  eq("y el último, al final", P.aplicarDecisiones(sinUltimo, planos, [], [dec(f2, "usar")], nuevoId).bloques.map((b) => b.origen).join(","), `${id(1)},${id(3)}`);
+  const dx = P.diferencias(extra, planos)[0];
+  eq("quitar el que sobra vacía el diálogo", P.aplicarDecisiones(extra, planos, [], [dec(dx, "usar")], nuevoId).bloques[2].dialogo, "");
+
+  const base = { locacion_id: null, horizontal: true, vertical: false, notas: "", talento_ids: [], bloques: bs };
+  ok("un plan bueno pasa", P.limpiarPlan(base).ok);
+  ok("5 talentos se rechazan", !P.limpiarPlan({ ...base, talento_ids: [1, 2, 3, 4, 5].map(id) }).ok);
+  ok("dos bloques con el mismo id se rechazan", !P.limpiarPlan({ ...base, bloques: [bs[0], bs[0]] }).ok);
+  ok("un bloque con texto que no es texto se rechaza", !P.limpiarPlan({ ...base, bloques: [{ ...bs[0], accion: 5 }] }).ok);
+  ok("null no truena", !P.limpiarPlan(null).ok && !P.limpiarPlan({ ...base, bloques: [null] }).ok);
+  ok("un campo de más no se guarda", !("hack" in P.limpiarPlan({ ...base, bloques: [{ ...bs[0], hack: 1 }] }).plan.bloques[0]));
+
+  eq("locación sin https se completa", P.limpiarLocacion(" Estudio  2 ", "shorturl.at/XHcty").maps_url, "https://shorturl.at/XHcty");
+  ok("locación sin nombre se rechaza", !P.limpiarLocacion("  ", "").ok);
+  ok("link que se disfraza de Google se rechaza", !P.limpiarLocacion("X", "https://google.com@malo.com/x").ok);
+  ok("link con javascript se rechaza", !P.limpiarLocacion("X", "javascript:alert(1)").ok);
+
+  const cuentas = [{ id: "c1", name: "DiDi", marcas: [{ id: "m1", name: "Card" }, { id: "m2", name: "Préstamos" }] }, { id: "c2", name: "Ford", marcas: [] }];
+  const t = { cuenta_clientes: ["c2"], cuenta_marcas: ["m1"] };
+  ok("aprobado por su marca", P.aprobadoPara(t, "c1", "m1", cuentas));
+  ok("otra marca del mismo cliente no", !P.aprobadoPara(t, "c1", "m2", cuentas));
+  ok("tarea sin marca: cualquiera del cliente", P.aprobadoPara(t, "c1", null, cuentas));
+  ok("cliente sin marcas: por cliente", P.aprobadoPara(t, "c2", null, cuentas));
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

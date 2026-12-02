@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "./supabase-admin";
 import { diaLocal } from "./paquetes";
 import { paquetesDeTareas } from "./paquetes-data";
+import { resumenPlanes } from "./plan-rodaje-data";
 import type { Task } from "@/components/board/board";
 import {
   columnaProduccion,
@@ -30,6 +31,8 @@ export type TareaProduccion = Pick<
   filmacion_hora: string | null;
   equipo: PersonaProduccion[];
   paquete: { id: string; nombre: string } | null;
+  /** Su plan de rodaje (0105): cuántos diálogos ya no son los de Creativo. null = sin plan. */
+  plan: { pendientes: number } | null;
 };
 
 export type MiembroPicker = { id: string; name: string; color: string; puedeLead: boolean; puedeEspecialista: boolean };
@@ -136,11 +139,13 @@ export async function cargarTableroProduccion(
       filmacion_hora: x.filmacion_hora ? x.filmacion_hora.slice(0, 5) : null,
       equipo,
       paquete: null,
+      plan: null,
     });
   }
 
-  const paq = await paquetesDeTareas(tareas.map((t) => t.id));
-  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null }));
+  const visibles = tareas.map((t) => t.id);
+  const [paq, planes] = await Promise.all([paquetesDeTareas(visibles), resumenPlanes(visibles)]);
+  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, plan: planes.get(t.id) ?? null }));
 
   let miembros: MiembroPicker[] | null = null;
   if (manda) {
@@ -186,7 +191,7 @@ export async function misTarjetasProduccion(memberId: string): Promise<MiTarjeta
       const x = extras.get(t.id);
       if (!x || !esRealParaProduccion(t.track, x.naming_kind)) continue;
       const columna = columnaProduccion({ status: t.status, produccion_etapa: x.produccion_etapa, filmacion_fecha: x.filmacion_fecha }, hoy);
-      if (columna === "wip" || (columna === "handover" && !handoverReciente(x.produccion_etapa_at, x.delivered_at))) continue;
+      if (columna === "handover" && !handoverReciente(x.produccion_etapa_at, x.delivered_at)) continue;
       salida.push({
         id: t.id,
         naming_base: t.naming_base,
