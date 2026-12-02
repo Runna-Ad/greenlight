@@ -3688,3 +3688,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Four small flaws found there were fixed (6d9ea67): picker text, Sync/Performance/Entregas closed to rama Producción by URL, button "Pasar a Planes de Rodaje" when the plan exists, Mi trabajo label. Pedro said "ship it": main pushed 9418024 → 6d9ea67, no migration; live deploy dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR Ready on greenlight.runna.agency (new texts found in the live scripts, old one gone). The lead-only parts are covered by test-lib, not re-seen with a lead login.
 - Rollback: dpl_D1w8kmW63pvHHuuanKouquhT9k4X (main 9418024).
 - Next: a specialist session, and the Diseño branch (needs Pedro's spec).
+
+## 2026-12-02 (cierre) Tres arreglos de Plan de Rodaje EN VIVO
+- Pedro: «ship it». main 6d9ea67 → f30c660, deploy dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu. Sin migración. Volver: dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR.
+- Regresar quita el plan sin tocar (versión 1); Borrar locación (Master, admin, Lead Producción; avisa si otros planes la usan); link real de Google Maps en el PDF (opción 2 de Pedro).
+- Sin probar a clic: Empezar → Regresar sobre una tarjeta sin trabajo; un borrado real; especialista. CMSELLINGCAR tiene un plan empezado en WiP sin guion (0 planos).
