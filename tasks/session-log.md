@@ -3685,6 +3685,6 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 
 ## 2026-12-02 Session: Plan de Rodaje en vivo + cuatro detalles
 - Step 3 live (main 9418024, 0105 applied). Then, at Pedro's request, the whole Producción flow was tested live with a real lead (pedro@ borrowed and restored, temporary client deleted); Pedro confirmed both Slack messages arrived.
-- Four small flaws found there were fixed (6d9ea67): picker text, Sync/Performance/Entregas closed to rama Producción by URL, button "Pasar a Planes de Rodaje" when the plan exists, Mi trabajo label. Pedro said "ship it": main pushed 9418024 → 6d9ea67, no migration; live deploy was still building when this note was written (live check not done yet).
+- Four small flaws found there were fixed (6d9ea67): picker text, Sync/Performance/Entregas closed to rama Producción by URL, button "Pasar a Planes de Rodaje" when the plan exists, Mi trabajo label. Pedro said "ship it": main pushed 9418024 → 6d9ea67, no migration; live deploy dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR Ready on greenlight.runna.agency (new texts found in the live scripts, old one gone). The lead-only parts are covered by test-lib, not re-seen with a lead login.
 - Rollback: dpl_D1w8kmW63pvHHuuanKouquhT9k4X (main 9418024).
-- Next: confirm the live deploy and the fixes; then a specialist session, and the Diseño branch (needs Pedro's spec).
+- Next: a specialist session, and the Diseño branch (needs Pedro's spec).
