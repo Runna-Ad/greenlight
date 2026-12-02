@@ -3669,3 +3669,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 **Pick up next session:** «ship it» → merge a main (la base ya está lista). Luego paso 2: Tablero de Producción (columnas y movimientos por fecha).
 **Environment changes:** bucket privado greenlight-talentos (2 MB, png/jpeg/webp); columna track_members.talentos_acceso; tabla produccion.talentos.
 **EN VIVO 2026-12-01:** «yes tighten it, then ship it» de Pedro. Marcas de DiDi juntas en la tarjeta (71db0ea). main 822b68d → 71db0ea, deploy dpl_B1Wu35nyUDtighspJT4Aj5n8pLDU Ready en greenlight.runna.agency; revisado en vivo (/talentos, /didi/tablero 16 tareas, consola limpia). Para volver: dpl_4omLsZW4zE9MSFWMp2rPKgqmvBB8. «Cuenta» no es marca de DiDi en Greenlight: si Pedro la agrega en Configuración › Marcas, sale sola en el Pool.
+
+## 2026-12-01 Session: Rama Producción paso 2, Tablero de Producción
+- Built the 6-column Producción board (buttons only, filming date drives En Filmación / Listo para editar), own assignments (0104), Creativo | Producción switch for admin/master, Producción section in Mi trabajo, read-only task page and short menu for rama Producción; Producción can no longer create briefs, import, edit the brief summary or use H.Ü.E.
+- 3-reviewer pass fixed a board crash (ambiguous embed), lost picker clicks, frozen assignments, Handover reopen and more. 0104 applied to prod; preview tested as Master; Pedro said "ship it": main fast-forwarded to be6be9f and pushed (rollback dpl_SeEqp3i193LtDFAgcLuvgj5aeMq7). Live check pending at time of note.
+- Next: Pedro puts people on rama Producción to test lead/specialist; test Enviar a diseño with a past filming date; then step 3 (plan de rodaje editor, PDF, dialogue check).
