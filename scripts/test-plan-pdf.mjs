@@ -81,8 +81,16 @@ const largo = "https://maps.example.com/" + "abcdefghij".repeat(12);
 await completo(
   "palabras enormes",
   { ...uno({ comentario: largo, accion: largo, dialogo: "X".repeat(200) }), naming: "NOMBRE".repeat(15), locacion: { nombre: "L".repeat(120), maps_url: largo }, talentos: [{ nombre: "Maximilianoguadalupe", apellido: "Wolfeschlegelstein", foto: null }] },
-  [largo, "X".repeat(200), "NOMBRE".repeat(15), "L".repeat(120), "Maximilianoguadalupe", "Wolfeschlegelstein"],
+  [largo.replace("https://", ""), "X".repeat(200), "NOMBRE".repeat(15), "L".repeat(120), "Maximilianoguadalupe", "Wolfeschlegelstein"],
 );
+// El mapa es un link de verdad, con la dirección entera aunque se escriba en varios renglones.
+for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
+  const doc = await getDocumentProxy(new Uint8Array((await hacerPdf({ ...plan(4, 1), locacion: { nombre: "Estudio 2", maps_url: url } })).pdf));
+  const links = (await (await doc.getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link");
+  ok(`el mapa abre la dirección entera (${url.length} letras)`, links.length === 2 && links.every((a) => (a.unsafeUrl ?? a.url) === url), `→ ${links.length} links`);
+  const [x1, y1, x2, y2] = links[1]?.rect ?? [0, 0, 0, 0];
+  ok("y se puede tocar en todos sus renglones", x2 - x1 > 40 && y2 - y1 > 14, `→ ${Math.round(x2 - x1)} × ${Math.round(y2 - y1)}`);
+}
 ok("el español queda igual", textoPdf("¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*") === "¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*");
 ok("lo que la letra no puede escribir no sale raro", textoPdf("a → b 🎬 ok") === "a -> b  ok");
 

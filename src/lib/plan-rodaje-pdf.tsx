@@ -1,4 +1,4 @@
-import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Font, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { getDocumentProxy } from "unpdf";
 import { NOMENCLATURA, type Bloque } from "./plan-rodaje.ts";
 
@@ -69,6 +69,8 @@ function estilos(k: number) {
     cabCol: { paddingRight: pt(10), marginRight: pt(10), borderRightWidth: 0.7, borderRightColor: LINEA },
     rotulo: { fontFamily: "Helvetica-Bold", fontSize: pt(8.5), marginBottom: pt(3) },
     chico: { fontSize: pt(8), color: GRIS },
+    link: { fontSize: pt(8.5), color: "#1a56db", textDecoration: "underline" },
+    direccion: { fontSize: pt(7.5), color: GRIS, textDecoration: "none" },
     talento: { width: pt(50), alignItems: "center", marginRight: pt(3) },
     talentoTexto: { fontSize: pt(7), textAlign: "center" },
     foto: { width: pt(32), height: pt(32), borderRadius: pt(16), objectFit: "cover" },
@@ -102,7 +104,18 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
         <View style={s.cab}>
           <View style={[s.cabCol, { width: "25%" }]}>
             <Text style={s.rotulo}>{enColumna(d.locacion?.nombre, 24) || "Locación por definir"}</Text>
-            {d.locacion?.maps_url ? <Text style={s.chico}>{enColumna(d.locacion.maps_url, 28)}</Text> : null}
+            {/* Link de verdad: el texto solo lo adivina el visor, y de una dirección partida agarra un renglón.
+                Por eso se escribe sin https://: que nadie adivine encima. */}
+            {d.locacion?.maps_url ? (
+              <>
+                <Link src={d.locacion.maps_url} style={s.link}>
+                  Abrir en Google Maps
+                </Link>
+                <Link src={d.locacion.maps_url} style={s.direccion}>
+                  {enColumna(d.locacion.maps_url.replace(/^https?:\/\//i, ""), 28)}
+                </Link>
+              </>
+            ) : null}
             <Text style={{ marginTop: 3 * k }}>{[d.fecha ?? "Fecha por definir", d.hora].filter(Boolean).join(" · ")}</Text>
           </View>
           <View style={s.cabCol}>
