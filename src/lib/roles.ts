@@ -125,6 +125,14 @@ const NAV_BY_ROLE: Record<ViewRole, NavKey[]> = {
 export const canSee = (role: ViewRole, key: NavKey): boolean =>
   NAV_BY_ROLE[role].includes(key);
 
+/** El menú de la rama Producción (Pedro, P3: Tablero, Briefs y Pool de Talentos; más cómo
+ *  llegar a cada cliente, Mi trabajo y su perfil). Lo demás es de Creativo. */
+const NAV_PRODUCCION: NavKey[] = ["clientes", "mi-trabajo", "tablero", "briefs", "talentos", "mi-perfil"];
+
+/** `canSee` + la rama: a la gente de Producción (no admin/master) se le recorta el menú. */
+export const canSeeEn = (role: ViewRole, rama: string | null | undefined, key: NavKey): boolean =>
+  canSee(role, key) && (!esDeProduccionRol({ role, rama: rama ?? null }) || NAV_PRODUCCION.includes(key));
+
 // ── Permisos ────────────────────────────────────────────────
 
 /** Nivel admin o superior (master/admin). */
@@ -147,8 +155,8 @@ export const canMoveStatus = (role: ViewRole): boolean => role !== "client";
  * Quién puede CREAR un brief. Aparte de canSee("briefs"): el especialista ahora
  * ve los bundles, pero capturar un brief sigue siendo del lead.
  */
-export const canCreateBrief = (role: ViewRole): boolean =>
-  esNivelAdmin(role) || role === "lead";
+export const canCreateBrief = (role: ViewRole, rama?: string | null): boolean =>
+  (esNivelAdmin(role) || role === "lead") && !esDeProduccionRol({ role, rama: rama ?? null });
 
 /** Quién entra al panel de administración. Sólo master/admin. */
 export const canAdmin = (role: ViewRole): boolean => esNivelAdmin(role);
@@ -230,7 +238,15 @@ export type MiembroAsignable = {
   track: Track | null;
   tracks: Track[] | null;
   active?: boolean;
+  /** Rama (0089). OBLIGATORIA por la misma razón que `tracks`: la gente de Producción no
+   *  entra a las tareas de Creativo (0104), y una consulta que no la trajera los dejaría
+   *  colarse sin un solo error de tipos. null = sin dato (cuenta como Creativo). */
+  rama: string | null;
 };
+
+/** La rama Producción no trabaja tareas de Creativo (0104). Admin/master son globales. */
+const esDeProduccionRol = (m: { role: string | null; rama: string | null }): boolean =>
+  m.role !== "admin" && m.role !== "master" && m.rama === "produccion";
 
 /**
  * ¿Puede esta persona trabajar una tarea de `trackTarea` en ALGÚN papel (lead o
@@ -249,7 +265,7 @@ export function puedeSerLead(
 ): boolean {
   if (m.active === false) return false;
   if (m.role === "admin" || m.role === "master") return true; // globales, sin track
-  if (m.role !== "lead") return false;
+  if (m.role !== "lead" || esDeProduccionRol(m)) return false;
   // Mismo grant multi-track que los especialistas (0059): pertenencia, no igualdad.
   const suyos = m.tracks && m.tracks.length ? m.tracks : m.track ? [m.track] : [];
   return trackTarea !== null && suyos.includes(trackTarea);
@@ -262,7 +278,7 @@ export function puedeSerEspecialista(
   trackTarea: Track | null,
 ): boolean {
   if (m.active === false) return false;
-  if (m.role !== "creative") return false;
+  if (m.role !== "creative" || esDeProduccionRol(m)) return false;
   // PERTENENCIA, no igualdad: un creativo puede tener grant de varios tracks (0059).
   // Sin grant se cae a su track HOME — mismo comportamiento que antes.
   const suyos = m.tracks && m.tracks.length ? m.tracks : m.track ? [m.track] : [];

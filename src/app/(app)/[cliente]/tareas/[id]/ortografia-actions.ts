@@ -8,6 +8,7 @@ import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { canMoveStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getCurrentUser } from "@/lib/identity";
+import { esDeProduccion } from "@/lib/produccion";
 import { getSoyId } from "@/lib/soy";
 import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
 import { fixSeguro } from "@/lib/ortografia";
@@ -412,7 +413,9 @@ export async function marcarOrtografiaIgnorada(
   // Sin sesión getViewAs() cae a 'creative' (que SÍ pasa canMoveStatus): con el muro
   // encendido se exige identidad real. Y se acota el lote — era un bucle sin tope sobre
   // hue_suggestions con un body de hasta 10 MB. (security review 2026-09-21)
-  if (process.env.AUTH_ENABLED === "true" && !(await getCurrentUser())) return { ok: false };
+  const u = await getCurrentUser();
+  if (process.env.AUTH_ENABLED === "true" && !u) return { ok: false };
+  if (u && esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) return { ok: false };
   if (!Array.isArray(filas) || filas.length > 200) return { ok: false };
   const role = await getViewAs();
   if (!canMoveStatus(role)) return { ok: false };

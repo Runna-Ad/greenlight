@@ -10,6 +10,9 @@ import { revisoresDe, usuariosCliente, type PersonaCliente } from "@/lib/revisor
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Board, type BriefOption, type Member, type Task } from "@/components/board/board";
+import { TableroProduccion } from "@/components/board/tablero-produccion";
+import { cargarTableroProduccion } from "@/lib/tablero-produccion-data";
+import { esDeProduccion, veInterruptorTableros } from "@/lib/produccion";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +83,7 @@ async function loadBoard(
           .from("track_members")
           // `role` viaja para que el picker del tablero separe Lead (rol `lead`) de
           // Especialistas (rol `creative`) — la misma regla rol+track del task section.
-          .select("id, name, color, track, tracks, role")
+          .select("id, name, color, track, tracks, role, rama")
           .eq("active", true)
           .order("track")
           .order("sort_order")
@@ -157,11 +160,11 @@ export default async function TableroPage({
   searchParams,
 }: {
   params: Promise<{ cliente: string }>;
-  searchParams: Promise<{ paquete?: string }>;
+  searchParams: Promise<{ paquete?: string; vista?: string }>;
 }) {
   const { cliente } = await params;
   // `?paquete=<id>` (fase 3): el buscador abre el tablero ya filtrado a ese paquete.
-  const { paquete } = await searchParams;
+  const { paquete, vista } = await searchParams;
   const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
 
   // Quitar la entrada del menú no basta: la URL sigue siendo tecleable, y una
@@ -180,24 +183,46 @@ export default async function TableroPage({
     );
   }
 
+  // Qué tablero: la rama Producción SIEMPRE ve el suyo; admin/master eligen con el
+  // interruptor Creativo | Producción (Pedro, P2); todos los demás, Creativo.
+  const rama = soy?.rama ?? null;
+  const conInterruptor = veInterruptorTableros(role);
+  const produccion = esDeProduccion({ role, rama }) || (conInterruptor && vista === "produccion");
+
+  if (produccion) {
+    const datos = hasSupabase() ? await cargarTableroProduccion(cliente, { role, rama, memberId: soy?.id ?? null }) : null;
+    return (
+      <div>
+        <Encabezado cliente={cliente} titulo="Producción" interruptor={conInterruptor} activo="produccion">
+          {datos === null ? "Base de datos no configurada" : `${datos.tareas.length} tarea${datos.tareas.length === 1 ? "" : "s"} Real`}
+        </Encabezado>
+        {datos !== null && datos.tareas.length === 0 ? (
+          <EmptyState
+            icon={LayoutGrid}
+            titulo={datos.manda ? "Todavía no hay ideas Real" : "Todavía no tienes tarjetas"}
+            descripcion={
+              datos.manda
+                ? "Aquí llegan las ideas Real de este cliente. Las Greenlit se convierten en plan de rodaje."
+                : "Cuando tu Lead de Producción te asigne una tarjeta, aparece aquí."
+            }
+          />
+        ) : datos ? (
+          <TableroProduccion cliente={cliente} datos={datos} soyId={soy?.id ?? null} />
+        ) : null}
+      </div>
+    );
+  }
+
   const data = await loadBoard(cliente, role, soy);
   const totalFiles = (data?.tasks ?? []).reduce((n, t) => n + t.file_count, 0);
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
-            {cliente} · Tablero
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold text-foreground">Producción</h1>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {data === null
-            ? "Base de datos no configurada"
-            : `${data.tasks.length} tarea${data.tasks.length === 1 ? "" : "s"} · ${totalFiles} archivos`}
-        </p>
-      </div>
+      <Encabezado cliente={cliente} titulo="Creativo" interruptor={conInterruptor} activo="creativo">
+        {data === null
+          ? "Base de datos no configurada"
+          : `${data.tasks.length} tarea${data.tasks.length === 1 ? "" : "s"} · ${totalFiles} archivos`}
+      </Encabezado>
 
       {data !== null && data.tasks.length === 0 ? (
         <EmptyState
@@ -228,6 +253,49 @@ export default async function TableroPage({
           revisorOpciones={data?.revisorOpciones ?? []}
         />
       )}
+    </div>
+  );
+}
+
+function Encabezado({
+  cliente,
+  titulo,
+  interruptor,
+  activo,
+  children,
+}: {
+  cliente: string;
+  titulo: string;
+  interruptor: boolean;
+  activo: "creativo" | "produccion";
+  children: React.ReactNode;
+}) {
+  const opcion = (id: "creativo" | "produccion", label: string) => (
+    <Link
+      href={`/${cliente}/tablero${id === "produccion" ? "?vista=produccion" : ""}`}
+      aria-current={activo === id ? "page" : undefined}
+      className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+        activo === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">{cliente} · Tablero</p>
+        <h1 className="mt-1 text-2xl font-semibold text-foreground">{titulo}</h1>
+      </div>
+      <div className="flex items-center gap-3">
+        {interruptor && (
+          <nav aria-label="Elegir tablero" className="flex rounded-lg bg-secondary p-0.5">
+            {opcion("creativo", "Creativo")}
+            {opcion("produccion", "Producción")}
+          </nav>
+        )}
+        <p className="text-xs text-muted-foreground">{children}</p>
+      </div>
     </div>
   );
 }

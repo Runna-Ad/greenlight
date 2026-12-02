@@ -65,6 +65,8 @@ export type Member = {
    *  gate del servidor: `lead` sólo en su track, `creative` sólo en su track, y
    *  admin/master como Lead en cualquiera (Pedro 2026-09-01). */
   role: string;
+  /** Rama (0089): la gente de Producción no sale en los pickers de Creativo (0104). */
+  rama: string | null;
 };
 
 export type Task = {
@@ -917,7 +919,7 @@ const CardBody = memo(function CardBody({
   );
 });
 
-function MemberChip({ name, color, lead }: { name: string; color: string; lead?: boolean }) {
+export function MemberChip({ name, color, lead }: { name: string; color: string; lead?: boolean }) {
   return (
     <span
       className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium text-foreground"
@@ -965,8 +967,10 @@ function AssignPicker({
 }) {
   // Mismas funciones que el gate del servidor y que el picker de la tarea — un
   // admin/master puede ser lead de cualquier track (es global). (Pedro 2026-09-01)
-  const leadsPool = members.filter((m) => puedeSerLead(m, task.track));
-  const espPool = members.filter((m) => puedeSerEspecialista(m, task.track));
+  // Quien YA está asignado sigue en la lista aunque hoy no califique (p. ej. lo pasaron a la
+  // rama Producción), para que el lead lo pueda quitar. (reap 0104)
+  const leadsPool = members.filter((m) => puedeSerLead(m, task.track) || task.leads.some((l) => l.id === m.id));
+  const espPool = members.filter((m) => puedeSerEspecialista(m, task.track) || task.team.some((e) => e.id === m.id));
   const leadId = task.leads[0]?.id ?? null;
   const teamIds = new Set(task.team.map((m) => m.id));
 
@@ -1074,7 +1078,7 @@ function AssignPicker({
 }
 
 /** Círculo estilo radio (el Lead es uno solo). */
-function Radio({ activo }: { activo: boolean }) {
+export function Radio({ activo }: { activo: boolean }) {
   return (
     <span
       className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${

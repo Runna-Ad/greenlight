@@ -38,6 +38,7 @@ export default async function AppLayout({
         role={role}
         prismaAcceso={tieneAccesoPrisma(role, soy?.prisma_acceso)}
         talentosAcceso={tieneAccesoTalentos(role, soy?.talentos_acceso)}
+        rama={soy?.rama ?? null}
         avisosCliente={avisosCliente}
       />
       <div className="flex min-w-0 flex-1 flex-col">

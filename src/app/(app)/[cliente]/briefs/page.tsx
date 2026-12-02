@@ -54,7 +54,7 @@ export default async function BriefsPage({
             </p>
           )}
         </div>
-        {canCreateBrief(role) && (
+        {canCreateBrief(role, soy?.rama) && (
           <Button asChild>
             <Link href={`/${cliente}/briefs/nuevo`}>
               <Plus className="size-4" /> Nuevo brief
@@ -78,7 +78,7 @@ export default async function BriefsPage({
               ? "Ningún brief tiene tareas tuyas todavía."
               : "Aún no hay briefs con tareas. Crea el primero para capturar ideas."}
           </p>
-          {canCreateBrief(role) && (
+          {canCreateBrief(role, soy?.rama) && (
             <Button asChild variant="outline" className="mt-4">
               <Link href={`/${cliente}/briefs/nuevo`}>Capturar idea</Link>
             </Button>

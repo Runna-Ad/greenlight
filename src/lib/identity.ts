@@ -38,6 +38,9 @@ export type CurrentMember = {
   hue_creativo: boolean;
   /** Pool de Talentos (0103). Leer con `tieneAccesoTalentos`. */
   talentos_acceso: boolean;
+  /** Rama guardada (0089): creativo | diseno | produccion. Para decidir con ella usa
+   *  `esDeProduccion` (lib/produccion), que ignora la rama de admin/master. */
+  rama: string | null;
 };
 
 /**
@@ -133,7 +136,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (appRoleToViewRole(p.role) !== "client") {
     const { data: m, error: errorMiembro } = await admin
       .from("track_members")
-      .select("id, name, color, track, tracks, notify_email, notify_slack, prisma_acceso, hue_creativo, talentos_acceso")
+      .select("id, name, color, track, tracks, notify_email, notify_slack, prisma_acceso, hue_creativo, talentos_acceso, rama")
       .eq("profile_id", user.id)
       .eq("active", true)
       .maybeSingle();
@@ -150,6 +153,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
         prisma_acceso: boolean;
         hue_creativo: boolean;
         talentos_acceso: boolean;
+        rama: string | null;
       };
       member = {
         id: mm.id,
@@ -163,6 +167,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
         prisma_acceso: mm.prisma_acceso,
         hue_creativo: mm.hue_creativo,
         talentos_acceso: mm.talentos_acceso,
+        rama: mm.rama,
       };
     }
   }

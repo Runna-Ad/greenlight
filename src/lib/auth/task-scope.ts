@@ -1,8 +1,37 @@
 import "server-only";
 import { getCurrentUser } from "@/lib/identity";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { esDeProduccion, esRealParaProduccion } from "@/lib/produccion";
 
 export type ScopeResult = { ok: true } | { ok: false; error: string };
+
+export const MSG_PRODUCCION_SOLO_LEE = "Producción ve lo de Creativo pero no lo cambia.";
+
+/**
+ * Quién puede ABRIR (leer) una tarea. Todo el que puede trabajarla (assertCanActOnTask), y
+ * además la rama Producción: su Lead, cualquier tarea Real; su especialista, las que su lead
+ * le asignó (asignaciones_produccion). Leer no deja escribir: la escritura sigue en
+ * assertCanActOnTask, que a Producción le dice que no.
+ */
+export async function assertCanViewTask(ideaId: string): Promise<ScopeResult> {
+  const u = await getCurrentUser();
+  if (!u?.member || !esDeProduccion({ role: u.role, rama: u.member.rama })) return assertCanActOnTask(ideaId);
+
+  const admin = supabaseAdmin();
+  const { data } = await admin.from("ideas").select("track, naming_kind").eq("id", ideaId).maybeSingle();
+  const idea = data as { track: string | null; naming_kind: string | null } | null;
+  if (!idea) return { ok: false, error: "La tarea ya no existe." };
+  if (!esRealParaProduccion(idea.track, idea.naming_kind)) return { ok: false, error: "Esta tarea no pasa por Producción." };
+  if (u.role === "lead") return { ok: true };
+  const { data: asig } = await admin
+    .from("asignaciones_produccion")
+    .select("id")
+    .eq("idea_id", ideaId)
+    .eq("member_id", u.member.id)
+    .limit(1)
+    .maybeSingle();
+  return asig ? { ok: true } : { ok: false, error: "No estás asignado a esta tarea." };
+}
 
 /**
  * Server-side authorization to ACT ON a specific task (idea). Composes with the
@@ -24,6 +53,12 @@ export async function assertCanActOnTask(ideaId: string): Promise<ScopeResult> {
   if (u.role === "master" || u.role === "admin") return { ok: true };
   if (u.role === "client") return { ok: false, error: "Un cliente no trabaja tareas internas." };
   if (!u.member) return { ok: false, error: "Tu cuenta no está ligada a un miembro del equipo." };
+  // La rama Producción LEE lo de Creativo pero no lo cambia (Pedro, imagen del tablero:
+  // «sin poder editarlas, únicamente tendrán permiso de lectura»). Esta es la puerta de
+  // TODA escritura creativa; lo que Producción sí hace vive en produccion-actions.ts.
+  if (esDeProduccion({ role: u.role, rama: u.member.rama })) {
+    return { ok: false, error: MSG_PRODUCCION_SOLO_LEE };
+  }
 
   const admin = supabaseAdmin();
 

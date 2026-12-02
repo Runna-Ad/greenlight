@@ -386,14 +386,15 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
 // 0098: los tokens de Slack (cifrados), las ligas de instalación y los interruptores sólo los
 // toca el servidor: ni anon ni alguien con sesión los lee ni los escribe.
 // 0103: el Pool de Talentos (teléfonos, fechas de nacimiento) igual: sólo el servidor.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos"]) {
+// 0104: quién lleva cada tarjeta en Producción, igual.
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -3835,6 +3836,53 @@ console.log("\n▶ 0103 — Pool de Talentos");
   const q0103 = await scalar(`select string_agg(qual, ' ') from pg_policies where schemaname = 'produccion' and tablename = 'talentos'`);
   ok("0103: la política directa es sólo del master", /master/.test(q0103) && !/lead|creative|client/.test(q0103));
   await db.query(`delete from produccion.talentos where id = $1`, [T]);
+}
+
+// ── 0104: Tablero de Producción ──
+console.log("\n▶ 0104 — tablero de Producción");
+{
+  const falla = async (sql, params) => { try { await db.query(sql, params); return false; } catch { return true; } };
+  const cols = await q(`select column_name from information_schema.columns where table_schema='produccion' and table_name='ideas'
+     and column_name in ('produccion_etapa','produccion_etapa_at','produccion_etapa_por','filmacion_fecha','filmacion_hora') order by 1`);
+  eq("las 5 columnas de Producción existen", cols.map((c) => c.column_name).join(","),
+     "filmacion_fecha,filmacion_hora,produccion_etapa,produccion_etapa_at,produccion_etapa_por");
+
+  const I = await scalar(`select i.id from produccion.ideas i join produccion.briefs b on b.id=i.brief_id where i.deleted_at is null limit 1`);
+  const statusAntes = await scalar(`select status::text from produccion.ideas where id=$1`, [I]);
+  ok("una etapa inventada se rechaza", await falla(`update produccion.ideas set produccion_etapa='rodaje' where id=$1`, [I]));
+  ok("etapa «plan» con fecha y hora pasa", !(await falla(
+    `update produccion.ideas set produccion_etapa='plan', produccion_etapa_at=now(), filmacion_fecha='2026-12-05', filmacion_hora='09:30' where id=$1`, [I])));
+  eq("mover la etapa no cambia el status de Creativo", await scalar(`select status::text from produccion.ideas where id=$1`, [I]), statusAntes);
+
+  const nuevo = (nombre, role) => scalar(
+    `insert into produccion.track_members (name, track, role, rama) values ($1, 'real', $2, 'produccion') returning id`, [nombre, role]);
+  const L = await nuevo("Lead Prod 0104", "lead");
+  const E1 = await nuevo("Esp Prod A 0104", "creative");
+  const E2 = await nuevo("Esp Prod B 0104", "creative");
+  const equipo = async () => (await q(
+    `select member_id::text as m, es_lead from produccion.asignaciones_produccion where idea_id=$1 order by es_lead desc, member_id`, [I]))
+    .map((r) => (r.m === L ? "L" : r.m === E1 ? "E1" : r.m === E2 ? "E2" : "?") + (r.es_lead ? "*" : "")).sort().join(",");
+
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, $2, $3::uuid[], null)`, [I, L, [E1, E2]]);
+  eq("asignar: un lead y dos especialistas", await equipo(), "E1,E2,L*");
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, $2, $3::uuid[], null)`, [I, E1, [E2]]);
+  eq("reasignar: el lead cambia y quien sale se borra", await equipo(), "E1*,E2");
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, null, $2::uuid[], null)`, [I, [E2]]);
+  eq("sin lead: queda sólo el especialista", await equipo(), "E2");
+  ok("dos leads en la misma tarjeta se rechaza", await falla(
+    `insert into produccion.asignaciones_produccion (idea_id, member_id, es_lead) values ($1,$2,true), ($1,$3,true)`, [I, L, E1]));
+  ok("la misma persona dos veces se rechaza", await falla(
+    `insert into produccion.asignaciones_produccion (idea_id, member_id) values ($1,$2)`, [I, E2]));
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, null, '{}'::uuid[], null)`, [I]);
+  eq("lista vacía: la tarjeta queda sin nadie", await equipo(), "");
+
+  const q0104 = await scalar(`select string_agg(qual, ' ') from pg_policies where schemaname = 'produccion' and tablename = 'asignaciones_produccion'`);
+  ok("0104: la política directa es sólo del master", /master/.test(q0104) && !/lead|creative|client/.test(q0104));
+
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, $2, '{}'::uuid[], null)`, [I, L]);
+  await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[L, E1, E2]]);
+  eq("borrar a la persona borra su asignación", Number(await scalar(`select count(*) from produccion.asignaciones_produccion where idea_id=$1`, [I])), 0);
+  await db.query(`update produccion.ideas set produccion_etapa=null, produccion_etapa_at=null, filmacion_fecha=null, filmacion_hora=null where id=$1`, [I]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

@@ -2,6 +2,7 @@
 
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
+import { esDeProduccion } from "@/lib/produccion";
 import { canCreateBrief } from "@/lib/roles";
 import { classifyTab } from "@/lib/sheet-sync";
 import { ejecutarImport, tieneIdeaViva, type ImportRow, type ImportResult } from "@/lib/import-lote";
@@ -33,8 +34,8 @@ export async function importRows(
 
   // Server-side gate: importar crea briefs/tareas → sólo lead/admin/master.
   const u = await getCurrentUser();
-  if (!u || !canCreateBrief(u.role)) {
-    res.errors.push("Sólo un lead o un admin puede importar del sheet.");
+  if (!u || !canCreateBrief(u.role) || esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) {
+    res.errors.push("Sólo un lead de Creativo o un admin puede importar del sheet.");
     return res;
   }
   // Sólo pestañas de un equipo (Real/Normal). Una pestaña que no clasifica no tiene
@@ -80,7 +81,7 @@ export async function knownRows(clienteSlug: string): Promise<Record<string, str
   // cliente incluido) enumeraba las claves de fila de cualquier cliente por slug.
   // (reap pre-lanzamiento 2026-09-02)
   const u = await getCurrentUser();
-  if (!u || !canCreateBrief(u.role)) return {};
+  if (!u || !canCreateBrief(u.role) || esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) return {};
   const db = supabaseAdmin();
   const { data: client } = await db
     .from("clients").select("id").eq("slug", clienteSlug).maybeSingle();

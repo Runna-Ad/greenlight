@@ -11,7 +11,7 @@ import {
 import type { Track } from "@/lib/vocab";
 
 /** La forma mínima que necesitan `puedeSerLead`/`puedeSerEspecialista`. */
-type MiembroAsignable = { role: string | null; track: Track | null; tracks: Track[] | null; active?: boolean };
+type MiembroAsignable = { role: string | null; track: Track | null; tracks: Track[] | null; active?: boolean; rama: string | null };
 import { transicionRequiereLead } from "@/lib/task-actions";
 import { getCurrentUser } from "@/lib/identity";
 import { assertCanActOnTask } from "@/lib/auth/task-scope";
@@ -303,22 +303,29 @@ export async function asignarTarea(
   const ids = [...(leadId ? [leadId] : []), ...especialistaIds];
   const dedupIds = [...new Set(ids)];
   if (dedupIds.length) {
+    // Quien YA tiene ese lugar en la tarea se puede quedar aunque hoy no califique (p. ej. lo
+    // pasaron a la rama Producción): si no, NINGÚN cambio de equipo se podría guardar. Sólo
+    // se revalida a quien entra nuevo o cambia de papel. (reap 0104)
+    const { data: actuales } = await db.from("idea_assignments").select("member_id, es_lead").eq("idea_id", ideaId);
+    const yaLead = new Set(((actuales ?? []) as { member_id: string; es_lead: boolean }[]).filter((a) => a.es_lead).map((a) => a.member_id));
+    const yaEsp = new Set(((actuales ?? []) as { member_id: string; es_lead: boolean }[]).filter((a) => !a.es_lead).map((a) => a.member_id));
     const { data: rows } = await db
       .from("track_members")
-      .select("id, role, track, tracks, active")
+      .select("id, role, track, tracks, active, rama")
       .in("id", dedupIds)
-      .returns<{ id: string; role: string; track: string; tracks: string[] | null; active: boolean }[]>();
+      .returns<{ id: string; role: string; track: string; tracks: string[] | null; active: boolean; rama: string | null }[]>();
     const byId = new Map((rows ?? []).map((m) => [m.id, m]));
     // `puedeSerLead`/`puedeSerEspecialista` (lib/roles) son la fuente ÚNICA que
     // comparten este gate y los dos pickers — así la UI nunca ofrece a alguien que
     // el servidor rechaza. Un admin/master SÍ puede ser lead (Pedro 2026-09-01).
-    if (leadId) {
+    if (leadId && !yaLead.has(leadId)) {
       const m = byId.get(leadId);
       if (!m || !puedeSerLead(m as MiembroAsignable, track as Track | null)) {
         return { ok: false, error: "El lead debe ser un Lead de ese track, o un admin/master." };
       }
     }
     for (const eid of especialistaIds) {
+      if (yaEsp.has(eid)) continue;
       const m = byId.get(eid);
       if (!m || !puedeSerEspecialista(m as MiembroAsignable, track as Track | null)) {
         return { ok: false, error: "Los especialistas deben ser del track de la tarea." };

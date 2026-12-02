@@ -7,6 +7,7 @@ import { canAdmin, canMoveStatus, canOverrideStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { getCurrentUser } from "@/lib/identity";
+import { esDeProduccion } from "@/lib/produccion";
 import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
 import { ESTADOS_SOLO_LECTURA, motivoSoloLectura } from "@/lib/plantilla";
 import { urlSegura } from "@/lib/url-segura";
@@ -260,6 +261,10 @@ export async function guardarBrief(
   const role = await getViewAs();
   if (!canOverrideStatus(role)) {
     return { ok: false, error: "Sólo un lead edita el resumen del brief." };
+  }
+  const yo = await getCurrentUser();
+  if (yo && esDeProduccion({ role: yo.role, rama: yo.member?.rama ?? null })) {
+    return { ok: false, error: "Producción ve lo de Creativo pero no lo cambia." };
   }
 
   const db = supabaseAdmin();
@@ -831,7 +836,7 @@ export async function extraerGuion(
   // de las server actions admite 10 MB. (reap pre-lanzamiento 2026-09-02)
   const u = await getCurrentUser();
   if (!u) return { ok: false, error: "Inicia sesión para usar H.Ü.E." };
-  if (!canMoveStatus(u.role)) return { ok: false, error: "Este rol no edita la plantilla." };
+  if (!canMoveStatus(u.role) || esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) return { ok: false, error: "Este rol no edita la plantilla." };
   if (!texto.trim()) return { ok: false, error: "No hay texto que leer." };
   if (texto.length > MAX_TEXTO_HUE) {
     return { ok: false, error: "El texto es demasiado largo para leerlo de una vez. Pega sólo el guión." };

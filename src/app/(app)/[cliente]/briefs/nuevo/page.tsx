@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 
 import { getViewAs } from "@/lib/view-as";
+import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canCreateBrief } from "@/lib/roles";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { BriefBuilder } from "@/components/intake/brief-builder";
@@ -14,9 +15,9 @@ export default async function NuevoBriefPage({
   params: Promise<{ cliente: string }>;
 }) {
   const { cliente } = await params;
-  const role = await getViewAs();
+  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
 
-  if (!canCreateBrief(role)) {
+  if (!canCreateBrief(role, soy?.rama)) {
     return (
       <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
         <Lock className="mx-auto size-5 text-muted-foreground" />
@@ -34,7 +35,7 @@ export default async function NuevoBriefPage({
   const { data: poolRows } = hasSupabase()
     ? await supabaseAdmin()
         .from("track_members")
-        .select("name, color, track, tracks, role")
+        .select("name, color, track, tracks, role, rama")
         .eq("active", true)
         .order("name")
     : { data: [] };

@@ -27,6 +27,8 @@ export type Soy = {
   prisma_acceso: boolean;
   hue_creativo: boolean;
   talentos_acceso: boolean;
+  /** Rama guardada (0089). Para decidir con ella usa `esDeProduccion` (lib/produccion). */
+  rama: string | null;
 };
 
 /** The signed-in team member, or null (not signed in, or a client with no roster row). */

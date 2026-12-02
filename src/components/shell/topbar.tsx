@@ -41,6 +41,7 @@ export function Topbar({
         role={role}
         prismaAcceso={tieneAccesoPrisma(role, soy?.prisma_acceso)}
         talentosAcceso={tieneAccesoTalentos(role, soy?.talentos_acceso)}
+        rama={soy?.rama ?? null}
         avisosCliente={avisosCliente}
       />
       {/* La marca vive UNA sola vez, en el sidebar. Aquí el topbar lleva el

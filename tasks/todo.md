@@ -1,5 +1,41 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-01 — Rama Producción · paso 2: Tablero de Producción (rama `feat/tablero-produccion`, worktree ../greenlight-tablero-prod)
+Next Step: construir migración 0104 + reglas puras + tablero; luego pedir OK para aplicar 0104.
+
+**Decisiones de Pedro (2026-12-01):** Opción 1 (se guardan sólo los pasos de botón; las columnas de fecha se calculan al leer, como la ventana de Greenlit). Especialista de Producción ve sólo lo que su lead le asignó (igual que en Creativo). Una tarjeta puede regresar de columna: sólo Lead de Producción y admin/master, con botón. (Además P1-P17 del paso 1, arriba en la sección de Pool.)
+
+**Diseño:**
+- Datos (0104, aditivo): `ideas.produccion_etapa` (null | 'plan' | 'handover') + `produccion_etapa_at` + `produccion_etapa_por`; `ideas.filmacion_fecha date`, `ideas.filmacion_hora time` (el plan del paso 3 escribe aquí). Tabla `asignaciones_produccion` (idea_id, member_id, es_lead, asignado_por, created_at; único idea+member) con los MISMOS triggers que idea_assignments (`notify_on_assignment` avisa al asignado; `live_assign_stmt` refresca). `rpc_set_asignados_produccion` atómica, sólo service_role. `live_ideas_stmt` vigila también etapa y filmación (copiada de la definición en vivo, 0099).
+- Columnas (función pura `columnaProduccion(idea, hoy)`, hoy = Ciudad de México):
+  1 WiP Creativo = Real, no borrada, status ≠ delivered (sólo lectura).
+  2 Ideas Greenlit = delivered y etapa null.
+  3 Planes de Rodaje = etapa 'plan' y (sin fecha o fecha > hoy).
+  4 En Filmación = etapa 'plan' y fecha = hoy.
+  5 Listo para editar = etapa 'plan' y fecha < hoy.
+  6 Handover Arte = etapa 'handover' (sale del tablero a los 7 días, como Greenlit).
+  Real = `ideas.track = 'real'` y `naming_kind <> 'static'`.
+- Quién ve: master/admin todo + interruptor Creativo | Producción (`?vista=produccion`). Rama producción: Lead ve todo lo Real del cliente; especialista sólo sus tarjetas de `asignaciones_produccion`. Rama creativo/diseño: tablero de siempre.
+- Quién mueve: Greenlit → Plan (botón «Empezar plan de rodaje») y Listo para editar → Handover («Enviar a diseño»): Lead de Producción, admin/master o especialista asignado. Regresar (Handover → plan; plan → Greenlit): sólo Lead de Producción y admin/master. Fecha y hora de filmación: Lead, admin/master o asignado.
+- Asignar: Lead de Producción y admin/master. Lead = rama producción rol lead (o admin/master); especialista = rama producción rol creative.
+- Candado: alguien de rama Producción NO edita lo creativo (task-scope: `assertCanActOnTask` + pickers creativos sin gente de Producción). La tarea se le abre en sólo lectura.
+- Mi trabajo: suma las tarjetas de `asignaciones_produccion`.
+
+**DONE:**
+- D1 0104 + tests en `npm run test:db`.
+- D2 `columnaProduccion` y permisos con tests en `npm run test:lib`.
+- D3 Tablero Producción en /didi/tablero para rama producción; interruptor para admin/master. Prueba: preview como Master.
+- D4 Rama producción no puede editar lo creativo (acciones + pantalla). Prueba: test-lib + revisión.
+- D5 `npm test`, tsc, eslint, build en verde; revisión de 3.
+- No hago: editor del plan, PDF, revisión de diálogos, tablero de Diseño (paso 3 y después).
+
+### Review (2026-12-01, antes de aplicar 0104)
+- Hecho: 0104 (etapa + fecha/hora de filmación + asignaciones_produccion + RPC con candado), tablero de 6 columnas con botones, interruptor Creativo | Producción para admin/master, Mi trabajo con sección Producción, tarea en sólo lectura para Producción, menú corto para la rama Producción, Producción ya no crea briefs / importa / edita el resumen / usa H.Ü.E de Creativo.
+- Revisión de 3 (bugs, seguridad, paridad): arreglados el embed ambiguo (tablero tronaba), picker que perdía clics, asignados que ya no califican congelaban la tarjeta (Producción y Creativo), 500 más viejas, Handover reabierto invisible, filtro de brief atorado, Enviar sin revisar la fecha, carrera en el RPC, link de Mi trabajo, Regresar con fecha vieja, fecha no-texto, roster y siembra de planos para quien sólo lee, Frame.io editable.
+- Pruebas: test-lib 1094 ✓, test-db 944 ✓, 90 ✓, 45 ✓; tsc limpio; eslint 0 errores; build OK; check-server-actions 34 ✓.
+- Sin arreglar (anotado): los clientes reciben el aviso de "refresca" cuando Producción mueve algo (sin contenido); el buscador y /briefs le enseñan al lead de Producción también ideas Normal; Ideas Greenlit no tiene ventana de días (hoy sólo 1 idea Greenlit Real en DiDi).
+- Sin probar en navegador todavía.
+
 ## ✅ 2026-12-01 — Rama Producción · paso 1: Pool de Talentos (EN VIVO main 71db0ea, 0103 aplicada; rollback dpl_4omLsZW4zE9MSFWMp2rPKgqmvBB8)
 Next Step: paso 2, Tablero de Producción (columnas WiP Creativo → Handover Arte, sólo ideas Real, interruptor Creativo | Producción para admin/master). Empezar con la propuesta de cómo guardar la etapa de producción. — Viejo: OK de Pedro → aplicar 0103 (`migrate.mjs --only`) + bucket (`setup-storage.mjs --only greenlight-talentos`) en la base real, comprobar columna/tabla/bucket, LUEGO commit + push de la rama (la identidad lee `talentos_acceso`: código antes que migración = nadie entra en esa preview) → revisar la preview como Master.
 

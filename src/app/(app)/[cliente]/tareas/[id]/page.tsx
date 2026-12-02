@@ -8,10 +8,12 @@ import { cargarRefsPorPlano, cargarRefsEstatico } from "@/lib/referencias-data";
 import { parseReferencias } from "@/lib/referencia";
 import { lecturasCacheadas } from "@/lib/referencia-lectura";
 import type { Lectura } from "@/lib/referencia-lectura-url";
-import { assertCanActOnTask } from "@/lib/auth/task-scope";
+import { assertCanViewTask } from "@/lib/auth/task-scope";
 import {
   ROLE_LABEL, canSee, canOverrideStatus, canAssign, puedeSerLead, puedeSerEspecialista, tieneHueCreativo,
+  type ViewRole,
 } from "@/lib/roles";
+import { esDeProduccion } from "@/lib/produccion";
 import type { Track } from "@/lib/vocab";
 import { type AssetStatus } from "@/lib/brand";
 import { ESTADOS_SOLO_LECTURA, plantillaPara, requiereCortinilla, notaGlobal, LEGAL_SECONDS } from "@/lib/plantilla";
@@ -94,8 +96,13 @@ export default async function TareaPage({
   // URLs de 1h al bucket PRIVADO de referencias. Espeja el gate del lado de
   // escritura (assertCanActOnTask). notFound() en vez de "denegado" para no
   // revelar que la tarea existe. (reap 2026-08-26)
-  const scope = await assertCanActOnTask(id);
+  // La rama Producción también la abre (sus tareas Real), pero sólo para LEER (0104).
+  const scope = await assertCanViewTask(id);
   if (!scope.ok) notFound();
+  // Producción ve la tarea como un especialista NO asignado: sin pluma, sin asignar, sin
+  // aprobar. El servidor ya lo niega (assertCanActOnTask); esto evita ofrecer botones muertos.
+  const esProduccion = esDeProduccion({ role, rama: soy?.rama ?? null });
+  const rolTarea: ViewRole = esProduccion ? "creative" : role;
 
   // La tarea tiene que ser DEL cliente de la URL: la ruta cargaba por `id` y usaba el
   // slug sólo para el color de marca, así /{clienteA}/tareas/{idea-de-B} pintaba la
@@ -142,7 +149,7 @@ export default async function TareaPage({
 
   // Revisor del cliente (0099): la misma pastilla del tablero. Master la cambia siempre; admin
   // en «Con Cliente» / «En cambios»; los demás la ven si ya hay uno.
-  const revisorEditable = equipoPuedeCambiar(role, idea.status as AssetStatus);
+  const revisorEditable = equipoPuedeCambiar(rolTarea, idea.status as AssetStatus);
   const [revisores, revisorOpciones] = clienteRow
     ? await Promise.all([
         revisoresDe([idea.id], clienteRow.id, db),
@@ -206,7 +213,8 @@ export default async function TareaPage({
     // sobre planos que sí existen.
     if (planosErr) throw new Error(`planos: ${planosErr.message}`);
     planos = data ?? [];
-    if (!planos.length) {
+    // Producción sólo lee: abrir la tarea no debe crear filas en las tablas de Creativo.
+    if (!planos.length && !esProduccion) {
       const { data: creado } = await db
         .from("planos").insert({ idea_id: idea.id, orden: 1 })
         .select(COLS_PLANO)
@@ -221,7 +229,7 @@ export default async function TareaPage({
       .order("orden")
       .maybeSingle<EstaticoVista>();
     estatico = data ?? null;
-    if (!estatico) {
+    if (!estatico && !esProduccion) {
       const { data: creado } = await db
         .from("estaticos").insert({ idea_id: idea.id, orden: 1 })
         .select("id, copy_titulo, copy_subtitulo, copy_cta, legales_extra, referencia_url, referencia_nota")
@@ -295,7 +303,7 @@ export default async function TareaPage({
     { data: respuestaRows, error: errRespuestas },
   ] =
     await Promise.all([
-      cargarBundle(idea.brief_id, role, soy?.id ?? null, soy?.tracks ?? null),
+      cargarBundle(idea.brief_id, rolTarea, soy?.id ?? null, soy?.tracks ?? null),
       Promise.all([
         db
           .from("snippets")
@@ -394,21 +402,31 @@ export default async function TareaPage({
   const { data: poolRows } = hasSupabase()
     ? await db
         .from("track_members")
-        .select("id, name, color, role, track, tracks")
+        .select("id, name, color, role, track, tracks, rama")
         .eq("active", true)
         .in("role", ["lead", "creative", "admin", "master"])
         .order("name")
     : { data: [] };
   const pool = (poolRows ?? []) as {
     id: string; name: string; color: string; role: string;
-    track: Track | null; tracks: Track[] | null;
+    track: Track | null; tracks: Track[] | null; rama: string | null;
   }[];
-  const leadsPool = pool
-    .filter((m) => puedeSerLead(m, idea.track as Track | null))
-    .map(({ id, name, color }) => ({ id, name, color }));
-  const especialistasPool = pool
-    .filter((m) => puedeSerEspecialista(m, idea.track as Track | null))
-    .map(({ id, name, color }) => ({ id, name, color }));
+  // Quien YA está asignado se queda en la lista aunque hoy no califique (p. ej. lo pasaron a
+  // la rama Producción): así el lead puede quitarlo; el servidor deja guardar sin revalidarlo.
+  // El roster sólo viaja a quien asigna (reap 0104).
+  const yaLead = new Set((asignaciones ?? []).filter((a) => a.es_lead).map((a) => a.member_id));
+  const yaEsp = new Set((asignaciones ?? []).filter((a) => !a.es_lead).map((a) => a.member_id));
+  const asigna = canAssign(rolTarea) || canOverrideStatus(rolTarea);
+  const leadsPool = asigna
+    ? pool
+        .filter((m) => puedeSerLead(m, idea.track as Track | null) || yaLead.has(m.id))
+        .map(({ id, name, color }) => ({ id, name, color }))
+    : [];
+  const especialistasPool = asigna
+    ? pool
+        .filter((m) => puedeSerEspecialista(m, idea.track as Track | null) || yaEsp.has(m.id))
+        .map(({ id, name, color }) => ({ id, name, color }))
+    : [];
 
   const autorIds = [
     ...new Set(
@@ -481,7 +499,7 @@ export default async function TareaPage({
   // Congelada para el especialista: terminales + `under_review` (mientras el lead
   // revisa, no se sigue editando). El lead conserva la pluma. (Pedro 2026-09-01)
   const cerrada = ESTADOS_SOLO_LECTURA.includes(idea.status);
-  const soloLectura = cerrada && !canOverrideStatus(role);
+  const soloLectura = esProduccion || (cerrada && !canOverrideStatus(role));
   const esEstatico = plantilla === "estatico";
   const esEquipo = role !== "client";
   // Referencias (0064): qué pudo leer H.Ü.E de cada liga del Trend — SÓLO la caché (la
@@ -496,7 +514,7 @@ export default async function TareaPage({
       lecturasRef = [];
     }
   }
-  const puedeEditar = canOverrideStatus(role);
+  const puedeEditar = canOverrideStatus(rolTarea);
 
   // ── Ronda en BORRADOR ────────────────────────────────────────────────────────
   // Mientras la tarea está en `under_review`, el lead está ARMANDO la ronda: lo que fija
@@ -537,8 +555,8 @@ export default async function TareaPage({
   const leadActualId = personas.find((p) => p.es_lead)?.id ?? null;
 
   const ctx = {
-    role,
-    isAssignee: soy ? memberIds.includes(soy.id) : false,
+    role: rolTarea,
+    isAssignee: soy && !esProduccion ? memberIds.includes(soy.id) : false,
     hasAssignee: memberIds.length > 0,
     clientChangesPending,
     // ¿Hay ESPECIALISTA (asignado no-lead)? Si un lead trabaja su tarea SOLO, envía directo
@@ -569,9 +587,9 @@ export default async function TareaPage({
         ideaId={idea.id}
         clienteSlug={cliente}
         marcaColor={marcaColor}
-        esRevisor={canOverrideStatus(role)}
+        esRevisor={canOverrideStatus(rolTarea)}
         esEquipo={esEquipo}
-        veTodo={veTodo(role)}
+        veTodo={veTodo(rolTarea)}
         borrador={borrador}
         correcciones={correccionesVisibles}
         // Bandera CRUDA a propósito: es el mismo dato que lee el server al enviar
@@ -604,7 +622,7 @@ export default async function TareaPage({
 
           {/* Cambios del cliente: cancha del LEAD. Él edita y reenvía, o reasigna. El
               especialista no ve esta tarea (visibilidad). Sólo para lead/admin/master. */}
-          {clientChangesPending && canOverrideStatus(role) && (
+          {clientChangesPending && canOverrideStatus(rolTarea) && (
             <BannerCambiosCliente
               ideaId={idea.id}
               nCambios={cambiosClienteRonda.length}
@@ -618,7 +636,7 @@ export default async function TareaPage({
           {soloLectura && (
             <p className="flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground">
               <Lock className="size-3.5 shrink-0" />
-              Cerrada — sólo un lead puede reabrirla
+              {esProduccion ? "Sólo lectura: el guion es de Creativo" : "Cerrada — sólo un lead puede reabrirla"}
             </p>
           )}
 
@@ -636,7 +654,7 @@ export default async function TareaPage({
             plantilla={plantilla}
             // Frame.io (Pedro 2026-11-19): el equipo lo pega en la cabecera; el cliente lo abre.
             frameioUrl={idea.entrega_url}
-            frameioEditable={esEquipo}
+            frameioEditable={esEquipo && !esProduccion}
             soloLectura={soloLectura}
           />
 
@@ -665,7 +683,7 @@ export default async function TareaPage({
                     comentariosCreativo: idea.comentarios_creativo,
                     sellingPoints: (idea.selling_points ?? []).join("\n"),
                     puedeEditar,
-                    puedeAsignar: canAssign(role),
+                    puedeAsignar: canAssign(rolTarea),
                     leadsPool,
                     especialistasPool,
                   }
@@ -704,7 +722,7 @@ export default async function TareaPage({
                     ideaId={idea.id}
                     esEstatico={esEstatico}
                     soloLectura={soloLectura}
-                    puedeCrear={tieneHueCreativo(role, soy?.hue_creativo)}
+                    puedeCrear={!esProduccion && tieneHueCreativo(role, soy?.hue_creativo)}
                   />
 
                   <DocumentoGuion

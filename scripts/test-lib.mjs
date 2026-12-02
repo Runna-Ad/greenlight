@@ -2331,6 +2331,90 @@ console.log("\n▶ Pool de Talentos (lib/talentos)");
   eq("orden por edad descendente: sin edad sigue al final", T.ordenarTalentos(lista, { campo: "edad", dir: "desc" }, "2026-12-01").map((x) => x.id).join(), "3,1,2");
 }
 
+console.log("\n▶ Tablero de Producción (lib/produccion, 0104)");
+{
+  const P = await import("../src/lib/produccion.ts");
+  const hoy = "2026-12-10";
+  const col = (status, etapa, fecha) => P.columnaProduccion({ status, produccion_etapa: etapa, filmacion_fecha: fecha }, hoy);
+  eq("sin Greenlit = WiP Creativo", col("in_progress", null, null), "wip");
+  eq("Greenlit sin botón = Ideas Greenlit", col("delivered", null, null), "greenlit");
+  eq("plan sin fecha = Planes de Rodaje", col("delivered", "plan", null), "plan");
+  eq("plan con fecha futura = Planes de Rodaje", col("delivered", "plan", "2026-12-11"), "plan");
+  eq("el día de la filmación = En Filmación", col("delivered", "plan", hoy), "filmacion");
+  eq("después de filmar = Listo para editar", col("delivered", "plan", "2026-12-09"), "editar");
+  eq("enviada a diseño = Handover Arte", col("delivered", "handover", "2026-12-01"), "handover");
+  eq("si Creativo la saca de Greenlit, vuelve a WiP aunque tenga etapa", col("in_corrections", "plan", "2026-12-09"), "wip");
+
+  ok("Real con video entra", P.esRealParaProduccion("real", "real"));
+  ok("Real estático NO entra", !P.esRealParaProduccion("real", "static"));
+  ok("Normal NO entra (Pedro P1)", !P.esRealParaProduccion("normal", "real"));
+
+  const DIA = 24 * 3600 * 1000;
+  ok("Handover de hace 6 días se ve", P.handoverReciente(new Date(Date.now() - 6 * DIA).toISOString()));
+  ok("Handover de hace 8 días se esconde", !P.handoverReciente(new Date(Date.now() - 8 * DIA).toISOString()));
+  ok("Handover viejo pero re-Greenlit hace 1 día se ve otra vez",
+     P.handoverReciente(new Date(Date.now() - 10 * DIA).toISOString(), new Date(Date.now() - 1 * DIA).toISOString()));
+  ok("una fecha que no es texto se rechaza sin tronar", !P.limpiarFilmacion(42, null).ok);
+
+  const leadProd = { role: "lead", rama: "produccion" };
+  const espProd = { role: "creative", rama: "produccion" };
+  const leadCrea = { role: "lead", rama: "creativo" };
+  ok("admin ve el tablero de Producción", P.veTableroProduccion({ role: "admin", rama: "creativo" }));
+  ok("especialista de Producción lo ve", P.veTableroProduccion(espProd));
+  ok("lead de Creativo NO lo ve", !P.veTableroProduccion(leadCrea));
+  ok("sólo admin/master tienen interruptor", P.veInterruptorTableros("master") && !P.veInterruptorTableros("lead"));
+  ok("master con rama produccion sigue siendo global (no de Producción)", !P.esDeProduccion({ role: "master", rama: "produccion" }));
+  ok("lead de Producción manda", P.mandaEnProduccion(leadProd));
+  ok("especialista de Producción NO manda", !P.mandaEnProduccion(espProd));
+
+  ok("lead de Producción puede ser lead de la tarjeta", P.puedeSerLeadProduccion({ ...leadProd, active: true }));
+  ok("lead de Creativo NO", !P.puedeSerLeadProduccion({ ...leadCrea, active: true }));
+  ok("inactivo NO", !P.puedeSerLeadProduccion({ ...leadProd, active: false }));
+  ok("especialista de Producción sí es especialista", P.puedeSerEspecialistaProduccion(espProd));
+  ok("especialista de Creativo NO", !P.puedeSerEspecialistaProduccion({ role: "creative", rama: "creativo" }));
+
+  eq("Empezar: Greenlit → plan", P.siguienteEtapa("empezar", "greenlit"), "plan");
+  eq("Enviar: Listo para editar → handover", P.siguienteEtapa("enviar", "editar"), "handover");
+  eq("Enviar desde Planes de Rodaje no existe", P.siguienteEtapa("enviar", "plan"), undefined);
+  eq("Regresar desde Handover → plan", P.siguienteEtapa("regresar", "handover"), "plan");
+  eq("Regresar desde En Filmación → Greenlit", P.siguienteEtapa("regresar", "filmacion"), null);
+  eq("Regresar desde Greenlit no existe", P.siguienteEtapa("regresar", "greenlit"), undefined);
+
+  eq("asignado en Greenlit: sólo Empezar", P.accionesPermitidas("greenlit", false, true).join(","), "empezar");
+  eq("no asignado: nada", P.accionesPermitidas("greenlit", false, false).join(","), "");
+  ok("especialista NO regresa (Pedro: sólo lead/admin)", !P.accionesPermitidas("plan", false, true).includes("regresar"));
+  ok("lead SÍ regresa", P.accionesPermitidas("plan", true, false).includes("regresar"));
+  ok("WiP Creativo no tiene botones", P.accionesPermitidas("wip", true, true).length === 0);
+  ok("fecha en Planes de Rodaje sí", P.puedeFecharFilmacion("plan", false, true));
+  ok("fecha en Greenlit no", !P.puedeFecharFilmacion("greenlit", true, true));
+
+  const f = (a, b) => JSON.stringify(P.limpiarFilmacion(a, b));
+  eq("fecha y hora buenas", f("2026-12-05", "09:30"), JSON.stringify({ ok: true, fecha: "2026-12-05", hora: "09:30" }));
+  eq("vacío quita la fecha", f("", ""), JSON.stringify({ ok: true, fecha: null, hora: null }));
+  ok("31 de febrero se rechaza", !P.limpiarFilmacion("2026-02-31", "").ok);
+  ok("hora sin fecha se rechaza", !P.limpiarFilmacion("", "10:00").ok);
+  ok("hora 25:00 se rechaza", !P.limpiarFilmacion("2026-12-05", "25:00").ok);
+}
+
+console.log("\n▶ Rama Producción fuera del picker de Creativo");
+{
+  const leadProd = { role: "lead", track: "real", tracks: ["real"], active: true, rama: "produccion" };
+  const espProd = { role: "creative", track: "real", tracks: ["real"], active: true, rama: "produccion" };
+  ok("un lead de Producción NO es Lead de una tarea de Creativo", !puedeSerLead(leadProd, "real"));
+  ok("un especialista de Producción NO es Especialista de Creativo", !puedeSerEspecialista(espProd, "real"));
+  ok("un lead de Creativo sigue pudiendo", puedeSerLead({ ...leadProd, rama: "creativo" }, "real"));
+  ok("admin con rama produccion sigue siendo global", puedeSerLead({ role: "admin", track: null, tracks: [], active: true, rama: "produccion" }, "real"));
+  const R = await import("../src/lib/roles.ts");
+  ok("lead de Producción ve el Tablero", R.canSeeEn("lead", "produccion", "tablero"));
+  ok("lead de Producción ve el Pool", R.canSeeEn("lead", "produccion", "talentos"));
+  ok("lead de Producción NO ve Sync", !R.canSeeEn("lead", "produccion", "sync"));
+  ok("lead de Producción NO ve Prisma", !R.canSeeEn("lead", "produccion", "prisma"));
+  ok("lead de Creativo sigue viendo Sync", R.canSeeEn("lead", "creativo", "sync"));
+  ok("admin con rama produccion ve todo", R.canSeeEn("admin", "produccion", "sync"));
+  ok("lead de Producción NO crea briefs", !R.canCreateBrief("lead", "produccion"));
+  ok("lead de Creativo sí crea briefs", R.canCreateBrief("lead", "creativo") && R.canCreateBrief("lead"));
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

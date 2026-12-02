@@ -37,7 +37,7 @@ export default async function SyncPage({
   const { data: poolRows } = hasSupabase()
     ? await supabaseAdmin()
         .from("track_members")
-        .select("name, color, track, tracks, role")
+        .select("name, color, track, tracks, role, rama")
         .eq("active", true)
         .order("name")
     : { data: [] };

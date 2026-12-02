@@ -10,6 +10,8 @@ import { MyTasks, type MyTask } from "@/components/board/my-tasks";
 import { paquetesDeTareas } from "@/lib/paquetes-data";
 import { etiquetaBrief } from "@/lib/paquetes";
 import { gruposMiTrabajo } from "@/lib/mi-trabajo-grupos";
+import { misTarjetasProduccion, type MiTarjetaProduccion } from "@/lib/tablero-produccion-data";
+import { COLUMNAS_PRODUCCION } from "@/lib/produccion";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +48,11 @@ export default async function MiTrabajoPage() {
   }
 
   let tasks: MyTask[] = [];
+  let produccion: MiTarjetaProduccion[] = [];
   if (hasSupabase()) {
     const db = supabaseAdmin();
+    // Lo que el Lead de Producción le asignó (0104): vive aparte, sin los botones de Creativo.
+    produccion = await misTarjetasProduccion(soy.id);
     const { data } = await db
       .from("board_tasks")
       .select("*")
@@ -121,13 +126,17 @@ export default async function MiTrabajoPage() {
           <h1 className="mt-1 text-2xl font-semibold text-foreground">Mi trabajo</h1>
         </div>
         <p className="text-xs text-muted-foreground">
-          {tasks.length === 0
+          {tasks.length === 0 && produccion.length === 0
             ? "Sin tareas asignadas"
-            : `${pendientes} pendiente${pendientes === 1 ? "" : "s"} de ${tasks.length}`}
+            : tasks.length === 0
+              ? `${produccion.length} en Producción`
+              : `${pendientes} pendiente${pendientes === 1 ? "" : "s"} de ${tasks.length}`}
         </p>
       </div>
 
-      {tasks.length === 0 ? (
+      {produccion.length > 0 && <SeccionProduccion tarjetas={produccion} />}
+
+      {tasks.length === 0 && produccion.length > 0 ? null : tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-10 text-center">
           <p className="text-sm text-muted-foreground">
             No tienes tareas asignadas ahora mismo.
@@ -181,5 +190,44 @@ export default async function MiTrabajoPage() {
         </p>
       )}
     </div>
+  );
+}
+
+const ETIQUETA_COLUMNA = new Map(COLUMNAS_PRODUCCION.map((c) => [c.id, c]));
+
+function SeccionProduccion({ tarjetas }: { tarjetas: MiTarjetaProduccion[] }) {
+  return (
+    <section className="mb-6">
+      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#7c5cc4]">
+        <span className="size-2 rounded-full bg-[#7c5cc4]" />
+        Producción <span className="text-muted-foreground">({tarjetas.length})</span>
+      </h3>
+      <ul className="space-y-2">
+        {tarjetas.map((t) => {
+          const col = ETIQUETA_COLUMNA.get(t.columna);
+          return (
+            <li key={t.id}>
+              <Link
+                href={t.client_slug ? `/${t.client_slug}/tablero?vista=produccion` : "/mi-trabajo"}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 hover:bg-secondary/40"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">{t.naming_base ?? "Sin nombre"}</span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    {t.client_slug ?? ""}
+                    {t.filmacion_fecha ? ` · Filmación ${t.filmacion_fecha}${t.filmacion_hora ? ` ${t.filmacion_hora}` : ""}` : ""}
+                  </span>
+                </span>
+                {col && (
+                  <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: col.accent, background: `color-mix(in srgb, ${col.accent} 12%, transparent)` }}>
+                    {col.label}
+                  </span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { despacharAvisos } from "@/lib/notif-dispatch";
 import { getCurrentUser } from "@/lib/identity";
+import { esDeProduccion } from "@/lib/produccion";
 import { canCreateBrief, puedeSerAsignado } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
 import { sendEmail, hasEmail } from "@/lib/email";
@@ -64,8 +65,8 @@ export async function crearBrief(
   // Server-side gate: una server action es un POST público — el gate de la página
   // no basta. Sólo lead/admin/master crean briefs (crearBrief además manda emails).
   const u = await getCurrentUser();
-  if (!u || !canCreateBrief(u.role)) {
-    res.errors.push("Sólo un lead o un admin puede crear un brief.");
+  if (!u || !canCreateBrief(u.role) || esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) {
+    res.errors.push("Sólo un lead de Creativo o un admin puede crear un brief.");
     return res;
   }
 
@@ -106,9 +107,9 @@ export async function crearBrief(
   // por `track = track` a secas: sin grant multi-track, sin rol (un lead de OTRO track
   // entraba como especialista) y sin admin/master como lead. (reap 2026-09-02, sweep C1)
   const { data: memberRows } = await db
-    .from("track_members").select("id, name, track, tracks, role, active").eq("active", true);
+    .from("track_members").select("id, name, track, tracks, role, active, rama").eq("active", true);
   const memberIdPorNombre = new Map<string, string>(
-    ((memberRows ?? []) as { id: string; name: string; track: Track | null; tracks: Track[] | null; role: string; active: boolean }[])
+    ((memberRows ?? []) as { id: string; name: string; track: Track | null; tracks: Track[] | null; role: string; active: boolean; rama: string | null }[])
       .filter((m) => puedeSerAsignado(m, track))
       .map((m) => [fold(m.name), m.id]),
   );

@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { canSee, DEFAULT_ROLE, type NavKey, type ViewRole } from "@/lib/roles";
+import { canSeeEn, DEFAULT_ROLE, type NavKey, type ViewRole } from "@/lib/roles";
 import { prismaActivo } from "@/lib/prisma/flags";
 import { Wordmark } from "./wordmark";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -119,6 +119,7 @@ function SidebarNav({
   role = DEFAULT_ROLE,
   prismaAcceso = false,
   talentosAcceso = false,
+  rama = null,
   avisosCliente = null,
   vistaActual = null,
   onNavigate,
@@ -128,6 +129,8 @@ function SidebarNav({
   prismaAcceso?: boolean;
   /** Igual para el Pool de Talentos (0103). */
   talentosAcceso?: boolean;
+  /** La rama Producción ve un menú corto (Pedro, P3). */
+  rama?: string | null;
   /** Los números rojos del cliente (0101); null para el equipo. */
   avisosCliente?: AvisosCliente | null;
   /** `?vista=` de la página (separa Portal de Archivo). */
@@ -161,7 +164,7 @@ function SidebarNav({
   // justamente lo que no se podía comprobar antes.
   const groups = navFor(clienteMostrado)
     .map((g) => ({ ...g, items: g.items.filter(
-        (i) => canSee(role, i.key) && (i.key !== "prisma" || prismaAcceso) && (i.key !== "talentos" || talentosAcceso),
+        (i) => canSeeEn(role, rama, i.key) && (i.key !== "prisma" || prismaAcceso) && (i.key !== "talentos" || talentosAcceso),
       ) }))
     .filter((g) => g.items.length > 0);
 
@@ -309,16 +312,19 @@ export function Sidebar({
   role = DEFAULT_ROLE,
   prismaAcceso = false,
   talentosAcceso = false,
+  rama = null,
   avisosCliente = null,
 }: {
   role?: ViewRole;
   prismaAcceso?: boolean;
   talentosAcceso?: boolean;
+  /** La rama Producción ve un menú corto (Pedro, P3). */
+  rama?: string | null;
   avisosCliente?: AvisosCliente | null;
 }) {
   return (
     <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col self-start bg-sidebar text-sidebar-foreground md:flex md:w-60">
-      <Nav role={role} prismaAcceso={prismaAcceso} talentosAcceso={talentosAcceso} avisosCliente={avisosCliente} />
+      <Nav role={role} prismaAcceso={prismaAcceso} talentosAcceso={talentosAcceso} rama={rama} avisosCliente={avisosCliente} />
     </aside>
   );
 }
@@ -331,11 +337,14 @@ export function MobileNav({
   role = DEFAULT_ROLE,
   prismaAcceso = false,
   talentosAcceso = false,
+  rama = null,
   avisosCliente = null,
 }: {
   role?: ViewRole;
   prismaAcceso?: boolean;
   talentosAcceso?: boolean;
+  /** La rama Producción ve un menú corto (Pedro, P3). */
+  rama?: string | null;
   avisosCliente?: AvisosCliente | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -355,6 +364,7 @@ export function MobileNav({
           role={role}
           prismaAcceso={prismaAcceso}
           talentosAcceso={talentosAcceso}
+          rama={rama}
           avisosCliente={avisosCliente}
           onNavigate={() => setOpen(false)}
         />
