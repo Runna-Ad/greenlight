@@ -1819,3 +1819,9 @@ WHY IT WAS BETTER: en papel nadie teclea un link; la dirección de la calle sí 
 TECHNICAL ROOT CAUSE: «address» tiene dos sentidos, sólo mostré una muestra con un link de ejemplo y no le enseñé la imagen antes de publicar.
 RULE: en una opción visual, enseñar el ejemplo con el texto exacto que saldrá (o la imagen) antes de que Pedro elija; nunca «address» a secas para un link.
 TAGS: #override #pedro #pdf #plan-rodaje #opciones
+
+[2026-12-02] LESSON (`autoFocus` en un botón que nace apagado no toma el foco): la caja «Borrar locación» se abría mientras la transición seguía corriendo y Cancelar estaba `disabled`; el foco se quedó en la página. Lo vio la prueba en la preview, no los tests. RULE: el botón que recibe el foco al abrir una confirmación no lleva `disabled`; se ignora el clic en código. TAGS: #a11y #react #foco #greenlight
+
+[2026-12-02] LESSON (llenar una caja sola puede borrar lo que escribió la persona): la primera versión vaciaba la dirección guardada si el link no traía una o Google no contestaba. Lo cazó la revisión. RULE: lo que se llena solo únicamente reemplaza lo que se llenó solo en ESE formulario; una lectura fallida nunca borra; un dato compartido se guarda sólo si sigue siendo el que la persona vio. TAGS: #autollenado #formularios #reap #greenlight
+
+[2026-12-02] TIME_SINK (esperar un deploy en primer plano): el hook bloquea los bucles con sleep y se perdió la llamada entera, con sus ediciones. NEXT TIME: ediciones y commit en una llamada; la espera, aparte y con run_in_background. TAGS: #hooks #deploy #greenlight

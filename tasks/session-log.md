@@ -3698,3 +3698,4 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pedro corrigió la opción «Link + address»: quería la dirección de la calle. Eligió la opción 2 (llenarla del link). 0106 aplicada con su OK; «ship it»: main 26a1138, deploy dpl_7F5j9MVSMarY416iXYCcvK47PNKZ. Volver: dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu.
 - En vivo: PDF de CMCOOKINGSP con 1 link, botón Editar. Sin probar: guardar una dirección y exportarla; especialista.
 - Pendiente de Pedro: Editar + Guardar en los dos estudios (el 2 se escribe a mano); revisar el link del Estudio 2 (abre Centro de Servicio MetLife Universidad).
+- Wrap-up: project-state y lessons al día; nada de código sin commit. Siguiente: lo pendiente de Pedro de arriba; después, la rama Diseño cuando mande su especificación.
