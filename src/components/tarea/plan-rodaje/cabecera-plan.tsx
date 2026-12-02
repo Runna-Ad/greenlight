@@ -26,15 +26,15 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   const notasId = useId();
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 xl:flex-row xl:divide-x xl:divide-border">
-      <div className="space-y-2 xl:w-64 xl:shrink-0">
+      <div className="space-y-2 xl:w-64 xl:shrink-0 xl:pr-4">
         <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
         <CampoFecha ideaId={ideaId} fechaInicial={datos.fecha} horaInicial={datos.hora} editable={datos.puedeFechar} />
       </div>
-      <div className="xl:pl-4">
+      <div className="xl:pr-4">
         <p className={titulo}>Talentos</p>
         <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
       </div>
-      <fieldset className="xl:pl-4">
+      <fieldset className="xl:pr-4">
         <legend className={titulo}>Ratio</legend>
         <div className="mt-2 space-y-2">
           {(["horizontal", "vertical"] as const).map((r) => (
@@ -45,7 +45,7 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
           ))}
         </div>
       </fieldset>
-      <div className="min-w-0 flex-1 xl:pl-4">
+      <div className="min-w-0 flex-1">
         <label htmlFor={notasId} className={titulo}>
           Notas generales
         </label>
@@ -245,26 +245,30 @@ function CampoFecha({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
-      <input
-        type="date"
-        aria-label="Día de la filmación"
-        value={fecha}
-        disabled={!editable}
-        onChange={(e) => setFecha(e.target.value)}
-        onBlur={guardar}
-        className={caja}
-      />
-      <Clock className="size-4 text-muted-foreground" aria-hidden />
-      <input
-        type="time"
-        aria-label="Hora de la filmación"
-        value={hora}
-        disabled={!editable}
-        onChange={(e) => setHora(e.target.value)}
-        onBlur={guardar}
-        className={caja}
-      />
+      <span className="inline-flex items-center gap-1.5">
+        <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
+        <input
+          type="date"
+          aria-label="Día de la filmación"
+          value={fecha}
+          disabled={!editable}
+          onChange={(e) => setFecha(e.target.value)}
+          onBlur={guardar}
+          className={caja}
+        />
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Clock className="size-4 text-muted-foreground" aria-hidden />
+        <input
+          type="time"
+          aria-label="Hora de la filmación"
+          value={hora}
+          disabled={!editable}
+          onChange={(e) => setHora(e.target.value)}
+          onBlur={guardar}
+          className={caja}
+        />
+      </span>
     </div>
   );
 }
