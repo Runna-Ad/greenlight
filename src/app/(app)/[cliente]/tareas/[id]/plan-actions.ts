@@ -21,6 +21,7 @@ import {
 } from "@/lib/plan-rodaje-data";
 import {
   aplicarDecisiones,
+  completarLocacion,
   detalleDejados,
   direccionEnLink,
   esLinkCorto,
@@ -156,7 +157,8 @@ export async function talentosParaElegir(ideaId: string): Promise<TalentosResult
   }
 }
 
-export type LocacionResultado = { ok: true; locacion: Locacion; yaExistia: boolean } | { ok: false; error: string };
+/** `actual` = la fila de hoy, cuando alguien más la cambió antes. */
+export type LocacionResultado = { ok: true; locacion: Locacion; yaExistia: boolean } | { ok: false; error: string; actual?: Locacion };
 
 const llaveLocacion = (n: string): string => n.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -171,7 +173,8 @@ export async function direccionDelLink(ideaId: string, mapsUrl: string): Promise
   if (!limpio.ok || !limpio.maps_url) return null;
   if (!esLinkCorto(limpio.maps_url)) return direccionEnLink(limpio.maps_url);
   try {
-    const res = await fetch(limpio.maps_url, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(5000) });
+    const res = await fetch(limpio.maps_url, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(3000) });
+    await res.body?.cancel();
     return direccionEnLink(res.headers.get("location") ?? "");
   } catch (e) {
     console.error("[plan-rodaje] dirección del link:", e instanceof Error ? e.message : e);
@@ -181,9 +184,17 @@ export async function direccionDelLink(ideaId: string, mapsUrl: string): Promise
 
 /**
  * `id` null = una nueva para la lista compartida; si el nombre ya existe se usa esa (y sólo se le
- * completa el link o la dirección que no tenía). Con `id` = cambiar o quitar los de esa locación.
+ * completa el link o la dirección que no tenía). Con `id` = cambiar o quitar los de esa locación;
+ * `antes` = los que la persona tenía enfrente: si ya son otros, no se pisan.
  */
-export async function guardarLocacion(ideaId: string, id: string | null, nombre: string, mapsUrl: string, direccion: string): Promise<LocacionResultado> {
+export async function guardarLocacion(
+  ideaId: string,
+  id: string | null,
+  nombre: string,
+  mapsUrl: string,
+  direccion: string,
+  antes: { maps_url: string | null; direccion: string | null } | null,
+): Promise<LocacionResultado> {
   const r = await contextoProduccion(ideaId);
   if (!r.ok) return r;
   if (id !== null && (typeof id !== "string" || !UUID.test(id))) return { ok: false, error: "Locación no válida." };
@@ -195,11 +206,16 @@ export async function guardarLocacion(ideaId: string, id: string | null, nombre:
     return { ok: false, error: "No se pudo guardar la locación. Intenta de nuevo." };
   };
   const poner = async (ya: Locacion, cambio: Pick<Locacion, "maps_url" | "direccion">, yaExistia: boolean): Promise<LocacionResultado> => {
-    const { error } = await db
+    // Sólo sobre lo que leímos: si alguien la cambió en medio, no se pisa.
+    let q = db
       .from("locaciones")
       .update({ ...cambio, actualizado_por: r.c.memberId, updated_at: new Date().toISOString() })
       .eq("id", ya.id);
+    q = ya.maps_url === null ? q.is("maps_url", null) : q.eq("maps_url", ya.maps_url);
+    q = ya.direccion === null ? q.is("direccion", null) : q.eq("direccion", ya.direccion);
+    const { data, error } = await q.select("id");
     if (error) return falla(error.message);
+    if (!data?.length) return { ok: false, error: "Alguien más cambió esta locación. Recarga la página." };
     return { ok: true, locacion: { ...ya, ...cambio }, yaExistia };
   };
 
@@ -207,6 +223,9 @@ export async function guardarLocacion(ideaId: string, id: string | null, nombre:
     const { data: ya, error } = await db.from("locaciones").select(COLUMNAS_LOCACION).eq("id", id).maybeSingle<Locacion>();
     if (error) return falla(error.message);
     if (!ya) return { ok: false, error: "Esa locación ya no existe. Recarga la página." };
+    if (antes && (antes.maps_url !== ya.maps_url || antes.direccion !== ya.direccion)) {
+      return { ok: false, error: "Alguien más cambió esta locación. Ya se muestra lo último.", actual: ya };
+    }
     const cambio = { maps_url: limpio.maps_url, direccion: limpio.direccion };
     const distinto = (k: "maps_url" | "direccion") => ya[k] !== cambio[k];
     if (!distinto("maps_url") && !distinto("direccion")) return { ok: true, locacion: ya, yaExistia: false };
@@ -229,7 +248,7 @@ export async function guardarLocacion(ideaId: string, id: string | null, nombre:
     // Se busca en código: en `ilike` el * del nombre sería comodín.
     const ya = (await cargarLocaciones()).find((l) => llaveLocacion(l.nombre) === llaveLocacion(limpio.nombre));
     if (!ya) return { ok: false, error: "Ya existe una locación con ese nombre. Elígela de la lista." };
-    const cambio = { maps_url: ya.maps_url ?? limpio.maps_url, direccion: ya.direccion ?? limpio.direccion };
+    const cambio = completarLocacion(ya, limpio);
     if (cambio.maps_url !== ya.maps_url || cambio.direccion !== ya.direccion) return poner(ya, cambio, true);
     return { ok: true, locacion: ya, yaExistia: true };
   } catch (e) {

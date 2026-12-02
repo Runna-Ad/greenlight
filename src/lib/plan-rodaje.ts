@@ -296,6 +296,16 @@ export function limpiarLocacion(
   return { ok: true, nombre: n, maps_url: u || null, direccion: dir || null };
 }
 
+type LinkYDireccion = { maps_url: string | null; direccion: string | null };
+
+/** «Agregar» con un nombre que ya está: sólo completa lo que falta, y nunca junta el link de un lugar
+ *  con la dirección de otro. Igual a `ya` = no hay nada que cambiar. */
+export function completarLocacion(ya: LinkYDireccion, nueva: LinkYDireccion): LinkYDireccion {
+  const choca = (k: "maps_url" | "direccion") => ya[k] !== null && nueva[k] !== null && ya[k] !== nueva[k];
+  if (choca("maps_url") || choca("direccion")) return { maps_url: ya.maps_url, direccion: ya.direccion };
+  return { maps_url: ya.maps_url ?? nueva.maps_url, direccion: ya.direccion ?? nueva.direccion };
+}
+
 /** Un link corto de Google Maps: lo único que el servidor abre para leer la dirección. */
 export const esLinkCorto = (url: string): boolean =>
   URL.canParse(url) && new URL(url).protocol === "https:" && new URL(url).host === "maps.app.goo.gl";

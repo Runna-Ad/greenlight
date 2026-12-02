@@ -62,6 +62,18 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   );
 }
 
+type Forma = {
+  id: string | null;
+  nombre: string;
+  url: string;
+  direccion: string;
+  leido: string;
+  auto: string;
+  /** Lo que dijo el link cuando no llenó la caja: otra dirección, o ninguna (null). */
+  aviso: { dir: string | null } | null;
+  antes: Locacion | null;
+};
+
 function CampoLocacion({
   ideaId,
   manda,
@@ -77,25 +89,35 @@ function CampoLocacion({
 }) {
   const [lista, setLista] = useState(iniciales);
   // null = cerrado; si no, lo que se está escribiendo (`id` null = una nueva; si no, los datos de esa).
-  // `leido` = el link del que ya se buscó la dirección; `auto` = la dirección que venía con él: si la
-  // persona no la tocó, un link nuevo la cambia.
-  const [forma, setForma] = useState<{ id: string | null; nombre: string; url: string; direccion: string; leido: string; auto: string } | null>(null);
+  // `leido` = el link del que ya se buscó la dirección; `auto` = la que llenó ESTE formulario: lo escrito
+  // o guardado por una persona nunca se borra solo. `aviso` = lo que dijo el link.
+  const [forma, setForma] = useState<Forma | null>(null);
   const [leyendo, setLeyendo] = useState(false);
-  const abrirForma = (l: Locacion | null) => {
-    const f = { id: l?.id ?? null, nombre: l?.nombre ?? "", url: l?.maps_url ?? "", direccion: l?.direccion ?? "", leido: l?.direccion ? (l.maps_url ?? "") : "", auto: l?.direccion ?? "" };
-    setForma(f);
-    void leerDireccion(f.id, f.url, f.leido);
-  };
-  const leerDireccion = async (id: string | null, url: string, leido: string) => {
+  // Sólo cuenta la última lectura.
+  const lectura = useRef(0);
+  const leerDireccion = async (url: string, leido: string) => {
     if (!url.trim() || url === leido) return;
+    const n = ++lectura.current;
     setLeyendo(true);
     const dir = await direccionDelLink(ideaId, url).catch(() => null);
+    if (n !== lectura.current) return;
     setLeyendo(false);
-    // Sólo si sigue siendo el mismo link y nadie escribió la dirección mientras tanto.
     setForma((f) => {
-      if (!f || f.id !== id || f.url !== url) return f;
-      return { ...f, leido: url, ...(f.direccion === f.auto ? { direccion: dir ?? "", auto: dir ?? "" } : {}) };
+      if (!f || f.url !== url) return f;
+      if (f.direccion.trim() && f.direccion !== f.auto) return { ...f, leido: url, aviso: dir && dir !== f.direccion ? { dir } : dir ? null : { dir: null } };
+      return { ...f, leido: url, direccion: dir ?? "", auto: dir ?? "", aviso: dir ? null : { dir: null } };
     });
+  };
+  const cerrarForma = () => {
+    lectura.current++;
+    setLeyendo(false);
+    setForma(null);
+  };
+  const abrirForma = (l: Locacion | null) => {
+    const url = l?.maps_url ?? "";
+    const leido = l?.direccion ? url : "";
+    setForma({ id: l?.id ?? null, nombre: l?.nombre ?? "", url, direccion: l?.direccion ?? "", leido, auto: "", aviso: null, antes: l });
+    void leerDireccion(url, leido);
   };
   // Por confirmar: en cuántos otros planes está la locación que se va a borrar.
   const [borrar, setBorrar] = useState<{ id: string; otros: number } | null>(null);
@@ -109,19 +131,24 @@ function CampoLocacion({
     if (!forma || guardando || leyendo || !forma.nombre.trim()) return;
     // Enter en el link: primero se lee su dirección, para verla antes de guardar.
     if (forma.url.trim() && forma.url !== forma.leido) {
-      void leerDireccion(forma.id, forma.url, forma.leido);
+      void leerDireccion(forma.url, forma.leido);
       return;
     }
     startTransition(async () => {
       try {
-        const r = await guardarLocacion(ideaId, forma.id, forma.nombre, forma.url, forma.direccion);
+        const r = await guardarLocacion(ideaId, forma.id, forma.nombre, forma.url, forma.direccion, forma.antes);
         if (!r.ok) {
           toast.error(r.error);
+          const { actual } = r;
+          if (actual) {
+            setLista((l) => l.map((x) => (x.id === actual.id ? actual : x)));
+            cerrarForma();
+          }
           return;
         }
         setLista((l) => [...l.filter((x) => x.id !== r.locacion.id), r.locacion].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")));
         alElegir(r.locacion.id);
-        setForma(null);
+        cerrarForma();
         if (r.yaExistia) toast(`«${r.locacion.nombre}» ya estaba en la lista. Se usa esa.`);
       } catch {
         toast.error("No hubo conexión. Intenta otra vez.");
@@ -168,7 +195,7 @@ function CampoLocacion({
         value={valor ?? ""}
         disabled={guardando}
         onChange={(e) => {
-          setForma(null);
+          cerrarForma();
           setBorrar(null);
           alElegir(e.target.value || null);
         }}
@@ -185,9 +212,10 @@ function CampoLocacion({
         <form
           noValidate
           onSubmit={guardar}
-          onKeyDown={(e) => e.key === "Escape" && setForma(null)}
-          className="space-y-1.5 rounded-md border border-border p-2"
+          onKeyDown={(e) => e.key === "Escape" && !guardando && cerrarForma()}
+          className="rounded-md border border-border p-2"
         >
+          <fieldset disabled={guardando} className="space-y-1.5">
           {forma.id === null && (
             <Input
               aria-label="Nombre de la locación"
@@ -206,7 +234,7 @@ function CampoLocacion({
             value={forma.url}
             maxLength={500}
             onChange={(e) => setForma({ ...forma, url: e.target.value })}
-            onBlur={() => void leerDireccion(forma.id, forma.url, forma.leido)}
+            onBlur={() => void leerDireccion(forma.url, forma.leido)}
             placeholder="Link de Google Maps"
             className="h-8 text-xs"
           />
@@ -215,17 +243,37 @@ function CampoLocacion({
             value={forma.direccion}
             maxLength={MAX_DIRECCION}
             onChange={(e) => setForma({ ...forma, direccion: e.target.value })}
-            placeholder={leyendo ? "Leyendo la dirección del link…" : "Dirección (sale en el PDF)"}
+            placeholder="Dirección (sale en el PDF)"
             className="min-h-14 text-xs"
           />
+          <p role="status" className="text-[11px] text-muted-foreground empty:hidden">
+            {leyendo
+              ? "Leyendo la dirección del link…"
+              : forma.aviso &&
+                (forma.aviso.dir
+                  ? `El link dice: ${forma.aviso.dir}`
+                  : forma.direccion.trim()
+                    ? "El link no trae dirección. Revisa que la de arriba sea la correcta."
+                    : "El link no trae dirección. Escríbela si quieres que salga en el PDF.")}
+          </p>
+          {!leyendo && forma.aviso?.dir && (
+            <button
+              type="button"
+              onClick={() => forma.aviso?.dir && setForma({ ...forma, direccion: forma.aviso.dir, auto: forma.aviso.dir, aviso: null })}
+              className={accion}
+            >
+              Usar la del link
+            </button>
+          )}
           <div className="flex justify-end gap-1.5">
-            <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setForma(null)}>
+            <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px]" onClick={cerrarForma}>
               Cancelar
             </Button>
             <Button type="submit" size="sm" className="h-7 text-[11px]" disabled={guardando || leyendo || !forma.nombre.trim()}>
               Guardar
             </Button>
           </div>
+          </fieldset>
         </form>
       ) : borrar && elegida?.id === borrar.id ? (
         <div
