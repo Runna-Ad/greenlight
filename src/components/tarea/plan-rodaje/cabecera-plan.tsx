@@ -21,42 +21,81 @@ const caja = "h-8 rounded-md border border-border bg-card px-2 text-xs text-fore
 const titulo = "text-xs font-semibold text-foreground";
 const accion = "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground";
 
-/** La parte de arriba del plan (maqueta): locación, fecha y hora, talentos, ratio y notas. */
+/** La parte de arriba del plan (maqueta): locación, fecha y llamado, talentos, ratio y notas; abajo, props y vestuario. */
 export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; datos: DatosPlan; doc: PlanEditable; cambiar: Cambiar }) {
   const notasId = useId();
+  const propsId = useId();
+  const vestuarioId = useId();
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 xl:flex-row xl:divide-x xl:divide-border">
-      <div className="space-y-2 xl:w-64 xl:shrink-0 xl:pr-4">
-        <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
-        <CampoFecha ideaId={ideaId} fechaInicial={datos.fecha} horaInicial={datos.hora} editable={datos.puedeFechar} />
-      </div>
-      <div className="xl:pr-4">
-        <p className={titulo}>Talentos</p>
-        <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
-      </div>
-      <fieldset className="xl:pr-4">
-        <legend className={titulo}>Ratio</legend>
-        <div className="mt-2 space-y-2">
-          {(["horizontal", "vertical"] as const).map((r) => (
-            <label key={r} className="flex items-center gap-2 text-xs text-foreground">
-              <Checkbox checked={doc[r]} onCheckedChange={(v) => cambiar({ [r]: v === true })} />
-              {r === "horizontal" ? "Horizontal" : "Vertical"}
-            </label>
-          ))}
+    <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
+        <div className="space-y-2 xl:w-64 xl:shrink-0 xl:pr-4">
+          <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
+          <CampoFecha
+            ideaId={ideaId}
+            fechaInicial={datos.fecha}
+            horaInicial={datos.hora}
+            editable={datos.puedeFechar}
+            fin={doc.llamado_fin}
+            alCambiarFin={(llamado_fin) => cambiar({ llamado_fin })}
+          />
         </div>
-      </fieldset>
-      <div className="min-w-0 flex-1">
-        <label htmlFor={notasId} className={titulo}>
-          Notas generales
-        </label>
-        <Textarea
-          id={notasId}
-          value={doc.notas}
-          maxLength={4000}
-          onChange={(e) => cambiar({ notas: e.target.value })}
-          placeholder="Comentarios para los videógrafos"
-          className="mt-1 min-h-20 text-xs"
-        />
+        <div className="xl:pr-4">
+          <p className={titulo}>Talentos</p>
+          <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
+        </div>
+        <fieldset className="xl:pr-4">
+          <legend className={titulo}>Ratio</legend>
+          <div className="mt-2 space-y-2">
+            {(["horizontal", "vertical"] as const).map((r) => (
+              <label key={r} className="flex items-center gap-2 text-xs text-foreground">
+                <Checkbox checked={doc[r]} onCheckedChange={(v) => cambiar({ [r]: v === true })} />
+                {r === "horizontal" ? "Horizontal" : "Vertical"}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="min-w-0 flex-1">
+          <label htmlFor={notasId} className={titulo}>
+            Notas generales
+          </label>
+          <Textarea
+            id={notasId}
+            value={doc.notas}
+            maxLength={4000}
+            onChange={(e) => cambiar({ notas: e.target.value })}
+            placeholder="Comentarios para los videógrafos"
+            className="mt-1 min-h-20 text-xs"
+          />
+        </div>
+      </div>
+      <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={propsId} className={titulo}>
+            Props
+          </label>
+          <Textarea
+            id={propsId}
+            value={doc.props}
+            maxLength={4000}
+            onChange={(e) => cambiar({ props: e.target.value })}
+            placeholder="Objetos que hay que llevar o conseguir"
+            className="mt-1 min-h-16 text-xs"
+          />
+        </div>
+        <div>
+          <label htmlFor={vestuarioId} className={titulo}>
+            Vestuario
+          </label>
+          <Textarea
+            id={vestuarioId}
+            value={doc.vestuario}
+            maxLength={4000}
+            onChange={(e) => cambiar({ vestuario: e.target.value })}
+            placeholder="Ropa de cada talento"
+            className="mt-1 min-h-16 text-xs"
+          />
+        </div>
       </div>
     </div>
   );
@@ -344,11 +383,16 @@ function CampoFecha({
   fechaInicial,
   horaInicial,
   editable,
+  fin,
+  alCambiarFin,
 }: {
   ideaId: string;
   fechaInicial: string | null;
   horaInicial: string | null;
   editable: boolean;
+  /** Fin del llamado: va en el plan (se guarda con él), no en la tarjeta. */
+  fin: string | null;
+  alCambiarFin: (fin: string | null) => void;
 }) {
   const servidor = { fecha: fechaInicial ?? "", hora: horaInicial ?? "" };
   const [fecha, setFecha] = useState(servidor.fecha);
@@ -404,15 +448,28 @@ function CampoFecha({
           className={caja}
         />
       </span>
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex flex-wrap items-center gap-1.5">
         <Clock className="size-4 text-muted-foreground" aria-hidden />
+        <span className="text-xs text-foreground">Llamado</span>
         <input
           type="time"
-          aria-label="Hora de la filmación"
+          aria-label="Llamado: hora de inicio"
+          title="Inicio del llamado"
           value={hora}
           disabled={!editable}
           onChange={(e) => setHora(e.target.value)}
           onBlur={guardar}
+          className={caja}
+        />
+        <span className="text-xs text-muted-foreground">a</span>
+        <input
+          type="time"
+          aria-label="Llamado: hora de fin"
+          title={hora ? "Fin del llamado" : "Pon primero la hora de inicio"}
+          value={fin ?? ""}
+          // Sin inicio no hay fin que poner (uno ya guardado se conserva, y vuelve al poner el inicio).
+          disabled={!editable || !hora}
+          onChange={(e) => alCambiarFin(e.target.value || null)}
           className={caja}
         />
       </span>

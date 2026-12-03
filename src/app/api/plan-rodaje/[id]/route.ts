@@ -98,10 +98,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       locacion: locRes.data,
       fecha: fechaLarga(r.c.filmacionFecha),
       hora: hora12(r.c.filmacionHora),
+      // Sin inicio, el fin solo no dice nada.
+      horaFin: r.c.filmacionHora ? hora12(plan.llamado_fin) : null,
+      enProgreso: !r.c.aprobada,
       talentos,
       horizontal: plan.horizontal,
       vertical: plan.vertical,
       notas: plan.notas,
+      props: plan.props,
+      vestuario: plan.vestuario,
       bloques: plan.bloques,
     };
     const { pdf } = await hacerPdf(datos);

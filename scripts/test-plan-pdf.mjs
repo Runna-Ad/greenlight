@@ -17,7 +17,7 @@ const js = ts
   .outputText.replace(/"\.\/plan-rodaje\.ts"/g, JSON.stringify(pathToFileURL(join(ROOT, "src/lib/plan-rodaje.ts")).href));
 const archivo = join(CACHE, "plan-rodaje-pdf.mjs");
 writeFileSync(archivo, js);
-const { hacerPdf, textoPdf } = await import(pathToFileURL(archivo).href);
+const { hacerPdf, textoPdf, tramosEnColumna } = await import(pathToFileURL(archivo).href);
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = "") => {
@@ -34,7 +34,7 @@ const bloque = (i, largo) => ({
 const base = {
   naming: "PRUEBAPLAN", marca: "Marca", paquete: "Paquete de prueba", notaGuion: "1 actor en todo el video",
   plataformas: ["Facebook"], duracion: "25-35s", locacion: { nombre: "Estudio 2", maps_url: "https://maps.example.com/abc", direccion: "Av Ejemplo del Río 111, Centro, 04319 Ciudad de México, CDMX" },
-  fecha: "17/12/2026", hora: "11:00 am", talentos: [1, 2, 3, 4].map((n) => ({ nombre: `Nombre${n}`, apellido: "Apellido", foto: null })),
+  fecha: "17/12/2026", hora: "11:00 am", horaFin: null, enProgreso: false, props: "", vestuario: "", talentos: [1, 2, 3, 4].map((n) => ({ nombre: `Nombre${n}`, apellido: "Apellido", foto: null })),
   horizontal: true, vertical: true, notas: "Llegar 30 minutos antes. Llevar cambio de outfit.",
 };
 const plan = (n, largo) => ({ ...base, bloques: Array.from({ length: n }, (_, i) => bloque(i + 1, largo)) });
@@ -91,6 +91,23 @@ for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   const links = (await (await (await getDocumentProxy(new Uint8Array(pdf))).getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link");
   ok(`el mapa abre el link entero (${url.length} letras)`, links.length === 1 && (links[0].unsafeUrl ?? links[0].url) === url);
   ok("el PDF dice la dirección y no el link", texto.includes(direccion.replace(/\s/g, "")) && !texto.includes("maps."));
+}
+// Pedro 2026-12-03: negrita en la acción, resaltado en el comentario, sello, props, vestuario y llamado.
+{
+  const tr = (x, n, m) => tramosEnColumna(x, n, m).map((t) => `${t.on ? "+" : "-"}${t.texto}`).join("|");
+  ok("tramos: la negrita sale sin signos", tr("Entra **rápido** y sale", 45, "negrita") === "-Entra |+rápido|- y sale");
+  ok("tramos: una palabra larga a medio marcar se parte igual", tr("ab**cdefgh**ij", 4, "negrita") === "-ab|+cd\nefgh\n|-ij");
+  const marcado = { ...base, enProgreso: true, horaFin: "3:00 pm", props: "Taza roja PROPSz", vestuario: "Camisa azul VESTz", bloques: [{ titulo: "Plano 1", accion: "Entra **NEGRITAz** despacio", dialogo: "(Actor) Hola", comentario: "Ojo con ==RESALTADOz== aquí" }] };
+  const r = await hacerPdf(marcado);
+  const { texto, fuera } = await leer(r.pdf);
+  if (salida) writeFileSync(join(salida, "plan-marcado.pdf"), r.pdf);
+  ok("marcado: una hoja y nada fuera", r.paginas === 1 && fuera === 0);
+  ok("marcado: las palabras salen y los signos no", ["NEGRITAz", "RESALTADOz", "PROPSz", "VESTz"].every((w) => texto.includes(w)) && !texto.includes("**") && !texto.includes("=="));
+  ok("sello de guion en progreso", texto.includes("GUIONENPROGRESO"));
+  ok("llamado con inicio y fin", texto.includes("Llamado:11:00ama3:00pm"));
+  const limpio = await leer((await hacerPdf({ ...marcado, enProgreso: false, horaFin: null, props: "", vestuario: "" })).pdf);
+  ok("aprobada: sin sello; sin props ni vestuario no salen sus rótulos", !limpio.texto.includes("GUIONENPROGRESO") && !limpio.texto.includes("Vestuario") && limpio.texto.includes("Llamado:11:00am"));
+  await completo("props y vestuario largos", { ...plan(4, 1), props: marcas(200, "p").join(" "), vestuario: marcas(200, "v").join("\n") }, [...marcas(200, "p"), ...marcas(200, "v")]);
 }
 ok("el español queda igual", textoPdf("¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*") === "¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*");
 ok("lo que la letra no puede escribir no sale raro", textoPdf("a → b 🎬 ok") === "a -> b  ok");

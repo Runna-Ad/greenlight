@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, Clapperboard, FileDown, Info, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Bold, Check, Clapperboard, FileDown, Highlighter, Info, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { decidirDialogos, empezarPlan, guardarPlan, revisarDialogos } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Canal } from "@/lib/iconos";
 import type { DatosPlan } from "@/lib/plan-rodaje-data";
-import { MAX_BLOQUES, NOMENCLATURA, type Bloque, type Decision, type Diferencia, type PlanEditable, type PlanGuardado } from "@/lib/plan-rodaje";
+import { MAX_BLOQUES, NOMENCLATURA, renumerar, type Bloque, type Decision, type Diferencia, type PlanEditable, type PlanGuardado } from "@/lib/plan-rodaje";
 import { useWorkspaceView } from "../workspace-provider";
 import { CabeceraPlan } from "./cabecera-plan";
 import { RevisionDialogos } from "./revision-dialogos";
+import { TextoMarcado, type TextoMarcadoRef } from "./texto-marcado";
 
 type Props = {
   ideaId: string;
@@ -74,6 +75,9 @@ const editable = (p: PlanGuardado): PlanEditable => ({
   horizontal: p.horizontal,
   vertical: p.vertical,
   notas: p.notas,
+  props: p.props,
+  vestuario: p.vestuario,
+  llamado_fin: p.llamado_fin,
   talento_ids: p.talento_ids,
   bloques: p.bloques,
 });
@@ -138,6 +142,8 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     if (!ajeno) timer.current = setTimeout(() => void guardar(), 900);
   };
   const cambiarBloques = (fn: (b: Bloque[]) => Bloque[]) => cambiar({ bloques: fn(docRef.current.bloques) });
+  // Agregar, quitar o mover un plano corrige los «Plano N» de los encabezados (escribir no los toca).
+  const reordenar = (fn: (b: Bloque[]) => Bloque[]) => cambiarBloques((bs) => renumerar(fn(bs)));
   const cambiarBloque = (id: string, c: Partial<Bloque>) => cambiarBloques((bs) => bs.map((b) => (b.id === id ? { ...b, ...c } : b)));
 
   // Cerrar la pestaña con algo sin guardar pregunta; salir a otra página guarda lo que falte.
@@ -159,7 +165,7 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
   }, [ideaId, token]);
 
   const mover = (i: number, d: -1 | 1) =>
-    cambiarBloques((bs) => {
+    reordenar((bs) => {
       const j = i + d;
       if (j < 0 || j >= bs.length) return bs;
       const out = [...bs];
@@ -167,19 +173,19 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
       return out;
     });
   const agregar = (i: number) =>
-    cambiarBloques((bs) => {
+    reordenar((bs) => {
       if (bs.length >= MAX_BLOQUES) return bs;
       const nuevo: Bloque = { id: crypto.randomUUID(), origen: null, titulo: "", accion: "", dialogo: "", comentario: "" };
       return [...bs.slice(0, i + 1), nuevo, ...bs.slice(i + 1)];
     });
   const quitar = (i: number) => {
     const b = docRef.current.bloques[i];
-    cambiarBloques((bs) => bs.filter((x) => x.id !== b.id));
+    reordenar((bs) => bs.filter((x) => x.id !== b.id));
     toast("Plano quitado del plan", {
       duration: 10_000,
       action: {
         label: "Deshacer",
-        onClick: () => cambiarBloques((bs) => (bs.some((x) => x.id === b.id) ? bs : [...bs.slice(0, i), b, ...bs.slice(i)])),
+        onClick: () => reordenar((bs) => (bs.some((x) => x.id === b.id) ? bs : [...bs.slice(0, i), b, ...bs.slice(i)])),
       },
     });
   };
@@ -390,18 +396,14 @@ function Plano({
   alQuitar: () => void;
 }) {
   const [comentando, setComentando] = useState(false);
-  const boton = (label: string, Icono: typeof ArrowUp, onClick: () => void, disabled = false) => (
-    <button
-      type="button"
-      aria-label={`${label} (plano ${numero})`}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30"
-    >
-      <Icono className="size-3.5" />
-    </button>
-  );
+  const accionRef = useRef<TextoMarcadoRef>(null);
+  const comentarioRef = useRef<TextoMarcadoRef>(null);
+  const negrita = () => {
+    if (!accionRef.current?.alternar()) toast("Primero elige con el cursor las palabras de la acción.");
+  };
+  const resaltar = () => {
+    if (!comentarioRef.current?.alternar()) toast("Primero elige con el cursor las palabras del comentario.");
+  };
   return (
     <li className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-3">
       <div className={cn("border border-border bg-card px-4 py-3 lg:border-b-0", primero && "lg:rounded-t-lg", ultimo && "lg:rounded-b-lg lg:border-b")}>
@@ -410,29 +412,44 @@ function Plano({
             <Texto etiqueta={`Encabezado del plano ${numero}`} valor={bloque.titulo} max={2000} placeholder={`Plano ${numero}`} alCambiar={(titulo) => alCambiar({ titulo })} className="text-xs font-medium uppercase text-foreground" />
           </div>
           <div className="flex shrink-0">
-            {boton("Subir", ArrowUp, alSubir, primero)}
-            {boton("Bajar", ArrowDown, alBajar, ultimo)}
-            {boton("Agregar plano abajo", Plus, alAgregar, lleno)}
-            {boton("Quitar plano", Trash2, alQuitar)}
+            <BotonPlano label="Negrita en la acción" numero={numero} Icono={Bold} onClick={negrita} />
+            <BotonPlano label="Subir" numero={numero} Icono={ArrowUp} onClick={alSubir} disabled={primero} />
+            <BotonPlano label="Bajar" numero={numero} Icono={ArrowDown} onClick={alBajar} disabled={ultimo} />
+            <BotonPlano label="Agregar plano abajo" numero={numero} Icono={Plus} onClick={alAgregar} disabled={lleno} />
+            <BotonPlano label="Quitar plano" numero={numero} Icono={Trash2} onClick={alQuitar} />
           </div>
         </div>
-        <Texto etiqueta={`Acción del plano ${numero}`} valor={bloque.accion} max={20_000} placeholder="Acción" alCambiar={(accion) => alCambiar({ accion })} className="mt-1 text-left text-[13px] text-foreground" />
+        <TextoMarcado
+          ref={accionRef}
+          marca="negrita"
+          etiqueta={`Acción del plano ${numero}`}
+          valor={bloque.accion}
+          max={20_000}
+          placeholder="Acción"
+          alCambiar={(accion) => alCambiar({ accion })}
+          className="mt-1 text-left text-[13px] leading-relaxed text-foreground"
+        />
         <Texto etiqueta={`Diálogo del plano ${numero}`} valor={bloque.dialogo} max={20_000} placeholder="Diálogo" alCambiar={(dialogo) => alCambiar({ dialogo })} className="mt-1 text-center text-[13px] font-semibold text-[#c5221f] dark:text-[#ff8a80]" />
       </div>
-      <div className={cn("flex border border-dashed border-border p-2 lg:border-b-0", primero && "lg:rounded-t-lg", ultimo && "lg:rounded-b-lg lg:border-b")}>
+      <div className={cn("flex items-start gap-1 border border-dashed border-border p-2 lg:border-b-0", primero && "lg:rounded-t-lg", ultimo && "lg:rounded-b-lg lg:border-b")}>
         {comentando || bloque.comentario ? (
-          <textarea
-            aria-label={`Comentario del plano ${numero}`}
-            autoFocus={comentando}
-            value={bloque.comentario}
-            maxLength={4000}
-            onChange={(e) => alCambiar({ comentario: e.target.value })}
-            // Con foco se queda abierto aunque se borre todo lo escrito.
-            onFocus={() => setComentando(true)}
-            onBlur={() => setComentando(false)}
-            placeholder="Comentario de este plano"
-            className="min-h-16 w-full flex-1 resize-none field-sizing-content rounded bg-transparent p-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          />
+          <>
+            <TextoMarcado
+              ref={comentarioRef}
+              marca="resaltado"
+              etiqueta={`Comentario del plano ${numero}`}
+              valor={bloque.comentario}
+              max={4000}
+              placeholder="Comentario de este plano"
+              alCambiar={(comentario) => alCambiar({ comentario })}
+              enfocar={comentando}
+              // Con foco se queda abierto aunque se borre todo lo escrito.
+              alEnfocar={() => setComentando(true)}
+              alSalir={() => setComentando(false)}
+              className="min-h-16 min-w-0 flex-1 text-xs text-foreground"
+            />
+            <BotonPlano label="Resaltar en el comentario" numero={numero} Icono={Highlighter} onClick={resaltar} />
+          </>
         ) : (
           <button
             type="button"
@@ -444,6 +461,23 @@ function Plano({
         )}
       </div>
     </li>
+  );
+}
+
+function BotonPlano({ label, numero, Icono, onClick, disabled = false }: { label: string; numero: number; Icono: LucideIcon; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label} (plano ${numero})`}
+      title={label}
+      disabled={disabled}
+      // Sin esto el clic se lleva el foco y se pierde lo que estaba elegido en el texto.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30"
+    >
+      <Icono className="size-3.5" />
+    </button>
   );
 }
 

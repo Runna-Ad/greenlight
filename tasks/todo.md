@@ -1,5 +1,22 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-03 — Plan de Rodaje: seis ajustes de Producción (rama `feat/plan-rodaje-ajustes`, worktree ../greenlight-plan-ajustes, sale de main 4debd73)
+Next Step: OK de Pedro para aplicar 0107 → empujar la rama → probar en su preview como Master → «ship it».
+
+**Pedido de Pedro (2026-12-03) y sus respuestas (A2, B1, C1, D1):**
+1. Negritas en Acción: se eligen palabras y botón **B** (o Cmd+B). Se guarda `**así**`; la negrita del guion de Creativo ya pasa al plan.
+2. Resaltado verde fosfo (#39ff14) en Comentarios por plano: se eligen palabras y botón del marcador. Se guarda `==así==`.
+3. Los «Plano N» de los encabezados se corrigen al agregar, quitar o mover; el resto del encabezado no se toca y se puede editar.
+4. A2: el MISMO PDF con sello «GUION EN PROGRESO» mientras la idea no esté Greenlit.
+5. B1: tres cajas: Notas generales, Props, Vestuario.
+6. C1: la hora de hoy es «Llamado: inicio» (`ideas.filmacion_hora`) y se agrega el fin (`planes_rodaje.llamado_fin`).
+D1: todo sale en pantalla y en el PDF.
+
+**Diseño:** `src/lib/marcas.ts` (reglas puras) + `texto-marcado.tsx` (editor `contentEditable`: el navegador escribe, Enter y pegar pasan por el modelo, el HTML sólo lleva texto, `<br>`, `<strong>` y `<mark>`). Migración 0107: tres columnas vacías en `planes_rodaje` (props, vestuario, llamado_fin). El fin del llamado vive en el plan para no tocar el tablero ni su aviso en vivo.
+
+**Pruebas (2026-12-03):** `npm test` exit 0 (lib 1183, PDF 36, db 983), tsc 0, eslint 0, build exit 0. Editor probado en Chrome en una página temporal (ya borrada): marcar y desmarcar, Cmd+B, escribir, Enter al final y en medio, pegar, vaciar, valor de fuera. PDF de muestra visto como imagen (sello, llamado, props, vestuario, negrita, resaltado).
+**Sin probar:** la pantalla real del plan con datos (necesita 0107 aplicada), Safari y Firefox.
+
 ## 🔨 2026-12-02 — Rama Producción · paso 3: Plan de Rodaje (rama `feat/plan-rodaje`, worktree ../greenlight-plan-rodaje, sale de feat/tablero-produccion 3cdc545)
 Next Step: nada pendiente de construir. EN VIVO 2026-12-02 con «Ship it»: main f30c660, deploy dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu Ready; para volver: dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR (main 6d9ea67). Visto en vivo: botón Borrar locación y PDF con 2 links completos. Tres arreglos (Regresar quita el plan sin tocar, Borrar locación, link de Maps en el PDF con opción 2 de Pedro). En preview 2026-12-02: PDF real de CMCOOKINGSP con 2 links completos de 41 letras, confirmación de borrar vista y cancelada. Sin probar a clic: Empezar → Regresar (la única tarjeta Greenlit tiene trabajo) y el borrado real. Sin migración. Antes: nada por construir en Producción (el orden de Pedro eran 3 pasos). Falta probar con personas reales: poner gente en rama Producción y talentos en el Pool. EN VIVO 2026-12-02 con «Ship it» de Pedro: main be6be9f → 9418024, deploy dpl_D1w8kmW63pvHHuuanKouquhT9k4X Ready en greenlight.runna.agency. **Para volver:** dpl_6L2LRDKbFo2ocT6CNErc99uJP5fV (main be6be9f); 0105 se puede quedar. Los cuatro detalles de la prueba: EN VIVO 2026-12-02, main 6d9ea67, deploy dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR; para volver sólo esos: dpl_D1w8kmW63pvHHuuanKouquhT9k4X.
 

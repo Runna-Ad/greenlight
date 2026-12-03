@@ -1,6 +1,6 @@
 import { Document, Font, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { getDocumentProxy } from "unpdf";
-import { NOMENCLATURA, type Bloque } from "./plan-rodaje.ts";
+import { NOMENCLATURA, leerMarcas, tramosDe, type Bloque, type Tramo } from "./plan-rodaje.ts";
 
 // El plan de rodaje en PDF tamaño carta (0105). Se imprime: primero intenta una hoja (P13),
 // achicando la letra hasta donde todavía se lee; si no hay forma, dos.
@@ -16,10 +16,17 @@ export type DatosPdf = {
   /** "17/12/2026" y "11:00 am", ya escritas. */
   fecha: string | null;
   hora: string | null;
+  /** Fin del llamado, ya escrito ("3:00 pm"). Sólo cuenta si hay `hora` (el inicio). */
+  horaFin: string | null;
+  /** La idea todavía no está Greenlit: el PDF lleva el sello «GUION EN PROGRESO». */
+  enProgreso: boolean;
   talentos: { nombre: string; apellido: string; foto: Buffer | null }[];
   horizontal: boolean;
   vertical: boolean;
   notas: string;
+  props: string;
+  vestuario: string;
+  /** La acción puede traer negritas (`**así**`) y el comentario resaltados (`==así==`). */
   bloques: Pick<Bloque, "titulo" | "accion" | "dialogo" | "comentario">[];
 };
 
@@ -46,6 +53,32 @@ Font.registerHyphenationCallback((w) => [w]);
 const enColumna = (s: string | null | undefined, n: number): string =>
   textoPdf(s).replace(new RegExp(`\\S{${n + 1},}`, "g"), (w) => (w.match(new RegExp(`.{1,${n}}`, "g")) ?? [w]).join("\n"));
 
+/**
+ * Igual que `enColumna`, para un texto con palabras marcadas: devuelve los tramos ya sin signos.
+ * La palabra larga se parte contando sobre el texto limpio, aunque sólo una parte vaya marcada.
+ */
+export function tramosEnColumna(s: string | null | undefined, n: number, marca: "negrita" | "resaltado"): Tramo[] {
+  const { texto, rangos } = leerMarcas(textoPdf(s), marca);
+  let partido = "";
+  const mapa: number[] = []; // dónde quedó cada letra del texto limpio
+  let corrida = 0;
+  for (const c of texto) {
+    if (/\s/.test(c)) corrida = 0;
+    else if (corrida === n) {
+      partido += "\n";
+      corrida = 0;
+    }
+    if (!/\s/.test(c)) corrida++;
+    for (let i = 0; i < c.length; i++) mapa.push(partido.length + i);
+    partido += c;
+  }
+  mapa.push(partido.length);
+  return tramosDe(
+    partido,
+    rangos.map((r) => ({ start: mapa[r.start], end: mapa[r.end] })),
+  );
+}
+
 /** Cuántos renglones ocupa, de más y no de menos, en una columna de `n` letras. */
 const renglones = (s: string, n: number): number => (s.trim() ? s.trim().split("\n").reduce((t, l) => t + Math.max(1, Math.ceil(l.length / n)), 0) : 0);
 
@@ -57,6 +90,8 @@ const esAlto = (b: DatosPdf["bloques"][number]): boolean =>
 const notasLargas = (s: string): boolean => s.trim().length > 160 || s.trim().split("\n").length > 5;
 
 const ROJO = "#c5221f";
+/** Verde fosfo del resaltado (Pedro, 2026-12-03). */
+const FOSFO = "#39ff14";
 const GRIS = "#6b7280";
 const LINEA = "#c9ccd1";
 
@@ -84,6 +119,9 @@ function estilos(k: number) {
     titulo: { fontSize: pt(8.5), color: "#374151" },
     dialogo: { fontFamily: "Helvetica-Bold", color: ROJO, textAlign: "center", marginTop: pt(3) },
     comentario: { fontSize: pt(8.5) },
+    sello: { borderWidth: 1, borderColor: ROJO, borderRadius: 3, paddingVertical: pt(3), paddingHorizontal: pt(6), marginBottom: pt(7), flexDirection: "row", alignItems: "center" },
+    selloTitulo: { fontFamily: "Helvetica-Bold", fontSize: pt(10), color: ROJO, marginRight: pt(8) },
+    mitad: { width: "49%" },
     tapa: { height: 0, borderTopWidth: 0.7, borderColor: LINEA },
   });
 }
@@ -100,6 +138,12 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
   return (
     <Document title={textoPdf(`Plan de rodaje ${d.naming}`)} language="es">
       <Page size="LETTER" style={s.page}>
+        {d.enProgreso ? (
+          <View style={s.sello}>
+            <Text style={s.selloTitulo}>GUION EN PROGRESO</Text>
+            <Text style={s.chico}>La idea todavía no está aprobada: los diálogos y las acciones pueden cambiar.</Text>
+          </View>
+        ) : null}
         <View style={s.cab}>
           <View style={[s.cabCol, { width: "25%" }]}>
             <Text style={s.rotulo}>{enColumna(d.locacion?.nombre, 24) || "Locación por definir"}</Text>
@@ -110,7 +154,8 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
               </Link>
             ) : null}
             {d.locacion?.direccion ? <Text style={s.chico}>{enColumna(d.locacion.direccion, 28)}</Text> : null}
-            <Text style={{ marginTop: 3 * k }}>{[d.fecha ?? "Fecha por definir", d.hora].filter(Boolean).join(" · ")}</Text>
+            <Text style={{ marginTop: 3 * k }}>{d.fecha ?? "Fecha por definir"}</Text>
+            {d.hora ? <Text>{`Llamado: ${d.hora}${d.horaFin ? ` a ${d.horaFin}` : ""}`}</Text> : null}
           </View>
           <View style={s.cabCol}>
             <Text style={s.rotulo}>Talentos</Text>
@@ -143,6 +188,21 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
           </View>
         </View>
         {largas ? <Text style={[s.comentario, { marginBottom: 6 * k }]}>{enColumna(d.notas, 90)}</Text> : null}
+        {d.props.trim() || d.vestuario.trim() ? (
+          <View style={[s.fila, { justifyContent: "space-between", marginBottom: 6 * k }]}>
+            {(
+              [
+                ["Props", d.props],
+                ["Vestuario", d.vestuario],
+              ] as const
+            ).map(([rotulo, texto]) => (
+              <View key={rotulo} style={s.mitad}>
+                <Text style={s.rotulo}>{rotulo}</Text>
+                <Text style={s.comentario}>{texto.trim() ? enColumna(texto.trim(), 45) : "-"}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <View style={s.tarjeta}>
           <Text style={s.chico}>{enColumna([d.marca, d.paquete].filter(Boolean).join("  ·  "), 90)}</Text>
@@ -165,11 +225,33 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
           <View key={i} style={s.fila} wrap={esAlto(b)}>
             <View style={s.izq}>
               <Text style={s.titulo}>{enColumna((b.titulo.trim() || `Plano ${i + 1}`).toUpperCase(), 45)}</Text>
-              {b.accion.trim() ? <Text style={{ marginTop: 2 * k }}>{enColumna(b.accion.trim(), 45)}</Text> : null}
+              {b.accion.trim() ? (
+                <Text style={{ marginTop: 2 * k }}>
+                  {tramosEnColumna(b.accion.trim(), 45, "negrita").map((t, j) =>
+                    t.on ? (
+                      <Text key={j} style={{ fontFamily: "Helvetica-Bold" }}>
+                        {t.texto}
+                      </Text>
+                    ) : (
+                      t.texto
+                    ),
+                  )}
+                </Text>
+              ) : null}
               {b.dialogo.trim() ? <Text style={s.dialogo}>{enColumna(b.dialogo.trim(), 45)}</Text> : null}
             </View>
             <View style={s.der}>
-              <Text style={s.comentario}>{enColumna(b.comentario.trim(), 20)}</Text>
+              <Text style={s.comentario}>
+                {tramosEnColumna(b.comentario.trim(), 20, "resaltado").map((t, j) =>
+                  t.on ? (
+                    <Text key={j} style={{ backgroundColor: FOSFO }}>
+                      {t.texto}
+                    </Text>
+                  ) : (
+                    t.texto
+                  ),
+                )}
+              </Text>
             </View>
           </View>
         ))}

@@ -21,7 +21,7 @@ import {
 // Plan de Rodaje (0105): lecturas del servidor. Quién entra lo decide `contextoProduccion`;
 // aquí nadie llega sin haber pasado esa puerta.
 
-const COLUMNAS = "idea_id, version, locacion_id, horizontal, vertical, notas, talento_ids, bloques, dejados";
+const COLUMNAS = "idea_id, version, locacion_id, horizontal, vertical, notas, props, vestuario, llamado_fin, talento_ids, bloques, dejados";
 
 type FilaPlan = {
   idea_id: string;
@@ -30,6 +30,9 @@ type FilaPlan = {
   horizontal: boolean;
   vertical: boolean;
   notas: string | null;
+  props: string | null;
+  vestuario: string | null;
+  llamado_fin: string | null;
   talento_ids: string[];
   bloques: Bloque[];
   dejados: Dejado[];
@@ -58,6 +61,10 @@ const aPlan = (f: FilaPlan): PlanGuardado => ({
   horizontal: f.horizontal,
   vertical: f.vertical,
   notas: f.notas ?? "",
+  props: f.props ?? "",
+  vestuario: f.vestuario ?? "",
+  // Postgres contesta "15:00:00".
+  llamado_fin: f.llamado_fin ? f.llamado_fin.slice(0, 5) : null,
   talento_ids: f.talento_ids,
   bloques: f.bloques,
   dejados: f.dejados,

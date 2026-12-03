@@ -2430,8 +2430,8 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
     { id: id(3), orden: 3, titulo: "CU", accion: "Sonríe.", dialogo: "(Actor) Adiós" },
   ];
   const bs = P.copiarGuion(planos, nuevoId);
-  eq("un plano vacío no pasa; el número es el del guion", bs.map((b) => b.titulo).join(" / "), "Plano 1 - int. Cocina - MS / Plano 3 - CU");
-  eq("la acción pasa sin marcas de negrita", bs[0].accion, "Entra rápido.");
+  eq("un plano vacío no pasa; los números quedan corridos", bs.map((b) => b.titulo).join(" / "), "Plano 1 - int. Cocina - MS / Plano 2 - CU");
+  eq("la acción conserva la negrita del guion", bs[0].accion, "Entra **rápido**.");
   eq("el asterisco legal se queda", bs[0].dialogo, "(Actor) Hola, *PRUEBA*");
   eq("recién copiado no hay diferencias", P.diferencias(bs, planos).length, 0);
 
@@ -2485,8 +2485,49 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
   const dx = P.diferencias(extra, planos)[0];
   eq("quitar el que sobra vacía el diálogo", P.aplicarDecisiones(extra, planos, [], [dec(dx, "usar")], nuevoId).bloques[2].dialogo, "");
 
-  const base = { locacion_id: null, horizontal: true, vertical: false, notas: "", talento_ids: [], bloques: bs };
+  eq("agregar el que falta recorre los números", agregado.bloques.map((b) => b.titulo).join(" / "), "Plano 1 - int. Cocina - MS / Plano 2 - CU");
+
+  // Números de plano (Pedro 2026-12-03): se corrigen al agregar, quitar o mover; lo demás no se toca.
+  const tits = (...ts) => ts.map((titulo, i) => ({ id: id(200 + i), origen: null, titulo, accion: "", dialogo: "", comentario: "" }));
+  const nums = (bsx) => P.renumerar(bsx).map((b) => b.titulo).join(" / ");
+  eq("renumerar: sólo cambia el número", nums(tits("PLANO 4 - INT. COCINA", "plano #9: CU", "Plano 12")), "PLANO 1 - INT. COCINA / plano #2: CU / Plano 3");
+  eq("renumerar: sin «Plano N» o vacío no se toca", nums(tits("Insert de producto", "", "Plano 7 - MS")), "Insert de producto /  / Plano 3 - MS");
+  eq("renumerar: un número a media frase no se toca", nums(tits("Plano 5 - toma 2 de 3")), "Plano 1 - toma 2 de 3");
+  const yaBien = tits("Plano 1 - A", "Plano 2 - B");
+  ok("renumerar: lo que ya está bien queda igual (mismo objeto)", P.renumerar(yaBien).every((b, i) => b === yaBien[i]));
+
+  // Negrita y resaltado (lib/marcas): el texto se guarda con signos y se pinta sin ellos.
+  const M = await import("../src/lib/marcas.ts");
+  const leida = M.leerMarcas("Entra **rápido** y **sale**.", "negrita");
+  eq("marcas: texto sin signos", leida.texto, "Entra rápido y sale.");
+  eq("marcas: rangos", JSON.stringify(leida.rangos), JSON.stringify([{ start: 6, end: 12 }, { start: 15, end: 19 }]));
+  eq("marcas: ida y vuelta", M.ponerMarcas(leida.texto, leida.rangos, "negrita"), "Entra **rápido** y **sale**.");
+  eq("marcas: el resaltado usa ==", M.ponerMarcas("ojo con la luz", [{ start: 0, end: 3 }], "resaltado"), "==ojo== con la luz");
+  eq("marcas: cada una ignora los signos de la otra", M.leerMarcas("**a** ==b==", "resaltado").texto, "**a** b");
+  eq("marcas: varios renglones, renglón por renglón", M.ponerMarcas("uno\ndos", [{ start: 0, end: 7 }], "negrita"), "**uno**\n**dos**");
+  eq("marcas: un asterisco suelto se queda", M.leerMarcas("CASHBACK* y **ya**", "negrita").texto, "CASHBACK* y ya");
+  const alt = (rs, a, b) => JSON.stringify(M.alternarRango(rs, a, b, 20));
+  eq("alternar: marca lo elegido", alt([], 2, 6), JSON.stringify([{ start: 2, end: 6 }]));
+  eq("alternar: se junta con lo que toca", alt([{ start: 0, end: 3 }], 3, 6), JSON.stringify([{ start: 0, end: 6 }]));
+  eq("alternar: todo marcado → lo quita", alt([{ start: 0, end: 10 }], 2, 6), JSON.stringify([{ start: 0, end: 2 }, { start: 6, end: 10 }]));
+  eq("alternar: a medias → lo marca entero", alt([{ start: 0, end: 4 }], 2, 8), JSON.stringify([{ start: 0, end: 8 }]));
+  eq("alternar: sin selección no cambia nada", alt([{ start: 1, end: 2 }], 5, 5), JSON.stringify([{ start: 1, end: 2 }]));
+  eq("alternar: al revés (de derecha a izquierda) es lo mismo", alt([], 6, 2), JSON.stringify([{ start: 2, end: 6 }]));
+  const rec = (rs, a, b, n) => JSON.stringify(M.recorrerRangos(rs, a, b, n));
+  eq("pegar antes recorre la marca", rec([{ start: 5, end: 8 }], 0, 0, 3), JSON.stringify([{ start: 8, end: 11 }]));
+  eq("pegar dentro la alarga", rec([{ start: 5, end: 8 }], 6, 6, 3), JSON.stringify([{ start: 5, end: 11 }]));
+  eq("pegar encima de toda la marca la quita", rec([{ start: 5, end: 8 }], 4, 9, 2), "[]");
+  eq("pegar sobre su principio la recorta", rec([{ start: 5, end: 8 }], 3, 6, 1), JSON.stringify([{ start: 4, end: 6 }]));
+  eq("tramos: en orden", M.tramosDe("abcdef", [{ start: 2, end: 4 }]).map((x) => `${x.on ? "+" : "-"}${x.texto}`).join(""), "-ab+cd-ef");
+
+  const base = { locacion_id: null, horizontal: true, vertical: false, notas: "", props: "", vestuario: "", llamado_fin: null, talento_ids: [], bloques: bs };
   ok("un plan bueno pasa", P.limpiarPlan(base).ok);
+  ok("props, vestuario y fin del llamado se guardan", JSON.stringify(Object.entries(P.limpiarPlan({ ...base, props: "Taza", vestuario: "Camisa azul", llamado_fin: "15:30" }).plan).filter(([k]) => ["props", "vestuario", "llamado_fin"].includes(k))) === JSON.stringify([["props", "Taza"], ["vestuario", "Camisa azul"], ["llamado_fin", "15:30"]]));
+  ok("fin del llamado 25:00 se rechaza", !P.limpiarPlan({ ...base, llamado_fin: "25:00" }).ok);
+  ok("fin del llamado vacío (no null) se rechaza", !P.limpiarPlan({ ...base, llamado_fin: "" }).ok);
+  ok("props que no es texto se rechaza", !P.limpiarPlan({ ...base, props: 5 }).ok);
+  ok("vestuario de más de 4000 letras se rechaza", !P.limpiarPlan({ ...base, vestuario: "x".repeat(4001) }).ok);
+  ok("un plan viejo sin props se rechaza sin tronar", !P.limpiarPlan({ locacion_id: null, horizontal: true, vertical: false, notas: "", talento_ids: [], bloques: bs }).ok);
   ok("5 talentos se rechazan", !P.limpiarPlan({ ...base, talento_ids: [1, 2, 3, 4, 5].map(id) }).ok);
   ok("dos bloques con el mismo id se rechazan", !P.limpiarPlan({ ...base, bloques: [bs[0], bs[0]] }).ok);
   ok("un bloque con texto que no es texto se rechaza", !P.limpiarPlan({ ...base, bloques: [{ ...bs[0], accion: 5 }] }).ok);

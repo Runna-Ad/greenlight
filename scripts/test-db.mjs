@@ -3900,6 +3900,11 @@ console.log("\n▶ 0105 — plan de rodaje");
 
   await db.query(`insert into produccion.planes_rodaje (idea_id, locacion_id, bloques) values ($1, $2, '[]')`, [I, loc]);
   ok("un segundo plan de la misma idea se rechaza", await falla(`insert into produccion.planes_rodaje (idea_id) values ($1)`, [I]));
+  ok("0107: props, vestuario y fin del llamado se guardan", !(await falla(`update produccion.planes_rodaje set props='Taza', vestuario='Camisa azul', llamado_fin='15:30' where idea_id=$1`, [I])));
+  eq("0107: el fin del llamado es una hora", await scalar(`select llamado_fin::text from produccion.planes_rodaje where idea_id=$1`, [I]), "15:30:00");
+  ok("0107: props de más de 4000 letras se rechaza", await falla(`update produccion.planes_rodaje set props = repeat('x', 4001) where idea_id=$1`, [I]));
+  ok("0107: vestuario de más de 4000 letras se rechaza", await falla(`update produccion.planes_rodaje set vestuario = repeat('x', 4001) where idea_id=$1`, [I]));
+  await db.query(`update produccion.planes_rodaje set props=null, vestuario=null, llamado_fin=null where idea_id=$1`, [I]);
   await db.query(`insert into produccion.planes_rodaje (idea_id, notas) values ($1, 'pisado') on conflict (idea_id) do nothing`, [I]);
   eq("crear si falta no pisa el que ya está", await scalar(`select coalesce(notas,'-') from produccion.planes_rodaje where idea_id=$1`, [I]), "-");
   const u = "gen_random_uuid()";

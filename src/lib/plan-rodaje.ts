@@ -5,6 +5,9 @@ import { desmarcarNegrita } from "./negrita.ts";
 import { encabezadoPlano } from "./plantilla.ts";
 import type { ClienteCuentas, Talento } from "./talentos.ts";
 
+// El PDF importa sólo este archivo: las marcas (negrita en la acción, resaltado en el comentario) salen por aquí.
+export { leerMarcas, tramosDe, type Tramo } from "./marcas.ts";
+
 export const MAX_TALENTOS = 4;
 export const MAX_BLOQUES = 100;
 
@@ -27,6 +30,10 @@ export type PlanEditable = {
   horizontal: boolean;
   vertical: boolean;
   notas: string;
+  props: string;
+  vestuario: string;
+  /** Fin del llamado, "HH:MM" o null. El inicio es la hora de la tarjeta (`ideas.filmacion_hora`). */
+  llamado_fin: string | null;
   talento_ids: string[];
   bloques: Bloque[];
 };
@@ -39,6 +46,7 @@ export type PlanoAprobado = { id: string; orden: number; titulo: string | null; 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Muy por encima de un guion de verdad: lo que Creativo escribió siempre se puede copiar y guardar.
 const LARGO = { titulo: 2000, accion: 20_000, dialogo: 20_000, comentario: 4000, notas: 4000 } as const;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Topes del plan ENTERO: sin ellos un plan enorme traba el servidor al hacer el PDF. */
 const MAX_LETRAS = 60_000;
 const MAX_RENGLONES = 1500;
@@ -62,22 +70,34 @@ export function excesoDePlan(bloques: Bloque[]): string | null {
 
 const plano = (s: string | null | undefined): string => desmarcarNegrita(s ?? "").texto.trim();
 
+/**
+ * El número de «Plano N» de cada encabezado, según su lugar en el plan. Sólo toca el número: el resto
+ * del encabezado queda como se escribió, y uno sin «Plano N» (o vacío) no se toca. Se llama cuando se
+ * agrega, quita o mueve un plano; escribir un número a mano se respeta hasta el siguiente movimiento.
+ */
+export const renumerar = (bloques: Bloque[]): Bloque[] =>
+  bloques.map((b, i) => {
+    const titulo = b.titulo.replace(/^(\s*plano\s*#?\s*)\d+/i, (_m, antes: string) => `${antes}${i + 1}`);
+    return titulo === b.titulo ? b : { ...b, titulo };
+  });
+
 const bloqueDe = (p: PlanoAprobado, numero: number, id: string): Bloque => ({
   id,
   origen: p.id,
   titulo: encabezadoPlano(p.titulo, numero),
-  accion: plano(p.accion),
+  // La acción conserva las negritas del guion (`**así**`); el diálogo no lleva marcas.
+  accion: (p.accion ?? "").trim(),
   dialogo: plano(p.dialogo),
   comentario: "",
 });
 
-/** El guion como bloques: encabezado, acción y diálogo (Pedro, P8). Un plano vacío no pasa. */
+/** El guion como bloques: encabezado, acción y diálogo (Pedro, P8). Un plano vacío no pasa, y los
+ *  números quedan corridos (sin el hueco del que no pasó). */
 export function copiarGuion(planos: PlanoAprobado[], nuevoId: () => string): Bloque[] {
   return [...planos]
     .sort((a, b) => a.orden - b.orden)
-    .map((p, i) => ({ p, n: i + 1 }))
-    .filter(({ p }) => plano(p.titulo) || plano(p.accion) || plano(p.dialogo))
-    .map(({ p, n }) => bloqueDe(p, n, nuevoId()));
+    .filter((p) => plano(p.titulo) || plano(p.accion) || plano(p.dialogo))
+    .map((p, i) => bloqueDe(p, i + 1, nuevoId()));
 }
 
 /** Limpia lo que manda el navegador. El error es para el usuario; nada se recorta en silencio. */
@@ -88,6 +108,12 @@ export function limpiarPlan(e: unknown): { ok: true; plan: PlanEditable } | { ok
   if (x.locacion_id !== null && !(typeof x.locacion_id === "string" && UUID.test(x.locacion_id))) return mal;
   if (typeof x.horizontal !== "boolean" || typeof x.vertical !== "boolean" || typeof x.notas !== "string") return mal;
   if (x.notas.length > LARGO.notas) return { ok: false, error: "Las notas generales son demasiado largas." };
+  if (typeof x.props !== "string" || typeof x.vestuario !== "string") return mal;
+  if (x.props.length > LARGO.notas) return { ok: false, error: "Las notas de props son demasiado largas." };
+  if (x.vestuario.length > LARGO.notas) return { ok: false, error: "Las notas de vestuario son demasiado largas." };
+  if (x.llamado_fin !== null && !(typeof x.llamado_fin === "string" && HORA.test(x.llamado_fin))) {
+    return { ok: false, error: "La hora de fin del llamado no es válida." };
+  }
   if (!Array.isArray(x.talento_ids) || !x.talento_ids.every((t) => typeof t === "string" && UUID.test(t))) return mal;
   const talento_ids = [...new Set(x.talento_ids as string[])];
   if (talento_ids.length > MAX_TALENTOS) return { ok: false, error: `Son máximo ${MAX_TALENTOS} talentos por plan.` };
@@ -116,7 +142,17 @@ export function limpiarPlan(e: unknown): { ok: true; plan: PlanEditable } | { ok
   if (exceso) return { ok: false, error: exceso };
   return {
     ok: true,
-    plan: { locacion_id: x.locacion_id as string | null, horizontal: x.horizontal, vertical: x.vertical, notas: x.notas, talento_ids, bloques },
+    plan: {
+      locacion_id: x.locacion_id as string | null,
+      horizontal: x.horizontal,
+      vertical: x.vertical,
+      notas: x.notas,
+      props: x.props,
+      vestuario: x.vestuario,
+      llamado_fin: x.llamado_fin as string | null,
+      talento_ids,
+      bloques,
+    },
   };
 }
 
@@ -248,7 +284,8 @@ export function aplicarDecisiones(
       salida.forEach((b, j) => {
         if (b.origen && anteriores.has(b.origen)) pos = j;
       });
-      salida = [...salida.slice(0, pos + 1), nuevo, ...salida.slice(pos + 1)];
+      // Entró un plano en medio: los números de los encabezados se recorren.
+      salida = renumerar([...salida.slice(0, pos + 1), nuevo, ...salida.slice(pos + 1)]);
     } else {
       const id = d.clave.slice(2);
       salida = salida.map((b) => (b.id === id ? { ...b, dialogo: d.aprobado } : b));
