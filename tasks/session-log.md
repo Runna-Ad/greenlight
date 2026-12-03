@@ -3693,3 +3693,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pedro: «ship it». main 6d9ea67 → f30c660, deploy dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu. Sin migración. Volver: dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR.
 - Regresar quita el plan sin tocar (versión 1); Borrar locación (Master, admin, Lead Producción; avisa si otros planes la usan); link real de Google Maps en el PDF (opción 2 de Pedro).
 - Sin probar a clic: Empezar → Regresar sobre una tarjeta sin trabajo; un borrado real; especialista. CMSELLINGCAR tiene un plan empezado en WiP sin guion (0 planos).
+
+## 2026-12-03 Session: Plan de Rodaje, seis ajustes de Producción (EN VIVO, 0107 aplicada)
+- En vivo con «Ship it» de Pedro (main e614c9d, deploy dpl_FRE4WTCZNMePp9vrP9vg5Ny3num3): negritas en Acción, resaltado verde fosfo en Comentarios, «Plano N» que se corrige solo, sello «GUION EN PROGRESO» en el PDF, cajas de Props y Vestuario, Llamado con inicio y fin. 0107 aplicada (3 columnas vacías en planes_rodaje).
+- Para volver: dpl_7F5j9MVSMarY416iXYCcvK47PNKZ (main 26a1138). Detalle, pruebas y lección en la rama feat/plan-rodaje-ajustes (worktree ../greenlight-plan-ajustes, tasks/).
+- Sin probar: Safari, Firefox, lead y especialista con su sesión. Sin arreglar: Cmd+Z tras Enter, pegar o el botón B.
+- Pick up next: que Producción lo use y diga qué falta. Este commit de notas está sólo en local: no se empujó para no disparar otro deploy.
