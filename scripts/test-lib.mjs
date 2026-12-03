@@ -2493,6 +2493,7 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
   eq("renumerar: sólo cambia el número", nums(tits("PLANO 4 - INT. COCINA", "plano #9: CU", "Plano 12")), "PLANO 1 - INT. COCINA / plano #2: CU / Plano 3");
   eq("renumerar: sin «Plano N» o vacío no se toca", nums(tits("Insert de producto", "", "Plano 7 - MS")), "Insert de producto /  / Plano 3 - MS");
   eq("renumerar: un número a media frase no se toca", nums(tits("Plano 5 - toma 2 de 3")), "Plano 1 - toma 2 de 3");
+  eq("renumerar: un número con letra o decimal no se toca", nums(tits("Plano 3A", "Plano 2.1 - CU", "Plano 9. Cocina")), "Plano 3A / Plano 2.1 - CU / Plano 3. Cocina");
   const yaBien = tits("Plano 1 - A", "Plano 2 - B");
   ok("renumerar: lo que ya está bien queda igual (mismo objeto)", P.renumerar(yaBien).every((b, i) => b === yaBien[i]));
 

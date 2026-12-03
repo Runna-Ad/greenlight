@@ -97,6 +97,7 @@ for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   const tr = (x, n, m) => tramosEnColumna(x, n, m).map((t) => `${t.on ? "+" : "-"}${t.texto}`).join("|");
   ok("tramos: la negrita sale sin signos", tr("Entra **rápido** y sale", 45, "negrita") === "-Entra |+rápido|- y sale");
   ok("tramos: una palabra larga a medio marcar se parte igual", tr("ab**cdefgh**ij", 4, "negrita") === "-ab|+cd\nefgh\n|-ij");
+  ok("tramos: una marca que el PDF no puede escribir no deja sus signos", tr("a **🎬** b **ok**", 45, "negrita") === "-a  b |+ok");
   const marcado = { ...base, enProgreso: true, horaFin: "3:00 pm", props: "Taza roja PROPSz", vestuario: "Camisa azul VESTz", bloques: [{ titulo: "Plano 1", accion: "Entra **NEGRITAz** despacio", dialogo: "(Actor) Hola", comentario: "Ojo con ==RESALTADOz== aquí" }] };
   const r = await hacerPdf(marcado);
   const { texto, fuera } = await leer(r.pdf);

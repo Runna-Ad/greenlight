@@ -58,7 +58,16 @@ const enColumna = (s: string | null | undefined, n: number): string =>
  * La palabra larga se parte contando sobre el texto limpio, aunque sólo una parte vaya marcada.
  */
 export function tramosEnColumna(s: string | null | undefined, n: number, marca: "negrita" | "resaltado"): Tramo[] {
-  const { texto, rangos } = leerMarcas(textoPdf(s), marca);
+  // Primero las marcas y después las letras que el PDF no escribe: al revés, una marca que se
+  // queda vacía («**🎬**») dejaría sus signos impresos.
+  const leido = leerMarcas(s, marca);
+  let texto = "";
+  const rangos: { start: number; end: number }[] = [];
+  for (const t of tramosDe(leido.texto, leido.rangos)) {
+    const limpio = textoPdf(t.texto);
+    if (t.on && limpio) rangos.push({ start: texto.length, end: texto.length + limpio.length });
+    texto += limpio;
+  }
   let partido = "";
   const mapa: number[] = []; // dónde quedó cada letra del texto limpio
   let corrida = 0;

@@ -3,6 +3,8 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from "react";
 
 import { alternarRango, leerMarcas, ponerMarcas, recorrerRangos, tramosDe, type Marca, type Rango } from "@/lib/marcas";
+import { toast } from "sonner";
+
 import { cn } from "@/lib/utils";
 
 /** `alternar` marca o desmarca lo que está elegido; false = no hay nada elegido en este texto. */
@@ -56,9 +58,14 @@ function leerDom(raiz: Node, marca: Marca, entero: boolean): { texto: string; ra
   };
   andar(raiz);
   if (entero) {
-    let ultimo: Node = raiz;
-    while (ultimo.lastChild) ultimo = ultimo.lastChild;
-    if (ultimo !== raiz && ultimo.nodeName === "BR") texto = texto.slice(0, -1);
+    // La última hoja de verdad: un texto vacío que deja el navegador al final no cuenta.
+    const hojas: Node[] = [];
+    const juntar = (n: Node) => {
+      if (n.nodeName === "BR" || (n.nodeType === Node.TEXT_NODE && n.nodeValue)) hojas.push(n);
+      else n.childNodes.forEach(juntar);
+    };
+    juntar(raiz);
+    if (hojas[hojas.length - 1]?.nodeName === "BR") texto = texto.slice(0, -1);
   }
   return { texto, rangos: rangos.filter((r) => r.start < texto.length) };
 }
@@ -168,8 +175,15 @@ export function TextoMarcado({
     const raiz = el.current;
     if (!raiz) return;
     const v = ponerMarcas(texto, rangos, marca);
+    if (v.length > max) {
+      toast.error("Ese texto ya no cabe: es demasiado largo.");
+      return;
+    }
     pintar(v);
-    elegir(raiz, Math.min(a, texto.length), Math.min(b, texto.length));
+    // Signos escritos a mano («**así**») se vuelven marca al repintar y el texto se acorta: el cursor se recorre.
+    const largo = leerMarcas(v, marca).texto.length;
+    const menos = texto.length - largo;
+    elegir(raiz, Math.max(0, Math.min(a - menos, largo)), Math.max(0, Math.min(b - menos, largo)));
     avisar(v);
   };
 
@@ -189,7 +203,15 @@ export function TextoMarcado({
     const { texto, rangos } = leerDom(raiz, marca, true);
     // Vacío de verdad (sin el <br> que deja el navegador): así vuelve a salir el texto de ayuda.
     if (!texto) raiz.replaceChildren();
-    avisar(ponerMarcas(texto, rangos, marca));
+    const v = ponerMarcas(texto, rangos, marca);
+    if (v.length > max) {
+      // Como el tope de una caja normal: lo que no cabe no entra (el servidor tampoco lo guardaría).
+      pintar(ultimo.current);
+      elegir(raiz, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+      toast.error("Ese texto ya no cabe: es demasiado largo.");
+      return;
+    }
+    avisar(v);
   };
 
   /** Cambia lo elegido por `nuevo` (pegar, o el salto de renglón). Lo que no cabe en `max` no entra. */
@@ -200,7 +222,9 @@ export function TextoMarcado({
     const a = Math.min(s.a, s.b);
     const b = Math.max(s.a, s.b);
     const actual = leerDom(raiz, marca, true);
-    const cabe = nuevo.slice(0, Math.max(0, max - (actual.texto.length - (b - a))));
+    // El tope cuenta el texto CON sus signos, igual que el servidor.
+    const usado = ponerMarcas(actual.texto, actual.rangos, marca).length - (b - a);
+    const cabe = nuevo.slice(0, Math.max(0, max - usado));
     if (!cabe && a === b) return;
     poner(actual.texto.slice(0, a) + cabe + actual.texto.slice(b), recorrerRangos(actual.rangos, a, b, cabe.length), a + cabe.length, a + cabe.length);
   };

@@ -72,12 +72,13 @@ const plano = (s: string | null | undefined): string => desmarcarNegrita(s ?? ""
 
 /**
  * El número de «Plano N» de cada encabezado, según su lugar en el plan. Sólo toca el número: el resto
- * del encabezado queda como se escribió, y uno sin «Plano N» (o vacío) no se toca. Se llama cuando se
+ * del encabezado queda como se escribió, y uno sin «Plano N» (o vacío) no se toca; tampoco un número
+ * con letra o decimal («Plano 3A», «Plano 2.1»), que alguien puso así a propósito. Se llama cuando se
  * agrega, quita o mueve un plano; escribir un número a mano se respeta hasta el siguiente movimiento.
  */
 export const renumerar = (bloques: Bloque[]): Bloque[] =>
   bloques.map((b, i) => {
-    const titulo = b.titulo.replace(/^(\s*plano\s*#?\s*)\d+/i, (_m, antes: string) => `${antes}${i + 1}`);
+    const titulo = b.titulo.replace(/^(\s*plano\s*#?\s*)\d+(?![\p{L}\d]|\.\d)/iu, (_m, antes: string) => `${antes}${i + 1}`);
     return titulo === b.titulo ? b : { ...b, titulo };
   });
 
