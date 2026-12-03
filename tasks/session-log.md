@@ -3693,3 +3693,10 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pedro: «ship it». main 6d9ea67 → f30c660, deploy dpl_N3y9fnzYX7jy4NMoXQjBSYyVWEYu. Sin migración. Volver: dpl_7EWTEQ1kQVggYpELcuZgbHmCoHGR.
 - Regresar quita el plan sin tocar (versión 1); Borrar locación (Master, admin, Lead Producción; avisa si otros planes la usan); link real de Google Maps en el PDF (opción 2 de Pedro).
 - Sin probar a clic: Empezar → Regresar sobre una tarjeta sin trabajo; un borrado real; especialista. CMSELLINGCAR tiene un plan empezado en WiP sin guion (0 planos).
+
+## 2026-12-03 Session: Plan de Rodaje, seis ajustes de Producción (EN VIVO, 0107 aplicada)
+- Pedro pidió 6 cambios y eligió A2, B1, C1, D1. En vivo: negritas en Acción (botón B o Cmd+B), resaltado verde fosfo en Comentarios, los «Plano N» se corrigen al agregar, quitar o mover, sello «GUION EN PROGRESO» en el PDF si la idea no está Greenlit, cajas de Props y Vestuario, y Llamado con inicio y fin. Todo sale en el PDF.
+- «Yes, apply 0107»: 3 columnas vacías en planes_rodaje. «Ship it»: main 26a1138 → e614c9d, deploy dpl_FRE4WTCZNMePp9vrP9vg5Ny3num3 Ready en greenlight.runna.agency. Para volver: dpl_7F5j9MVSMarY416iXYCcvK47PNKZ (main 26a1138); 0107 se puede quedar.
+- Pruebas: npm test exit 0 (lib 1184, PDF 37, db 983), tsc 0, eslint 0, build 0; revisor Opus sin bloqueos (5 arreglos chicos). Preview como Master sobre el plan vacío de CMSELLINGCAR (restaurado igual a su copia). En vivo: pantalla del plan con Llamado, Props y Vestuario; CMCOOKINGSP abre con 6 planos, 6 botones B y PDF 200; consola limpia.
+- Sin probar: Safari, Firefox, lead y especialista con su sesión. Anotado sin arreglar: Cmd+Z tras Enter, pegar o B; `**así**` escrito a mano se vuelve negrita; el fin del llamado no avisa si es antes del inicio.
+- Pick up next: que el equipo de Producción lo use y diga qué falta.
