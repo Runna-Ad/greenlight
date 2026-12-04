@@ -8,7 +8,8 @@ import type { ClienteCuentas, Talento } from "./talentos.ts";
 // El PDF importa sólo este archivo: las marcas (negrita en la acción, resaltado en el comentario) salen por aquí.
 export { leerMarcas, tramosDe, type Tramo } from "./marcas.ts";
 
-export const MAX_TALENTOS = 4;
+/** Antes 4; con la burbuja «+N» de la cabecera caben más (Pedro 2026-12-04). En el PDF van 4 por renglón. */
+export const MAX_TALENTOS = 12;
 export const MAX_BLOQUES = 100;
 
 /** Un plano del plan. `origen` = el plano de Creativo del que se copió (null = lo agregó Producción). */

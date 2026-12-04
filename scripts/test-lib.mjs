@@ -2566,7 +2566,9 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
   ok("props que no es texto se rechaza", !P.limpiarPlan({ ...base, props: 5 }).ok);
   ok("vestuario de más de 4000 letras se rechaza", !P.limpiarPlan({ ...base, vestuario: "x".repeat(4001) }).ok);
   ok("un plan viejo sin props se rechaza sin tronar", !P.limpiarPlan({ locacion_id: null, horizontal: true, vertical: false, notas: "", talento_ids: [], bloques: bs }).ok);
-  ok("5 talentos se rechazan", !P.limpiarPlan({ ...base, talento_ids: [1, 2, 3, 4, 5].map(id) }).ok);
+  // Tope 12 (Pedro 2026-12-04: la burbuja «+N» deja tener más de 4).
+  ok("12 talentos pasan", P.limpiarPlan({ ...base, talento_ids: Array.from({ length: 12 }, (_, i) => id(i + 1)) }).ok);
+  ok("13 talentos se rechazan", !P.limpiarPlan({ ...base, talento_ids: Array.from({ length: 13 }, (_, i) => id(i + 1)) }).ok);
   ok("dos bloques con el mismo id se rechazan", !P.limpiarPlan({ ...base, bloques: [bs[0], bs[0]] }).ok);
   ok("un bloque con texto que no es texto se rechaza", !P.limpiarPlan({ ...base, bloques: [{ ...bs[0], accion: 5 }] }).ok);
   ok("null no truena", !P.limpiarPlan(null).ok && !P.limpiarPlan({ ...base, bloques: [null] }).ok);

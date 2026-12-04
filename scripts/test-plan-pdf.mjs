@@ -83,6 +83,15 @@ await completo(
   { ...uno({ comentario: largo, accion: largo, dialogo: "X".repeat(200) }), naming: "NOMBRE".repeat(15), locacion: { nombre: "L".repeat(120), maps_url: largo, direccion: "D".repeat(300) }, talentos: [{ nombre: "Maximilianoguadalupe", apellido: "Wolfeschlegelstein", foto: null }] },
   [largo, "D".repeat(300), "X".repeat(200), "NOMBRE".repeat(15), "L".repeat(120), "Maximilianoguadalupe", "Wolfeschlegelstein"],
 );
+// Pedro 2026-12-04: hasta 12 talentos (4 por renglón en el PDF): todos salen y Props y Vestuario sigue ahí.
+{
+  const doce = Array.from({ length: 12 }, (_, i) => ({ nombre: `Tal${String(i).padStart(2, "0")}z`, apellido: "Apellido", foto: null }));
+  const r = await hacerPdf({ ...plan(7, 1), talentos: doce, notas: "NOTASDOCEz" });
+  const { texto, fuera } = await leer(r.pdf);
+  if (salida) writeFileSync(join(salida, "plan-12-talentos.pdf"), r.pdf);
+  ok("12 talentos: una hoja, nada fuera", r.paginas === 1 && fuera === 0, `→ ${r.paginas} hoja(s), ${fuera} fuera`);
+  ok("12 talentos: salen todos y la caja de notas también", doce.every((t) => texto.includes(t.nombre)) && texto.includes("NOTASDOCEz"));
+}
 // El mapa es un link de verdad a la dirección web entera, que no se escribe; debajo va la de la calle.
 for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   const direccion = "Calle Uno 5, Centro, 04319 CDMX";

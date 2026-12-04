@@ -114,7 +114,9 @@ function estilos(k: number) {
     rotulo: { fontFamily: "Helvetica-Bold", fontSize: pt(8.5), marginBottom: pt(3) },
     chico: { fontSize: pt(8), color: GRIS },
     link: { fontSize: pt(8.5), color: "#1a56db", textDecoration: "underline" },
-    talento: { width: pt(50), alignItems: "center", marginRight: pt(3) },
+    talento: { width: pt(50), alignItems: "center", marginRight: pt(3), marginBottom: pt(3) },
+    // 4 talentos por renglón (4 × 53); los demás bajan y Props y Vestuario no se recorre.
+    filaTalentos: { flexDirection: "row", flexWrap: "wrap", maxWidth: pt(212) },
     talentoTexto: { fontSize: pt(7), textAlign: "center" },
     foto: { width: pt(32), height: pt(32), borderRadius: pt(16), objectFit: "cover" },
     sinFoto: { width: pt(32), height: pt(32), borderRadius: pt(16), borderWidth: 0.7, borderColor: LINEA, alignItems: "center", justifyContent: "center" },
@@ -167,7 +169,7 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
           </View>
           <View style={s.cabCol}>
             <Text style={s.rotulo}>Talentos</Text>
-            <View style={s.fila}>
+            <View style={s.filaTalentos}>
               {d.talentos.length === 0 ? <Text style={s.chico}>Por definir</Text> : null}
               {d.talentos.map((t, i) => (
                 <View key={i} style={s.talento}>
