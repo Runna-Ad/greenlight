@@ -1,7 +1,8 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 🔨 2026-12-04 (2) — Aviso al borrar una tarea que ya tiene el cliente + reloj + cabecera que se encoge por la izquierda (rama `feat/borrar-aviso-cliente`, worktree ../greenlight-borrar-aviso, sale de main cdecbff, SIN migración)
-Next Step: «ship it» de Pedro → fast-forward a main. Pendiente su decisión: ¿borrar un BRIEF con tareas que ya tiene el cliente pide el mismo aviso?
+EN VIVO 2026-12-04 con «Ship it»: fast-forward cdecbff → 525fd85, dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7 READY con alias greenlight.runna.agency; visto en vivo (reloj, cabecera sin salirse), consola y errores de servidor vacíos. **Para volver:** dpl_pgy4yWhvzCeRoNNwfA6oQTnQvFrj (main cdecbff).
+Next Step: decisión de Pedro: ¿borrar un BRIEF con tareas que ya tiene el cliente pide el mismo aviso?
 - [x] Borrar tarea con la pieza en el portal (piezaEnPortal): aviso «Esta tarea ya la tiene el cliente…», el servidor lo vuelve a mirar; al borrar, campana + Slack a cada admin y master activo menos quien borró (`tarea_borrada_con_cliente`, con recipient_member_id, liga /admin?tab=papelera). Si el aviso falla: advertencia amarilla y no queda un aviso a medias.
 - [x] ctaUrl ya no lleva /admin a una tarea (prueba que falla sin el arreglo).
 - [x] Reloj en vez de «Llamado».
