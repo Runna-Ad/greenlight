@@ -148,6 +148,11 @@ export const canOverrideStatus = (role: ViewRole): boolean =>
 export const canAssign = (role: ViewRole): boolean =>
   esNivelAdmin(role) || role === "lead";
 
+/** Quién manda una tarea entera a la Papelera: Lead y arriba (Pedro 2026-12-04; antes sólo
+ *  master/admin). El servidor además pide que el lead pueda actuar sobre ESA tarea. */
+export const canDeleteTask = (role: ViewRole): boolean =>
+  esNivelAdmin(role) || role === "lead";
+
 /** Quién puede mover una tarea por el flujo normal. */
 export const canMoveStatus = (role: ViewRole): boolean => role !== "client";
 

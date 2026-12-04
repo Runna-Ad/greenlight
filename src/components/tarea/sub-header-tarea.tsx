@@ -8,11 +8,12 @@ import { ArrowLeft, Sparkles, Trash2 } from "lucide-react";
 
 import type { AssetStatus } from "@/lib/brand";
 import type { TaskContext } from "@/lib/task-actions";
-import { canAdmin } from "@/lib/roles";
+import { canDeleteTask } from "@/lib/roles";
 import { eliminarTarea } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { AccionesTarea } from "./acciones-tarea";
 import { NavBundle } from "./nav-bundle";
 import { useCorrecciones } from "./correcciones/contexto";
+import { useWorkspaceView } from "./workspace-provider";
 import type { BundleTask } from "@/lib/bundle";
 
 /**
@@ -64,6 +65,7 @@ export function SubHeaderTarea({
   // lead confirmaba todos los cambios, el botón desaparecía justo cuando quería
   // repasarlos con H.Ü.E. Ahora sigue disponible para revisar la ronda entera.
   const corr = useCorrecciones();
+  const { vistaPlan, setSlotBorrarPlan } = useWorkspaceView();
   const mostrarHue = !!corr?.esRevisor && corr.correcciones.length > 0 && status !== "delivered";
 
   return (
@@ -75,7 +77,10 @@ export function SubHeaderTarea({
         >
           <ArrowLeft className="size-3.5" /> Volver al tablero
         </Link>
-        {canAdmin(ctx.role) && <BorrarTarea cliente={cliente} ideaId={ideaId} />}
+        {/* En el plan de rodaje, «Borrar» es borrar el plan (lo pinta el plan aquí, sólo para quien
+            manda en Producción); en Creativo, la tarea entera (Lead y arriba). Pedro 2026-12-04. */}
+        {!vistaPlan && canDeleteTask(ctx.role) && <BorrarTarea cliente={cliente} ideaId={ideaId} />}
+        <span ref={setSlotBorrarPlan} className="contents" />
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -117,9 +122,9 @@ export function SubHeaderTarea({
 }
 
 /**
- * Borrar la tarea entera — sólo master/admin. Confirmación en dos pasos (patrón
- * del panel de correcciones) para que un clic accidental no destruya una tarea con
- * todo su cuerpo. Al borrar, vuelve al tablero (la tarea ya no existe).
+ * Borrar la tarea entera (a la Papelera) — Lead y arriba. Confirmación en dos pasos
+ * (patrón del panel de correcciones) para que un clic accidental no destruya una tarea
+ * con todo su cuerpo. Al borrar, vuelve al tablero (la tarea ya no existe).
  */
 function BorrarTarea({ cliente, ideaId }: { cliente: string; ideaId: string }) {
   const router = useRouter();
@@ -140,7 +145,7 @@ function BorrarTarea({ cliente, ideaId }: { cliente: string; ideaId: string }) {
   if (confirmando) {
     return (
       <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-        ¿Borrar tarea?
+        ¿Borrar la tarea entera? Queda 30 días en la Papelera.
         <button
           type="button"
           onClick={borrar}
@@ -166,10 +171,10 @@ function BorrarTarea({ cliente, ideaId }: { cliente: string; ideaId: string }) {
       type="button"
       onClick={() => setConfirmando(true)}
       aria-label="Borrar tarea"
-      title="Borrar tarea (master/admin)"
+      title="Borrar la tarea entera (va a la Papelera)"
       className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-status-corrections"
     >
-      <Trash2 className="size-3.5" /> Borrar
+      <Trash2 className="size-3.5" /> Borrar tarea
     </button>
   );
 }

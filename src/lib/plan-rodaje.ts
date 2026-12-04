@@ -82,6 +82,41 @@ export const renumerar = (bloques: Bloque[]): Bloque[] =>
     return titulo === b.titulo ? b : { ...b, titulo };
   });
 
+// Mover, agregar, quitar y deshacer van por el `id` del plano, no por su lugar: un doble clic o un
+// «Deshacer» después de otro movimiento no caen en el plano equivocado (Pedro 2026-12-04). Todas
+// devuelven la lista ya renumerada; si no hay nada que hacer, la misma lista.
+
+/** Sube (-1) o baja (+1) un plano un lugar. */
+export function moverBloque(bs: Bloque[], id: string, d: -1 | 1): Bloque[] {
+  const i = bs.findIndex((b) => b.id === id);
+  const j = i + d;
+  if (i < 0 || j < 0 || j >= bs.length) return bs;
+  const out = [...bs];
+  [out[i], out[j]] = [out[j], out[i]];
+  return renumerar(out);
+}
+
+/** Pone `nuevo` justo debajo del plano `despuesDe` (null = al principio). */
+export function agregarBloque(bs: Bloque[], despuesDe: string | null, nuevo: Bloque): Bloque[] {
+  if (bs.length >= MAX_BLOQUES || bs.some((b) => b.id === nuevo.id)) return bs;
+  const i = despuesDe === null ? -1 : bs.findIndex((b) => b.id === despuesDe);
+  if (despuesDe !== null && i < 0) return renumerar([...bs, nuevo]);
+  return renumerar([...bs.slice(0, i + 1), nuevo, ...bs.slice(i + 1)]);
+}
+
+/** Quita un plano. `antes` = el id del que iba arriba (para «Deshacer»); null si era el primero. */
+export function quitarBloque(bs: Bloque[], id: string): { bloques: Bloque[]; antes: string | null } {
+  const i = bs.findIndex((b) => b.id === id);
+  if (i < 0) return { bloques: bs, antes: null };
+  return { bloques: renumerar(bs.filter((b) => b.id !== id)), antes: i > 0 ? bs[i - 1].id : null };
+}
+
+/** «Deshacer» de quitar: vuelve debajo del que tenía arriba, donde esté ese ahora. */
+export function devolverBloque(bs: Bloque[], b: Bloque, antes: string | null): Bloque[] {
+  if (bs.some((x) => x.id === b.id)) return bs;
+  return agregarBloque(bs, antes !== null && bs.some((x) => x.id === antes) ? antes : null, b);
+}
+
 const bloqueDe = (p: PlanoAprobado, numero: number, id: string): Bloque => ({
   id,
   origen: p.id,

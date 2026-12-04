@@ -2497,6 +2497,33 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
   const yaBien = tits("Plano 1 - A", "Plano 2 - B");
   ok("renumerar: lo que ya está bien queda igual (mismo objeto)", P.renumerar(yaBien).every((b, i) => b === yaBien[i]));
 
+  // Agregar, quitar, mover y deshacer por id (Pedro 2026-12-04: «que el orden no se descomponga»).
+  const cinco = tits("Plano 1 - A", "Plano 2 - B", "Plano 3 - C", "Plano 4 - D", "Plano 5 - E");
+  const [A, B, C, D, E] = cinco.map((b) => b.id);
+  const vista = (bsx) => bsx.map((b) => b.titulo).join(" / ");
+  eq("mover: bajar el 2", vista(P.moverBloque(cinco, B, 1)), "Plano 1 - A / Plano 2 - C / Plano 3 - B / Plano 4 - D / Plano 5 - E");
+  eq("mover: subir el 4", vista(P.moverBloque(cinco, D, -1)), "Plano 1 - A / Plano 2 - B / Plano 3 - D / Plano 4 - C / Plano 5 - E");
+  ok("mover: el primero no sube", P.moverBloque(cinco, A, -1) === cinco);
+  ok("mover: el último no baja", P.moverBloque(cinco, E, 1) === cinco);
+  // Doble clic en «Bajar» del mismo plano: baja dos lugares, no mueve a otro.
+  eq("mover: doble clic sigue al mismo plano", vista(P.moverBloque(P.moverBloque(cinco, B, 1), B, 1)), "Plano 1 - A / Plano 2 - C / Plano 3 - D / Plano 4 - B / Plano 5 - E");
+  const nuevo = { id: id(300), origen: null, titulo: "", accion: "", dialogo: "", comentario: "" };
+  const conNuevo = P.agregarBloque(cinco, C, nuevo);
+  eq("agregar: queda debajo del 3 y los de abajo se recorren", vista(conNuevo), "Plano 1 - A / Plano 2 - B / Plano 3 - C /  / Plano 5 - D / Plano 6 - E");
+  eq("agregar: al principio", P.agregarBloque(cinco, null, nuevo)[0].id, nuevo.id);
+  ok("agregar: el mismo id dos veces no se repite", P.agregarBloque(conNuevo, A, nuevo) === conNuevo);
+  const q = P.quitarBloque(cinco, C);
+  eq("quitar: los de abajo suben de número", vista(q.bloques), "Plano 1 - A / Plano 2 - B / Plano 3 - D / Plano 4 - E");
+  eq("quitar: recuerda cuál iba arriba", q.antes, B);
+  eq("deshacer: vuelve a su lugar", vista(P.devolverBloque(q.bloques, cinco[2], q.antes)), "Plano 1 - A / Plano 2 - B / Plano 3 - C / Plano 4 - D / Plano 5 - E");
+  // Quitar C (iba debajo de B), luego bajar A (queda B, A, D, E), luego deshacer: C vuelve debajo de B.
+  const movido = P.moverBloque(q.bloques, A, 1);
+  eq("deshacer después de mover: sigue al de arriba", P.devolverBloque(movido, cinco[2], q.antes).map((b) => b.id).join(","), [B, C, A, D, E].join(","));
+  const q1 = P.quitarBloque(cinco, A);
+  eq("quitar el primero y deshacer: vuelve arriba", P.devolverBloque(q1.bloques, cinco[0], q1.antes)[0].id, A);
+  ok("deshacer dos veces no lo duplica", P.devolverBloque(P.devolverBloque(q.bloques, cinco[2], q.antes), cinco[2], q.antes).length === 5);
+  ok("quitar uno que ya no está no cambia nada", P.quitarBloque(q.bloques, C).bloques === q.bloques);
+
   // Negrita y resaltado (lib/marcas): el texto se guarda con signos y se pinta sin ellos.
   const M = await import("../src/lib/marcas.ts");
   const leida = M.leerMarcas("Entra **rápido** y **sale**.", "negrita");

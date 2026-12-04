@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowDown, ArrowUp, Bold, Check, Clapperboard, FileDown, Highlighter, Info, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Bold, Check, Clapperboard, Copy, FileDown, Highlighter, Info, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { decidirDialogos, empezarPlan, guardarPlan, revisarDialogos } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
+import { borrarPlan, copiaDelGuion, decidirDialogos, empezarPlan, guardarPlan, revisarDialogos } from "@/app/(app)/[cliente]/tareas/[id]/plan-actions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Canal } from "@/lib/iconos";
 import type { DatosPlan } from "@/lib/plan-rodaje-data";
-import { MAX_BLOQUES, NOMENCLATURA, renumerar, type Bloque, type Decision, type Diferencia, type PlanEditable, type PlanGuardado } from "@/lib/plan-rodaje";
+import { MAX_BLOQUES, NOMENCLATURA, agregarBloque, devolverBloque, moverBloque, quitarBloque, type Bloque, type Decision, type Diferencia, type PlanEditable, type PlanGuardado } from "@/lib/plan-rodaje";
 import { useWorkspaceView } from "../workspace-provider";
 import { CabeceraPlan } from "./cabecera-plan";
 import { RevisionDialogos } from "./revision-dialogos";
@@ -83,7 +83,8 @@ const editable = (p: PlanGuardado): PlanEditable => ({
 });
 
 function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, referencia }: Props & { plan: PlanGuardado }) {
-  const { vistaPlan, slotPlan } = useWorkspaceView();
+  const { vistaPlan, slotPlan, slotBorrarPlan } = useWorkspaceView();
+  const router = useRouter();
   const [doc, setDoc] = useState<PlanEditable>(() => editable(plan));
   const [estado, setEstado] = useState<Estado>("limpio");
   const [ajeno, setAjeno] = useState(false);
@@ -98,9 +99,12 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
   const sucio = useRef(false);
   const enVuelo = useRef<Promise<unknown> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Se está borrando el plan: nada más se guarda (un guardado tardío lo haría volver).
+  const borrando = useRef(false);
 
   const guardar = async (): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current);
+    if (borrando.current) return false;
     while (enVuelo.current) await enVuelo.current;
     if (!sucio.current) return true;
     sucio.current = false;
@@ -133,6 +137,7 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
   };
 
   const cambiar = (cambio: Partial<PlanEditable>) => {
+    if (borrando.current) return;
     docRef.current = { ...docRef.current, ...cambio };
     setDoc(docRef.current);
     sucio.current = true;
@@ -141,9 +146,12 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     // Si otra persona guardó antes, reintentar a cada letra sólo repetiría el error.
     if (!ajeno) timer.current = setTimeout(() => void guardar(), 900);
   };
-  const cambiarBloques = (fn: (b: Bloque[]) => Bloque[]) => cambiar({ bloques: fn(docRef.current.bloques) });
   // Agregar, quitar o mover un plano corrige los «Plano N» de los encabezados (escribir no los toca).
-  const reordenar = (fn: (b: Bloque[]) => Bloque[]) => cambiarBloques((bs) => renumerar(fn(bs)));
+  const cambiarBloques = (fn: (b: Bloque[]) => Bloque[]) => {
+    const antes = docRef.current.bloques;
+    const despues = fn(antes);
+    if (despues !== antes) cambiar({ bloques: despues });
+  };
   const cambiarBloque = (id: string, c: Partial<Bloque>) => cambiarBloques((bs) => bs.map((b) => (b.id === id ? { ...b, ...c } : b)));
 
   // Cerrar la pestaña con algo sin guardar pregunta; salir a otra página guarda lo que falte.
@@ -155,7 +163,7 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     return () => {
       window.removeEventListener("beforeunload", alCerrar);
       if (timer.current) clearTimeout(timer.current);
-      if (sucio.current && !enVuelo.current) {
+      if (sucio.current && !enVuelo.current && !borrando.current) {
         sucio.current = false;
         void guardarPlan(ideaId, version.current, docRef.current, token)
           .then((r) => r.ok || toast.error(`Tu último cambio al plan no se guardó. ${r.error}`))
@@ -164,30 +172,66 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     };
   }, [ideaId, token]);
 
-  const mover = (i: number, d: -1 | 1) =>
-    reordenar((bs) => {
-      const j = i + d;
-      if (j < 0 || j >= bs.length) return bs;
-      const out = [...bs];
-      [out[i], out[j]] = [out[j], out[i]];
-      return out;
-    });
-  const agregar = (i: number) =>
-    reordenar((bs) => {
-      if (bs.length >= MAX_BLOQUES) return bs;
-      const nuevo: Bloque = { id: crypto.randomUUID(), origen: null, titulo: "", accion: "", dialogo: "", comentario: "" };
-      return [...bs.slice(0, i + 1), nuevo, ...bs.slice(i + 1)];
-    });
-  const quitar = (i: number) => {
-    const b = docRef.current.bloques[i];
-    reordenar((bs) => bs.filter((x) => x.id !== b.id));
+  const mover = (id: string, d: -1 | 1) => cambiarBloques((bs) => moverBloque(bs, id, d));
+  const nuevoBloque = (): Bloque => ({ id: crypto.randomUUID(), origen: null, titulo: "", accion: "", dialogo: "", comentario: "" });
+  const agregar = (despuesDe: string | null) => cambiarBloques((bs) => agregarBloque(bs, despuesDe, nuevoBloque()));
+  const quitar = (id: string) => {
+    const b = docRef.current.bloques.find((x) => x.id === id);
+    if (!b) return;
+    const { antes } = quitarBloque(docRef.current.bloques, id);
+    cambiarBloques((bs) => quitarBloque(bs, id).bloques);
     toast("Plano quitado del plan", {
       duration: 10_000,
-      action: {
-        label: "Deshacer",
-        onClick: () => reordenar((bs) => (bs.some((x) => x.id === b.id) ? bs : [...bs.slice(0, i), b, ...bs.slice(i)])),
-      },
+      action: { label: "Deshacer", onClick: () => cambiarBloques((bs) => devolverBloque(bs, b, antes)) },
     });
+  };
+
+  // El plan se quedó sin planos: se vuelve a copiar el guion de hoy (encabezado y talentos se quedan).
+  const copiarOtraVez = async () => {
+    if (ocupado || ajeno) return;
+    setOcupado(true);
+    try {
+      const r = await copiaDelGuion(ideaId);
+      if (!r.ok) toast.error(r.error);
+      else if (docRef.current.bloques.length === 0) {
+        cambiarBloques(() => r.bloques);
+        toast.success(r.bloques.length === 1 ? "Se copió 1 plano del guion" : `Se copiaron ${r.bloques.length} planos del guion`);
+      }
+    } catch {
+      toast.error("No hubo conexión. Intenta otra vez.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  // «Borrar plan»: todo el plan se va y la tarjeta vuelve a Ideas Greenlit, lista para empezar de nuevo.
+  const borrarTodo = async (): Promise<boolean> => {
+    if (ocupado) return false;
+    setOcupado(true);
+    if (timer.current) clearTimeout(timer.current);
+    try {
+      while (enVuelo.current) await enVuelo.current;
+      borrando.current = true;
+      const r = await borrarPlan(ideaId, version.current);
+      if (!r.ok) {
+        borrando.current = false;
+        toast.error(r.error);
+        if (r.ajeno) setAjeno(true);
+        // Lo que no se guardó antes de borrar sigue pendiente.
+        if (sucio.current) timer.current = setTimeout(() => void guardar(), 900);
+        return false;
+      }
+      sucio.current = false;
+      toast.success("Plan de rodaje borrado. Puedes empezarlo de nuevo.");
+      router.refresh();
+      return true;
+    } catch {
+      borrando.current = false;
+      toast.error("No hubo conexión. El plan no se borró.");
+      return false;
+    } finally {
+      setOcupado(false);
+    }
   };
 
   const descargar = async () => {
@@ -309,9 +353,14 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
       {doc.bloques.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center">
           <p className="text-sm text-muted-foreground">El plan no tiene planos.</p>
-          <Button size="sm" variant="outline" className="mt-3" onClick={() => agregar(-1)}>
-            <Plus className="size-3.5" /> Agregar plano
-          </Button>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <Button size="sm" aria-disabled={ocupado || ajeno} className="aria-disabled:opacity-50" onClick={() => void copiarOtraVez()}>
+              <Copy className="size-3.5" /> Copiar el guion otra vez
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => agregar(null)}>
+              <Plus className="size-3.5" /> Agregar plano vacío
+            </Button>
+          </div>
         </div>
       ) : (
         <ol className="space-y-4 lg:space-y-0">
@@ -324,10 +373,10 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
               ultimo={i === doc.bloques.length - 1}
               lleno={doc.bloques.length >= MAX_BLOQUES}
               alCambiar={(c) => cambiarBloque(b.id, c)}
-              alSubir={() => mover(i, -1)}
-              alBajar={() => mover(i, 1)}
-              alAgregar={() => agregar(i)}
-              alQuitar={() => quitar(i)}
+              alSubir={() => mover(b.id, -1)}
+              alBajar={() => mover(b.id, 1)}
+              alAgregar={() => agregar(b.id)}
+              alQuitar={() => quitar(b.id)}
             />
           ))}
         </ol>
@@ -358,6 +407,8 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
           slotPlan,
         )}
 
+      {vistaPlan && datos.manda && slotBorrarPlan && createPortal(<BorrarPlan ocupado={ocupado} alBorrar={borrarTodo} />, slotBorrarPlan)}
+
       {revision && (
         <RevisionDialogos
           diferencias={revision.diferencias}
@@ -369,6 +420,45 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
         />
       )}
     </div>
+  );
+}
+
+/** «Borrar plan», en el menú de arriba (donde en Creativo está «Borrar tarea»). Confirma en dos pasos. */
+function BorrarPlan({ ocupado, alBorrar }: { ocupado: boolean; alBorrar: () => Promise<boolean> }) {
+  const [confirmando, setConfirmando] = useState(false);
+  if (confirmando) {
+    return (
+      <span role="alertdialog" aria-label="Borrar plan de rodaje" className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+        ¿Borrar el plan de rodaje? Se pierde todo y la tarjeta vuelve a Ideas Greenlit.
+        <button
+          type="button"
+          onClick={() => void alBorrar().then((ok) => ok || setConfirmando(false))}
+          disabled={ocupado}
+          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-60"
+          style={{ background: "color-mix(in srgb, var(--status-corrections) 80%, #000)" }}
+        >
+          {ocupado ? "…" : "Sí"}
+        </button>
+        <button
+          type="button"
+          autoFocus
+          onClick={() => setConfirmando(false)}
+          className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-background"
+        >
+          No
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setConfirmando(true)}
+      title="Borrar el plan de rodaje (la tarea se queda)"
+      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-status-corrections"
+    >
+      <Trash2 className="size-3.5" /> Borrar plan
+    </button>
   );
 }
 

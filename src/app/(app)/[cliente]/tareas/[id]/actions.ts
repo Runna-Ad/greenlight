@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
-import { canAdmin, canMoveStatus, canOverrideStatus } from "@/lib/roles";
+import { canDeleteTask, canMoveStatus, canOverrideStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { getCurrentUser } from "@/lib/identity";
@@ -661,7 +661,9 @@ export async function vaciarGuion(ideaId: string): Promise<GuardarResultado> {
 }
 
 /**
- * Manda una TAREA (idea) a la PAPELERA — sólo master/admin (Pedro 2026-08-21).
+ * Manda una TAREA (idea) a la PAPELERA — Lead y arriba (Pedro 2026-12-04; antes sólo
+ * master/admin). Un lead sólo borra tareas de su equipo, y la rama Producción no borra
+ * tareas de Creativo (assertCanActOnTask); lo suyo es «Borrar plan» en el plan de rodaje.
  *
  * Ya NO es un DELETE duro (0057): sella `deleted_at`/`deleted_by` y la tarea
  * desaparece de todas las superficies (la vista `board_tasks` y los loaders la
@@ -676,7 +678,9 @@ export async function eliminarTarea(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
   const role = await getViewAs();
-  if (!canAdmin(role)) return { ok: false, error: "Sólo un admin o master puede borrar una tarea." };
+  if (!canDeleteTask(role)) return { ok: false, error: "Sólo un Lead, admin o master puede borrar una tarea." };
+  const scope = await assertCanActOnTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
   const actor = (await getCurrentUser())?.userId ?? null;
 
   const { error } = await supabaseAdmin()

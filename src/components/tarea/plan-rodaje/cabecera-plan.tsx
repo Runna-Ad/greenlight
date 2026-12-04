@@ -27,7 +27,8 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
-        <div className="space-y-2 xl:w-72 xl:shrink-0 xl:pr-4">
+        {/* Ancho para que el día y el llamado (inicio y fin) quepan en UN renglón (Pedro 2026-12-04). */}
+        <div className="space-y-2 xl:w-[27rem] xl:shrink-0 xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
@@ -405,8 +406,8 @@ function CampoFecha({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="inline-flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
+      <span className="inline-flex shrink-0 items-center gap-1.5">
         <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="date"
@@ -418,8 +419,8 @@ function CampoFecha({
           className={caja}
         />
       </span>
-      {/* Sin ícono: «Llamado», inicio y fin caben en un renglón de la columna. */}
-      <span className="inline-flex items-center gap-1.5">
+      {/* Sin ícono: «Llamado», inicio y fin van en el mismo renglón que el día. */}
+      <span className="inline-flex shrink-0 items-center gap-1.5">
         <span className="text-xs text-foreground">Llamado</span>
         <input
           type="time"

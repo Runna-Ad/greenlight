@@ -53,6 +53,9 @@ type WorkspaceView = {
   /** El hueco de la barra inferior donde el plan pinta «Exportar PDF». */
   slotPlan: HTMLElement | null;
   setSlotPlan: (el: HTMLElement | null) => void;
+  /** El hueco del menú de arriba donde el plan pinta «Borrar plan» (en vez de «Borrar» la tarea). */
+  slotBorrarPlan: HTMLElement | null;
+  setSlotBorrarPlan: (el: HTMLElement | null) => void;
   setPlanos: Dispatch<SetStateAction<PlanoVista[]>>;
   setEstatico: Dispatch<SetStateAction<EstaticoVista | null>>;
   /** Sube el nonce de re-siembra de un campo (setter estable). */
@@ -98,6 +101,7 @@ export function WorkspaceProvider({
   const [verCliente, setVerCliente] = useState(verClienteInicial);
   const [vistaPlan, setVistaPlan] = useState(vistaPlanInicial);
   const [slotPlan, setSlotPlan] = useState<HTMLElement | null>(null);
+  const [slotBorrarPlan, setSlotBorrarPlan] = useState<HTMLElement | null>(null);
   const [planos, setPlanos] = useState(planosIniciales);
   const [estatico, setEstatico] = useState(estaticoInicial);
   const [reseed, setReseed] = useState<Record<string, number>>({});
@@ -109,8 +113,8 @@ export function WorkspaceProvider({
 
   // VISTA: cambia identidad SÓLO cuando `verCliente` alterna (los setters son estables).
   const view = useMemo<WorkspaceView>(
-    () => ({ verCliente, setVerCliente, vistaPlan, setVistaPlan, slotPlan, setSlotPlan, setPlanos, setEstatico, bumpReseed }),
-    [verCliente, vistaPlan, slotPlan, bumpReseed],
+    () => ({ verCliente, setVerCliente, vistaPlan, setVistaPlan, slotPlan, setSlotPlan, slotBorrarPlan, setSlotBorrarPlan, setPlanos, setEstatico, bumpReseed }),
+    [verCliente, vistaPlan, slotPlan, slotBorrarPlan, bumpReseed],
   );
   // DOCUMENTO: cambia identidad en cada tecla (planos/estatico) o re-siembra.
   const doc = useMemo<WorkspaceDoc>(() => ({ planos, estatico, reseed }), [planos, estatico, reseed]);

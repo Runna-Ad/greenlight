@@ -7,6 +7,8 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { contextoProduccion, type ContextoProduccion } from "@/lib/produccion-contexto";
 import { despacharAvisos } from "@/lib/notif-dispatch";
 import { elegibleParaPlan } from "@/lib/talentos";
+import { accionesPermitidas } from "@/lib/produccion";
+import { moverProduccion } from "@/app/(app)/[cliente]/tablero/produccion-actions";
 import {
   COLUMNAS_LOCACION,
   cargarLocaciones,
@@ -22,11 +24,14 @@ import {
 import {
   aplicarDecisiones,
   completarLocacion,
+  copiarGuion,
   detalleDejados,
   direccionEnLink,
   esLinkCorto,
+  excesoDePlan,
   limpiarLocacion,
   limpiarPlan,
+  type Bloque,
   type Decision,
   type Diferencia,
   type PlanGuardado,
@@ -45,13 +50,84 @@ function refrescar(c: ContextoProduccion) {
   revalidatePath(`/${c.clienteSlug}/tareas/${c.ideaId}`);
 }
 
-/** «Empezar plan»: copia el guion. También antes del Greenlit (P6). */
+/** «Empezar plan»: copia el guion. También antes del Greenlit (P6). Con la idea ya en Ideas Greenlit
+ *  hace lo mismo que el botón del tablero: la tarjeta pasa a Planes de Rodaje (antes se quedaba). */
 export async function empezarPlan(ideaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await contextoProduccion(ideaId);
   if (!r.ok) return r;
+  if (accionesPermitidas(r.c.columna, r.c.manda, r.c.asignado).includes("empezar")) return moverProduccion(ideaId, "empezar");
   const creado = await crearPlanSiFalta(ideaId, r.c.memberId);
   if (!creado.ok) return creado;
   refrescar(r.c);
+  return { ok: true };
+}
+
+/**
+ * «Copiar el guion otra vez», cuando el plan se quedó sin planos: la copia de hoy, sin guardarla.
+ * El editor la pone en el plan y se guarda como cualquier otro cambio (encabezado y talentos se quedan).
+ */
+export async function copiaDelGuion(ideaId: string): Promise<{ ok: true; bloques: Bloque[] } | { ok: false; error: string }> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  try {
+    const bloques = copiarGuion(await planosDe(ideaId), randomUUID);
+    if (!bloques.length) return { ok: false, error: "El guion de Creativo no tiene planos que copiar." };
+    const exceso = excesoDePlan(bloques);
+    return exceso ? { ok: false, error: `No se pudo copiar el guion. ${exceso}` } : { ok: true, bloques };
+  } catch (e) {
+    console.error("[plan-rodaje] copiar guion:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "No se pudo leer el guion. Intenta de nuevo." };
+  }
+}
+
+export type BorrarPlanResultado = { ok: true } | { ok: false; error: string; ajeno?: boolean };
+
+/**
+ * «Borrar plan» (Pedro 2026-12-04): borra el plan entero y la tarjeta vuelve a Ideas Greenlit (como
+ * «Regresar», también sin la fecha de filmación), para poder empezarlo de cero. Sólo quien manda en
+ * Producción. `version` = la que la persona tiene enfrente: si alguien guardó después, no se borra.
+ */
+export async function borrarPlan(ideaId: string, version: number): Promise<BorrarPlanResultado> {
+  const r = await contextoProduccion(ideaId);
+  if (!r.ok) return r;
+  const { c } = r;
+  if (!c.manda) return { ok: false, error: "Sólo el Lead de Producción borra un plan de rodaje." };
+  if (c.columna === "handover" || c.etapa === "handover") {
+    return { ok: false, error: "La tarjeta ya se envió a diseño. Regrésala a Planes de Rodaje para borrar el plan." };
+  }
+  if (!Number.isInteger(version) || version < 1) return { ok: false, error: "No se pudo borrar el plan. Recarga e intenta de nuevo." };
+  const db = supabaseAdmin();
+  const { data, error } = await db.from("planes_rodaje").delete().eq("idea_id", ideaId).eq("version", version).select("idea_id");
+  if (error) {
+    console.error("[plan-rodaje] borrar:", error.message);
+    return { ok: false, error: "No se pudo borrar el plan. Intenta de nuevo." };
+  }
+  if (!data?.length) {
+    const { data: sigue } = await db.from("planes_rodaje").select("idea_id").eq("idea_id", ideaId).maybeSingle();
+    if (sigue) return { ok: false, error: "Alguien más guardó este plan hace un momento. Recarga para verlo antes de borrarlo.", ajeno: true };
+  }
+  // De vuelta al paso anterior: la columna de Ideas Greenlit, donde está «Empezar plan de rodaje».
+  // Un plan empezado antes del Greenlit no tiene etapa: ahí sólo se borra el plan.
+  if (c.etapa === "plan") {
+    const { error: e2 } = await db
+      .from("ideas")
+      .update({
+        produccion_etapa: null,
+        produccion_etapa_at: new Date().toISOString(),
+        produccion_etapa_por: c.memberId,
+        filmacion_fecha: null,
+        filmacion_hora: null,
+      })
+      .eq("id", ideaId)
+      .eq("produccion_etapa", "plan");
+    if (e2) {
+      console.error("[plan-rodaje] borrar, regresar tarjeta:", e2.message);
+      refrescar(c);
+      return { ok: false, error: "El plan se borró, pero la tarjeta no regresó a Ideas Greenlit. Regrésala desde el tablero." };
+    }
+  }
+  refrescar(c);
+  revalidatePath("/mi-trabajo");
   return { ok: true };
 }
 
