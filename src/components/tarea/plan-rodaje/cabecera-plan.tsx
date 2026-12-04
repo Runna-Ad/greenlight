@@ -28,9 +28,10 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
         {/* Con muchos talentos se encoge sobre todo ESTA columna, no Props y Vestuario (Pedro 2026-12-04):
-            parte de 28rem (día y llamado en un renglón), cede 4 veces más rápido que las otras y baja hasta
-            15rem; entonces el llamado pasa abajo del día. */}
-        <div className="min-w-0 space-y-2 xl:flex-[0_4_28rem] xl:min-w-[15rem] xl:pr-4">
+            parte de 28rem (día y llamado en un renglón), cede más rápido que las otras y baja hasta 17rem
+            (lo que miden las dos horas juntas); entonces el llamado pasa abajo del día. Medido 2026-12-04:
+            1280 px con 6 talentos = 272 / 296 / 99 / 243, nada se sale. */}
+        <div className="min-w-0 space-y-2 xl:flex-[0_4_28rem] xl:min-w-[17rem] xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
@@ -42,7 +43,7 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
           />
         </div>
         {/* Hasta 5 talentos por renglón; los demás bajan. En una pantalla angosta caben menos por renglón. */}
-        <div className="min-w-0 xl:flex-[0_1_auto] xl:min-w-[10rem] xl:max-w-[25rem] xl:pr-4">
+        <div className="min-w-0 xl:flex-[0_3_auto] xl:min-w-[10rem] xl:max-w-[25rem] xl:pr-4">
           <p className={titulo}>Talentos</p>
           <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
         </div>
