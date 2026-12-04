@@ -27,8 +27,9 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
-        {/* Ancho para que el día y el llamado (inicio y fin) quepan en UN renglón (Pedro 2026-12-04). */}
-        <div className="space-y-2 xl:w-[27rem] xl:shrink-0 xl:pr-4">
+        {/* Ancho para que el día y el llamado (inicio y fin) quepan en UN renglón (Pedro 2026-12-04):
+            el renglón mide 438 px en Chrome; 29rem deja 448 px de contenido. */}
+        <div className="space-y-2 xl:w-[29rem] xl:shrink-0 xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
