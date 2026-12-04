@@ -21,6 +21,8 @@ type Cambiar = (cambio: Partial<PlanEditable>) => void;
 const TALENTOS_A_LA_VISTA = 4;
 
 const caja = "h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground";
+/** Día y horas: menos relleno para que quepan en un renglón en la columna de 25rem. */
+const cajaFecha = "h-8 rounded-md border border-border bg-card px-1 text-xs text-foreground";
 const titulo = "text-xs font-semibold text-foreground";
 const accion = "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground";
 
@@ -31,11 +33,11 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
         {/* Props y Vestuario NUNCA se encoge (Pedro 2026-12-04, dos veces): con muchos talentos cede
-            ESTA columna (de 28rem, día y llamado en un renglón, hasta 17rem, lo que miden las dos horas;
-            el llamado pasa abajo del día) y luego los talentos (hasta 10rem). Medido en vivo con estilos
-            de prueba, columnas locación / talentos / ratio / props: 1280 px con 1 talento 299/160/99/352,
-            con 6 272/187/99/352; 1440 px con 1 448/160/99/363, con 6 282/337/99/352; nada se sale. */}
-        <div className="min-w-0 space-y-2 xl:flex-[0_1_28rem] xl:min-w-[17rem] xl:pr-4">
+            ESTA columna (de 25rem, día y llamado en un renglón, hasta 17rem, lo que miden las dos horas;
+            el llamado pasa abajo del día) y luego los talentos (hasta 10rem). 25rem y no 28rem: Pedro
+            2026-12-04 «es espacio vacío», un 11 % menos; medido en vivo a 1440 con 1 talento: día y horas
+            en un renglón con 12 px de sobra, cabecera igual de alta (108 px), props 363 → 411 px. */}
+        <div className="min-w-0 space-y-2 xl:flex-[0_1_25rem] xl:min-w-[17rem] xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
@@ -416,8 +418,8 @@ function CampoFecha({
 
   return (
     // Día y llamado en un renglón mientras quepan; si la columna se angosta, el llamado baja.
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="inline-flex shrink-0 items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="inline-flex shrink-0 items-center gap-1">
         <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="date"
@@ -426,11 +428,11 @@ function CampoFecha({
           disabled={!editable}
           onChange={(e) => setFecha(e.target.value)}
           onBlur={guardar}
-          className={caja}
+          className={cajaFecha}
         />
       </span>
       {/* El reloj en vez de la palabra «Llamado» (Pedro 2026-12-04); los campos dicen qué son. */}
-      <span className="inline-flex shrink-0 items-center gap-1.5" title="Llamado">
+      <span className="inline-flex shrink-0 items-center gap-1" title="Llamado">
         <Clock className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="time"
@@ -440,7 +442,7 @@ function CampoFecha({
           disabled={!editable}
           onChange={(e) => setHora(e.target.value)}
           onBlur={guardar}
-          className={caja}
+          className={cajaFecha}
         />
         <span className="text-xs text-muted-foreground">a</span>
         <input
@@ -451,7 +453,7 @@ function CampoFecha({
           // Sin inicio no hay fin que poner (uno ya guardado se conserva, y vuelve al poner el inicio).
           disabled={!editable || !hora}
           onChange={(e) => alCambiarFin(e.target.value || null)}
-          className={caja}
+          className={cajaFecha}
         />
       </span>
     </div>
