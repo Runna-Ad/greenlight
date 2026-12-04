@@ -1,5 +1,12 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-04 — Plan de Rodaje: una sola caja de notas, «Props y Vestuario» (main 7e7b8aa, SIN migración, EN VIVO)
+**Qué cambió:** Pedro pidió quitar las cajas de Props y de Vestuario y dejar la de Notas generales con el nombre «Props y Vestuario». Editor y PDF. Las columnas `props` y `vestuario` siguen en la base, sin uso (0 de 4 planes tenían texto ahí; 2 tenían notas, que ahora salen con el nombre nuevo).
+**Pruebas:** test-plan-pdf 38/0 (2 casos nuevos) · test-lib 1184/0 · tsc 0 · eslint 0. PDF generado visto. Editor visto en localhost y en vivo como Master (tarea CMHOOKDANI de DiDi), sin guardar nada.
+**En vivo:** «Ship it» de Pedro; fast-forward e614c9d → 7e7b8aa, dpl_HEoZp3WewWCB8HrxeFKPeVEUBJ6e READY con alias greenlight.runna.agency. **Para volver:** dpl_FRE4WTCZNMePp9vrP9vg5Ny3num3 (main e614c9d).
+**Sin probar:** «Exportar PDF» en vivo (sólo el PDF de las pruebas); `npm test` completo y `next build` local no se corrieron (el build lo hizo Vercel).
+**Nota:** la carpeta principal no tenía `@react-pdf/renderer` instalado; se corrió `npm ci`.
+
 ## 2026-11-20 — «Link a Brief» + «Real N · Normal M» en todos los cards de Briefs (rama feat/ideas-piezas, 0102 APLICADA, en preview)
 **Qué cambió:** 0102 agrega `briefs.brief_url` (aplicada a prod con el OK de Pedro «go, add the column»; vacía). En Briefs, bajo el nombre del brief: «Agregar link a Brief» (admin/master) → «Link a Brief» abre el sheet; se guarda en todas las pestañas del card. Todos los cards dicen «Real N · Normal M» (antes sólo los que juntaban dos pestañas). El campo de Drive y el del brief comparten CampoLink. El botón del card pasó a capa debajo del contenido para que el link no quede dentro de un botón.
 **Pruebas:** test:db exit 0 (0102 ✓) · npm test exit 0 (5 casos nuevos de limpiarLinkBrief) · tsc 0 · eslint 0 · build 0. Preview como Master: 30/10 «Real 9 · Normal 3», 16/10 «Real 2», 23/10 «Normal 2»; link de prueba guardado (base: las 2 pestañas de 30/10) y quitado (base: 0); clic al card abre la primera tarea; consola sin errores.
