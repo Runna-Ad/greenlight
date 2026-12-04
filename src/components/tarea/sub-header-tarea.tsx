@@ -153,8 +153,8 @@ function BorrarTarea({ cliente, ideaId, conCliente }: { cliente: string; ideaId:
           toast.error(r.error ?? "No se pudo borrar la tarea.");
           return;
         }
-        if (r.aviso) toast.success(r.aviso);
-        else toast.success("Tarea borrada.");
+        if (r.aviso?.fallo) toast.warning(r.aviso.texto, { duration: 15_000 });
+        else toast.success(r.aviso?.texto ?? "Tarea borrada.");
         router.push(`/${cliente}/tablero`);
       } catch {
         toast.error("No hubo conexión. La tarea no se borró.");

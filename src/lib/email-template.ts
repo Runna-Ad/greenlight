@@ -91,8 +91,10 @@ export function ctaUrl(n: {
   esCliente?: boolean;
 }): string {
   if (!n.esCliente && n.entity_type === "idea" && n.entity_id && n.url) {
-    const slug = n.url.split("/").filter(Boolean)[0];
-    if (slug && slug !== "mi-trabajo") return urlAbsoluta(`/${slug}/tareas/${n.entity_id}`);
+    // Sólo una url de cliente («/didi/…») se lleva a su tarea; «/admin?tab=papelera» (tarea borrada)
+    // o «/mi-trabajo» se quedan como vienen.
+    const slug = n.url.split(/[/?#]/).filter(Boolean)[0];
+    if (slug && slug !== "mi-trabajo" && slug !== "admin") return urlAbsoluta(`/${slug}/tareas/${n.entity_id}`);
   }
   return urlAbsoluta(n.url);
 }

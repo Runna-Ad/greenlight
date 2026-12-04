@@ -1724,6 +1724,16 @@ console.log("\n▶ Fase 3 — los avisos dicen paquete y pestaña (Pedro 2026-11
   eq("Slack: bloque de contexto bajo el encabezado", m.blocks[1].type, "context");
   eq("Slack: el aviso del teléfono dice el paquete", m.text, `Te asignaron CMNOBLINKING (${CTX}): A1`);
   eq("Slack sin contexto: igual que antes", mensajeSlack({ title: "X", body: null, ctaUrl: "https://a.b" }).blocks[1].type, "actions");
+
+  // Tarea borrada que ya tenía el cliente (Pedro 2026-12-04): el botón abre la Papelera, no la tarea.
+  const idT = "00000000-0000-4000-8000-000000000001";
+  const ruta = (url) => {
+    const u = new URL(tpl.ctaUrl({ url, entity_type: "idea", entity_id: idT }));
+    return u.pathname + u.search;
+  };
+  eq("liga: un aviso de tarea de cliente lleva a la tarea", ruta("/didi/tablero"), `/didi/tareas/${idT}`);
+  eq("liga: la Papelera se queda en la Papelera", ruta("/admin?tab=papelera"), "/admin?tab=papelera");
+  eq("liga: Mi trabajo se queda igual", ruta("/mi-trabajo"), "/mi-trabajo");
 }
 
 console.log("\n▶ \"Te respondieron\" — le toca al cliente cuando el equipo escribió al último");

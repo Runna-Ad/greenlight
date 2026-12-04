@@ -27,9 +27,10 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
-        {/* Con muchos talentos se encoge ESTA columna, no Props y Vestuario (Pedro 2026-12-04): parte de
-            28rem (día y llamado en un renglón) y baja hasta 16rem; entonces el llamado pasa abajo del día. */}
-        <div className="min-w-0 space-y-2 xl:flex-[0_1_28rem] xl:min-w-[16rem] xl:pr-4">
+        {/* Con muchos talentos se encoge sobre todo ESTA columna, no Props y Vestuario (Pedro 2026-12-04):
+            parte de 28rem (día y llamado en un renglón), cede 4 veces más rápido que las otras y baja hasta
+            15rem; entonces el llamado pasa abajo del día. */}
+        <div className="min-w-0 space-y-2 xl:flex-[0_4_28rem] xl:min-w-[15rem] xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
@@ -40,8 +41,8 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             alCambiarFin={(llamado_fin) => cambiar({ llamado_fin })}
           />
         </div>
-        {/* Hasta 5 talentos por renglón; los demás bajan (si no, empujarían todo lo demás). */}
-        <div className="xl:max-w-[25rem] xl:shrink-0 xl:pr-4">
+        {/* Hasta 5 talentos por renglón; los demás bajan. En una pantalla angosta caben menos por renglón. */}
+        <div className="min-w-0 xl:flex-[0_1_auto] xl:min-w-[10rem] xl:max-w-[25rem] xl:pr-4">
           <p className={titulo}>Talentos</p>
           <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
         </div>
@@ -56,8 +57,8 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             ))}
           </div>
         </fieldset>
-        {/* Crece con el espacio que sobre y nunca baja de 18rem. */}
-        <div className="min-w-0 xl:flex-[1_0_18rem]">
+        {/* Crece con el espacio que sobre; se encoge al último y nunca baja de 14rem. */}
+        <div className="min-w-0 xl:flex-[1_1_18rem] xl:min-w-[14rem]">
           <label htmlFor={notasId} className={titulo}>
             Props y Vestuario
           </label>
