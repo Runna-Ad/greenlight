@@ -10,7 +10,7 @@ import { lecturasCacheadas } from "@/lib/referencia-lectura";
 import type { Lectura } from "@/lib/referencia-lectura-url";
 import { assertCanViewTask } from "@/lib/auth/task-scope";
 import {
-  ROLE_LABEL, canSee, canOverrideStatus, canAssign, puedeSerLead, puedeSerEspecialista, tieneHueCreativo,
+  ROLE_LABEL, canSee, canOverrideStatus, canAssign, canDeleteTask, puedeSerLead, puedeSerEspecialista, tieneHueCreativo,
   type ViewRole,
 } from "@/lib/roles";
 import { esDeProduccion, veTableroProduccion } from "@/lib/produccion";
@@ -635,6 +635,7 @@ export default async function TareaPage({
               ideaId={idea.id}
               status={idea.status}
               ctx={ctx}
+              puedeBorrarTarea={canDeleteTask(rolTarea, soy?.rama)}
               faltaLegal={faltaLegal}
               bloqueoAprobar={motivoBloqueoEnvio(bloqueoEnvioPieza(correcciones.filter((c) => c.cliente)), "aprobar la pieza")}
               abiertas={abiertasN}

@@ -677,11 +677,11 @@ export async function eliminarTarea(
   ideaId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
-  const role = await getViewAs();
-  if (!canDeleteTask(role)) return { ok: false, error: "Sólo un Lead, admin o master puede borrar una tarea." };
+  const [role, u] = await Promise.all([getViewAs(), getCurrentUser()]);
+  if (!canDeleteTask(role, u?.member?.rama)) return { ok: false, error: "Sólo un Lead de Creativo, admin o master puede borrar una tarea." };
   const scope = await assertCanActOnTask(ideaId);
   if (!scope.ok) return { ok: false, error: scope.error };
-  const actor = (await getCurrentUser())?.userId ?? null;
+  const actor = u?.userId ?? null;
 
   const { error } = await supabaseAdmin()
     .from("ideas")

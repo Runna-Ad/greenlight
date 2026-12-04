@@ -8,7 +8,6 @@ import { ArrowLeft, Sparkles, Trash2 } from "lucide-react";
 
 import type { AssetStatus } from "@/lib/brand";
 import type { TaskContext } from "@/lib/task-actions";
-import { canDeleteTask } from "@/lib/roles";
 import { eliminarTarea } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { AccionesTarea } from "./acciones-tarea";
 import { NavBundle } from "./nav-bundle";
@@ -36,6 +35,7 @@ export function SubHeaderTarea({
   faltaLegal = false,
   bloqueoAprobar = null,
   ctx,
+  puedeBorrarTarea = false,
   abiertas,
   indice,
   total,
@@ -50,6 +50,8 @@ export function SubHeaderTarea({
   /** Conversación abierta con el cliente → "Aprobar" no procede (ver AccionesTarea). */
   bloqueoAprobar?: string | null;
   ctx: TaskContext;
+  /** canDeleteTask del rol y la rama, calculado en el servidor. */
+  puedeBorrarTarea?: boolean;
   abiertas: number;
   indice: number;
   total: number;
@@ -79,7 +81,7 @@ export function SubHeaderTarea({
         </Link>
         {/* En el plan de rodaje, «Borrar» es borrar el plan (lo pinta el plan aquí, sólo para quien
             manda en Producción); en Creativo, la tarea entera (Lead y arriba). Pedro 2026-12-04. */}
-        {!vistaPlan && canDeleteTask(ctx.role) && <BorrarTarea cliente={cliente} ideaId={ideaId} />}
+        {!vistaPlan && puedeBorrarTarea && <BorrarTarea cliente={cliente} ideaId={ideaId} />}
         <span ref={setSlotBorrarPlan} className="contents" />
       </div>
 
@@ -145,7 +147,7 @@ function BorrarTarea({ cliente, ideaId }: { cliente: string; ideaId: string }) {
   if (confirmando) {
     return (
       <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-        ¿Borrar la tarea entera? Queda 30 días en la Papelera.
+        ¿Borrar la tarea entera? Va a la Papelera: sólo el Master la recupera (30 días).
         <button
           type="button"
           onClick={borrar}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowDown, ArrowUp, Bold, Check, Clapperboard, Copy, FileDown, Highlighter, Info, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
@@ -106,6 +106,8 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     if (timer.current) clearTimeout(timer.current);
     if (borrando.current) return false;
     while (enVuelo.current) await enVuelo.current;
+    // Mientras esperaba, alguien pudo pedir «Borrar plan»: guardar ahora lo haría volver.
+    if (borrando.current) return false;
     if (!sucio.current) return true;
     sucio.current = false;
     setEstado("guardando");
@@ -182,7 +184,15 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
     cambiarBloques((bs) => quitarBloque(bs, id).bloques);
     toast("Plano quitado del plan", {
       duration: 10_000,
-      action: { label: "Deshacer", onClick: () => cambiarBloques((bs) => devolverBloque(bs, b, antes)) },
+      action: {
+        label: "Deshacer",
+        onClick: () => {
+          const bs = docRef.current.bloques;
+          const vuelta = devolverBloque(bs, b, antes);
+          if (vuelta === bs && !bs.some((x) => x.id === b.id)) toast.error(`No se pudo regresar el plano: son máximo ${MAX_BLOQUES} planos.`);
+          else cambiarBloques(() => vuelta);
+        },
+      },
     });
   };
 
@@ -196,7 +206,7 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
       else if (docRef.current.bloques.length === 0) {
         cambiarBloques(() => r.bloques);
         toast.success(r.bloques.length === 1 ? "Se copió 1 plano del guion" : `Se copiaron ${r.bloques.length} planos del guion`);
-      }
+      } else toast("Ya agregaste un plano: no se copió el guion.");
     } catch {
       toast.error("No hubo conexión. Intenta otra vez.");
     } finally {
@@ -206,19 +216,21 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
 
   // «Borrar plan»: todo el plan se va y la tarjeta vuelve a Ideas Greenlit, lista para empezar de nuevo.
   const borrarTodo = async (): Promise<boolean> => {
+    if (borrando.current) return true;
     if (ocupado) return false;
+    // Antes de esperar nada: desde aquí ningún guardado sale (uno tardío haría volver el plan).
+    borrando.current = true;
     setOcupado(true);
     if (timer.current) clearTimeout(timer.current);
     try {
       while (enVuelo.current) await enVuelo.current;
-      borrando.current = true;
       const r = await borrarPlan(ideaId, version.current);
       if (!r.ok) {
         borrando.current = false;
         toast.error(r.error);
         if (r.ajeno) setAjeno(true);
         // Lo que no se guardó antes de borrar sigue pendiente.
-        if (sucio.current) timer.current = setTimeout(() => void guardar(), 900);
+        if (sucio.current && !r.ajeno) timer.current = setTimeout(() => void guardar(), 900);
         return false;
       }
       sucio.current = false;
@@ -426,24 +438,39 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
 /** «Borrar plan», en el menú de arriba (donde en Creativo está «Borrar tarea»). Confirma en dos pasos. */
 function BorrarPlan({ ocupado, alBorrar }: { ocupado: boolean; alBorrar: () => Promise<boolean> }) {
   const [confirmando, setConfirmando] = useState(false);
+  const botonRef = useRef<HTMLButtonElement>(null);
+  const textoId = useId();
+  const cerrar = () => {
+    setConfirmando(false);
+    // La confirmación desaparece: el foco vuelve a «Borrar plan».
+    setTimeout(() => botonRef.current?.focus(), 0);
+  };
   if (confirmando) {
     return (
-      <span role="alertdialog" aria-label="Borrar plan de rodaje" className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-        ¿Borrar el plan de rodaje? Se pierde todo y la tarjeta vuelve a Ideas Greenlit.
+      <span
+        role="alertdialog"
+        aria-label="Borrar plan de rodaje"
+        aria-describedby={textoId}
+        onKeyDown={(e) => e.key === "Escape" && !ocupado && cerrar()}
+        className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <span id={textoId}>
+          ¿Borrar el plan de rodaje? No se puede deshacer: se pierden planos, talentos, locación, fecha y llamado, y la tarjeta vuelve a Ideas Greenlit.
+        </span>
         <button
           type="button"
-          onClick={() => void alBorrar().then((ok) => ok || setConfirmando(false))}
+          onClick={() => void alBorrar().then((ok) => ok || cerrar())}
           disabled={ocupado}
-          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-60"
+          className="min-h-7 rounded px-2 py-1 text-xs font-bold text-white disabled:opacity-60"
           style={{ background: "color-mix(in srgb, var(--status-corrections) 80%, #000)" }}
         >
-          {ocupado ? "…" : "Sí"}
+          {ocupado ? "Borrando…" : "Sí, borrar plan"}
         </button>
         <button
           type="button"
           autoFocus
-          onClick={() => setConfirmando(false)}
-          className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-background"
+          onClick={cerrar}
+          className="min-h-7 rounded border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-background"
         >
           No
         </button>
@@ -452,6 +479,7 @@ function BorrarPlan({ ocupado, alBorrar }: { ocupado: boolean; alBorrar: () => P
   }
   return (
     <button
+      ref={botonRef}
       type="button"
       onClick={() => setConfirmando(true)}
       title="Borrar el plan de rodaje (la tarea se queda)"

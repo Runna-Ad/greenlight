@@ -55,7 +55,11 @@ function refrescar(c: ContextoProduccion) {
 export async function empezarPlan(ideaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await contextoProduccion(ideaId);
   if (!r.ok) return r;
-  if (accionesPermitidas(r.c.columna, r.c.manda, r.c.asignado).includes("empezar")) return moverProduccion(ideaId, "empezar");
+  if (accionesPermitidas(r.c.columna, r.c.manda, r.c.asignado).includes("empezar")) {
+    const movida = await moverProduccion(ideaId, "empezar");
+    if (!movida.ok) return movida;
+    // El tablero sólo registra si la copia falla; aquí se dice (la tarjeta ya se movió, reintentar la crea).
+  }
   const creado = await crearPlanSiFalta(ideaId, r.c.memberId);
   if (!creado.ok) return creado;
   refrescar(r.c);
@@ -97,19 +101,15 @@ export async function borrarPlan(ideaId: string, version: number): Promise<Borra
   }
   if (!Number.isInteger(version) || version < 1) return { ok: false, error: "No se pudo borrar el plan. Recarga e intenta de nuevo." };
   const db = supabaseAdmin();
-  const { data, error } = await db.from("planes_rodaje").delete().eq("idea_id", ideaId).eq("version", version).select("idea_id");
-  if (error) {
-    console.error("[plan-rodaje] borrar:", error.message);
+  const falla = (m: string): BorrarPlanResultado => {
+    console.error("[plan-rodaje] borrar:", m);
     return { ok: false, error: "No se pudo borrar el plan. Intenta de nuevo." };
-  }
-  if (!data?.length) {
-    const { data: sigue } = await db.from("planes_rodaje").select("idea_id").eq("idea_id", ideaId).maybeSingle();
-    if (sigue) return { ok: false, error: "Alguien más guardó este plan hace un momento. Recarga para verlo antes de borrarlo.", ajeno: true };
-  }
-  // De vuelta al paso anterior: la columna de Ideas Greenlit, donde está «Empezar plan de rodaje».
-  // Un plan empezado antes del Greenlit no tiene etapa: ahí sólo se borra el plan.
+  };
+  // Primero la tarjeta vuelve al paso anterior (Ideas Greenlit, donde está «Empezar plan de rodaje»),
+  // sólo si SIGUE en Planes de Rodaje: si alguien la envió a diseño en medio, no se borra nada. Un plan
+  // empezado antes del Greenlit no tiene etapa: ahí sólo se borra el plan.
   if (c.etapa === "plan") {
-    const { error: e2 } = await db
+    const { data: movida, error: e1 } = await db
       .from("ideas")
       .update({
         produccion_etapa: null,
@@ -119,11 +119,31 @@ export async function borrarPlan(ideaId: string, version: number): Promise<Borra
         filmacion_hora: null,
       })
       .eq("id", ideaId)
-      .eq("produccion_etapa", "plan");
-    if (e2) {
-      console.error("[plan-rodaje] borrar, regresar tarjeta:", e2.message);
-      refrescar(c);
-      return { ok: false, error: "El plan se borró, pero la tarjeta no regresó a Ideas Greenlit. Regrésala desde el tablero." };
+      .eq("produccion_etapa", "plan")
+      .select("id");
+    if (e1) return falla(e1.message);
+    if (!movida?.length) return { ok: false, error: "La tarjeta ya cambió de columna. Recarga la página." };
+  }
+  // Devuelve la tarjeta a como estaba si el plan al final no se borra.
+  const devolver = async () => {
+    if (c.etapa !== "plan") return;
+    const { error: e3 } = await db
+      .from("ideas")
+      .update({ produccion_etapa: "plan", filmacion_fecha: c.filmacionFecha, filmacion_hora: c.filmacionHora })
+      .eq("id", ideaId)
+      .is("produccion_etapa", null);
+    if (e3) console.error("[plan-rodaje] borrar, devolver tarjeta:", e3.message);
+  };
+  const { data, error } = await db.from("planes_rodaje").delete().eq("idea_id", ideaId).eq("version", version).select("idea_id");
+  if (error) {
+    await devolver();
+    return falla(error.message);
+  }
+  if (!data?.length) {
+    const { data: sigue } = await db.from("planes_rodaje").select("idea_id").eq("idea_id", ideaId).maybeSingle();
+    if (sigue) {
+      await devolver();
+      return { ok: false, error: "Alguien más guardó este plan hace un momento. Recarga para verlo antes de borrarlo.", ajeno: true };
     }
   }
   refrescar(c);
@@ -198,7 +218,9 @@ export async function guardarPlan(ideaId: string, version: number, entrada: unkn
   let quedo = version + 1;
   if (!res.error && !res.data?.length) {
     const { data: fila, error } = await db.from("planes_rodaje").select("version, token").eq("idea_id", ideaId).maybeSingle<{ version: number; token: string | null }>();
-    if (!fila && !error) {
+    // Sólo un plan de versión 1 lo quita «Regresar» por no tener cambios; uno más nuevo lo borró alguien
+    // a propósito («Borrar plan») y no se revive.
+    if (!fila && !error && version === 1) {
       // Regresaron la tarjeta y el plan se quitó por no tener cambios, pero aquí sí los había: vuelve con ellos.
       res = await db
         .from("planes_rodaje")
