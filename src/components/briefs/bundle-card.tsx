@@ -238,16 +238,29 @@ export function BundleCard({
   const tareasDe = (id: string | null) => grupos.find((g) => g.paqueteId === id)?.tareas ?? [];
   const sinPaquete = tareasDe(null);
 
+  // Cuántas tareas del brief ya tiene el cliente: lo cuenta el servidor al primer «Sí» (sin borrar
+  // nada) y entonces se pide confirmar sabiéndolo (Pedro 2026-12-04, igual que «Borrar tarea»).
+  const [conCliente, setConCliente] = useState(0);
+  const cerrarConfirmacion = () => {
+    setConfirmando(false);
+    setConCliente(0);
+  };
   const borrar = () =>
     startBorrar(async () => {
-      const r = await eliminarBrief(cliente, bundle.brief_ids);
-      if (!r.ok) {
-        toast.error(r.error ?? "No se pudo borrar el brief.");
-        return;
+      try {
+        const r = await eliminarBrief(cliente, bundle.brief_ids, conCliente > 0);
+        if (!r.ok) {
+          if (r.conCliente) setConCliente(r.conCliente);
+          else toast.error(r.error ?? "No se pudo borrar el brief.");
+          return;
+        }
+        if (r.aviso?.fallo) toast.warning(r.aviso.texto, { duration: 15_000 });
+        else toast.success(r.aviso?.texto ?? "Brief borrado — con todas sus tareas.");
+        cerrarConfirmacion();
+        router.refresh();
+      } catch {
+        toast.error("No hubo conexión. El brief no se borró.");
       }
-      toast.success("Brief borrado — con todas sus tareas.");
-      setConfirmando(false);
-      router.refresh();
     });
 
   return (
@@ -350,8 +363,22 @@ export function BundleCard({
         )}
         {puedeBorrar &&
           (confirmando ? (
-            <span className="flex items-center gap-1 border-l border-border/60 px-2 text-[11px] text-muted-foreground">
-              ¿Borrar todo?
+            // `key`: al pasar al aviso del cliente se vuelve a montar y el foco regresa a «No».
+            <span
+              key={conCliente}
+              role="alertdialog"
+              aria-label="Borrar brief"
+              onKeyDown={(e) => e.key === "Escape" && !borrando && cerrarConfirmacion()}
+              className="flex flex-wrap items-center gap-1 border-l border-border/60 px-2 py-1 text-[11px] text-muted-foreground"
+            >
+              {conCliente > 0 ? (
+                <span className="font-medium text-foreground">
+                  El cliente ya tiene {conCliente === 1 ? "1 tarea" : `${conCliente} tareas`} de este brief en su portal. ¿Seguro? Desaparecen
+                  de su portal y se avisa a los admins por Slack.
+                </span>
+              ) : (
+                "¿Borrar todo?"
+              )}
               <button
                 type="button"
                 onClick={borrar}
@@ -359,12 +386,12 @@ export function BundleCard({
                 className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-60"
                 style={{ background: "color-mix(in srgb, var(--status-corrections) 80%, #000)" }}
               >
-                {borrando ? "…" : "Sí"}
+                {borrando ? "…" : conCliente > 0 ? "Sí, borrar brief" : "Sí"}
               </button>
               <button
                 type="button"
                 autoFocus
-                onClick={() => setConfirmando(false)}
+                onClick={cerrarConfirmacion}
                 className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-background"
               >
                 No

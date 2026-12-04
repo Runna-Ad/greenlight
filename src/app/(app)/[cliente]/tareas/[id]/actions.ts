@@ -14,7 +14,7 @@ import { urlSegura } from "@/lib/url-segura";
 import { programarLecturas } from "@/lib/referencia-lectura";
 import { STATUS_LABEL, type AssetStatus } from "@/lib/brand";
 import { piezaEnPortal } from "@/lib/portal-bucket";
-import { despacharAvisos } from "@/lib/notif-dispatch";
+import { avisarAdminsDeBorrado, type AvisoBorrado } from "@/lib/aviso-borrado";
 import { sinInventar, limpiarPegado, normalizarCta, limpiarPlano, limpiarEstatico, type PlanoParsed, type EstaticoParsed } from "@/lib/guion";
 import { sinNegrita } from "@/lib/negrita";
 import { CAMPOS, type TablaGuardable } from "@/lib/campos";
@@ -674,9 +674,6 @@ export async function vaciarGuion(ideaId: string): Promise<GuardarResultado> {
  * posible restauración. El Master Builder puede restaurarla 30 días desde la
  * Papelera; después el borrado duro (con sus cascadas) ocurre al vaciarla.
  */
-/** `fallo`: el borrado quedó pero nadie se enteró; la UI lo enseña como advertencia, no como éxito. */
-export type AvisoBorrado = { texto: string; fallo: boolean };
-
 export type EliminarTareaResultado =
   /** `aviso`: qué pasó con el aviso a admins y master cuando el cliente ya la tenía (null = no aplicaba). */
   | { ok: true; aviso: AvisoBorrado | null }
@@ -734,70 +731,18 @@ export async function eliminarTarea(
   revalidatePath("/entregas");
   // Si otra persona la borró en ese instante, el aviso ya salió (o no aplicaba) con su borrado.
   if (!conCliente || !sellada?.length) return { ok: true, aviso: null };
-  return { ok: true, aviso: await avisarBorradoConCliente(db, ideaId, idea, u?.member?.id ?? null, u?.userId ?? null, u?.member?.name ?? null) };
-}
-
-/** Campana + Slack a cada admin y master activo (menos quien la borró). El borrado ya quedó: si el
- *  aviso falla, se dice y no se deshace nada. Devuelve el texto para quien borró. */
-async function avisarBorradoConCliente(
-  db: ReturnType<typeof supabaseAdmin>,
-  ideaId: string,
-  idea: { code: string | null; naming_base: string | null; status: AssetStatus; briefs: { clients: { name: string } | null } | null },
-  actorMember: string | null,
-  actorPerfil: string | null,
-  actorNombre: string | null,
-): Promise<AvisoBorrado> {
-  let ids: string[] = [];
-  try {
-    let q = db.from("track_members").select("id, profile_id").eq("active", true).in("role", ["admin", "master"]).not("profile_id", "is", null);
-    // Quien borró no se avisa a sí mismo (por miembro y por perfil: un master puede no tener miembro).
-    if (actorMember) q = q.neq("id", actorMember);
-    if (actorPerfil) q = q.neq("profile_id", actorPerfil);
-    const { data: gente, error } = await q;
-    if (error) throw new Error(error.message);
-    const destinos = (gente ?? []) as { id: string; profile_id: string }[];
-    if (!destinos.length) return { texto: "La tarea se borró. No hay otro admin a quien avisar.", fallo: false };
-    const nombre = idea.naming_base ?? idea.code ?? "una tarea";
-    const empresa = idea.briefs?.clients?.name ?? "el cliente";
-    const { data: notifs, error: e1 } = await db
-      .from("notifications")
-      .insert(
-        destinos.map((p) => ({
-          recipient_id: p.profile_id,
-          // Con su miembro: el aviso es para ESA persona y Slack no lo filtra por tipo.
-          recipient_member_id: p.id,
-          type: "tarea_borrada_con_cliente",
-          entity_type: "idea",
-          entity_id: ideaId,
-          title: `Tarea borrada que ya tenía ${empresa}: ${nombre}`,
-          body: `${actorNombre ?? "Alguien"} mandó a la Papelera «${nombre}» cuando ${empresa} ya la tenía en su portal (${STATUS_LABEL[idea.status] ?? idea.status}). El Master puede recuperarla 30 días desde Admin › Papelera.`,
-          url: "/admin?tab=papelera",
-        })),
-      )
-      .select("id");
-    if (e1) throw new Error(e1.message);
-    ids = ((notifs ?? []) as { id: string }[]).map((n) => n.id);
-    const { error: e2 } = await db.from("notification_deliveries").insert(
-      ids.flatMap((id) => [
-        { notification_id: id, channel: "in_app", status: "sent", sent_at: new Date().toISOString() },
-        { notification_id: id, channel: "slack", status: "pending", sent_at: null },
-      ]),
-    );
-    if (e2) throw new Error(e2.message);
-    after(() => despacharAvisos());
-    return {
-      texto: ids.length === 1 ? "La tarea se borró y se avisó a 1 admin por Slack." : `La tarea se borró y se avisó a ${ids.length} admins por Slack.`,
-      fallo: false,
-    };
-  } catch (e) {
-    console.error("[eliminarTarea] aviso de borrado con cliente:", e instanceof Error ? e.message : e);
-    // Sin sus entregas, un aviso quedaría a medias (campana sin Slack): se quita entero.
-    if (ids.length) {
-      const { error: e3 } = await db.from("notifications").delete().in("id", ids);
-      if (e3) console.error("[eliminarTarea] quitar aviso a medias:", e3.message);
-    }
-    return { texto: "La tarea se borró, pero no se pudo avisar a los admins. Avísales tú.", fallo: true };
-  }
+  const nombre = idea.naming_base ?? idea.code ?? "una tarea";
+  const empresa = idea.briefs?.clients?.name ?? "el cliente";
+  const aviso = await avisarAdminsDeBorrado(db, {
+    actorMember: u?.member?.id ?? null,
+    actorPerfil: u?.userId ?? null,
+    entityType: "idea",
+    entityId: ideaId,
+    titulo: `Tarea borrada que ya tenía ${empresa}: ${nombre}`,
+    cuerpo: `${u?.member?.name ?? "Alguien"} mandó a la Papelera «${nombre}» cuando ${empresa} ya la tenía en su portal (${STATUS_LABEL[idea.status] ?? idea.status}). El Master puede recuperarla 30 días desde Admin › Papelera.`,
+    hecho: "La tarea se borró",
+  });
+  return { ok: true, aviso };
 }
 
 /**

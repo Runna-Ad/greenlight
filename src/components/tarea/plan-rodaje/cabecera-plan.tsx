@@ -27,11 +27,12 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
-        {/* Con muchos talentos se encoge sobre todo ESTA columna, no Props y Vestuario (Pedro 2026-12-04):
-            parte de 28rem (día y llamado en un renglón), cede más rápido que las otras y baja hasta 17rem
-            (lo que miden las dos horas juntas); entonces el llamado pasa abajo del día. Medido 2026-12-04:
-            1280 px con 6 talentos = 272 / 296 / 99 / 243, nada se sale. */}
-        <div className="min-w-0 space-y-2 xl:flex-[0_4_28rem] xl:min-w-[17rem] xl:pr-4">
+        {/* Props y Vestuario NUNCA se encoge (Pedro 2026-12-04, dos veces): con muchos talentos cede
+            ESTA columna (de 28rem, día y llamado en un renglón, hasta 17rem, lo que miden las dos horas;
+            el llamado pasa abajo del día) y luego los talentos (hasta 10rem). Medido en vivo con estilos
+            de prueba, columnas locación / talentos / ratio / props: 1280 px con 1 talento 299/160/99/352,
+            con 6 272/187/99/352; 1440 px con 1 448/160/99/363, con 6 282/337/99/352; nada se sale. */}
+        <div className="min-w-0 space-y-2 xl:flex-[0_1_28rem] xl:min-w-[17rem] xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
@@ -43,7 +44,7 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
           />
         </div>
         {/* Hasta 5 talentos por renglón; los demás bajan. En una pantalla angosta caben menos por renglón. */}
-        <div className="min-w-0 xl:flex-[0_3_auto] xl:min-w-[10rem] xl:max-w-[25rem] xl:pr-4">
+        <div className="min-w-0 xl:flex-[0_1_auto] xl:min-w-[10rem] xl:max-w-[25rem] xl:pr-4">
           <p className={titulo}>Talentos</p>
           <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
         </div>
@@ -58,8 +59,8 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             ))}
           </div>
         </fieldset>
-        {/* Crece con el espacio que sobre; se encoge al último y nunca baja de 14rem. */}
-        <div className="min-w-0 xl:flex-[1_1_18rem] xl:min-w-[14rem]">
+        {/* Crece con el espacio que sobre y no se encoge: siempre al menos 22rem. */}
+        <div className="min-w-0 xl:flex-[1_0_22rem]">
           <label htmlFor={notasId} className={titulo}>
             Props y Vestuario
           </label>
