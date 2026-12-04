@@ -27,14 +27,16 @@ export type EliminarBriefResultado =
  * El Master Builder restaura durante 30 días desde la Papelera.
  *
  * Si alguna de sus tareas ya la tiene el cliente en su portal (piezaEnPortal), sólo se borra con
- * `sabeQueLasTieneElCliente` (el segundo aviso de la UI) y avisa a admins y master por la campana
+ * `confirmadas` igual a cuántas son (el segundo aviso de la UI) y avisa a admins y master por la campana
  * y Slack, igual que «Borrar tarea» (Pedro 2026-12-04). Se cuenta aquí: la página no lo decide.
  */
 export async function eliminarBrief(
   cliente: string,
   /** Las pestañas del card: Real y Normal del mismo día van juntas (Pedro 2026-11-12). */
   briefIds: string[],
-  sabeQueLasTieneElCliente = false,
+  /** Cuántas tareas con el cliente vio la persona en el aviso (0 = no vio ninguno). Si hoy son
+   *  otras, se vuelve a preguntar con el número nuevo. */
+  confirmadas = 0,
 ): Promise<EliminarBriefResultado> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
   const role = await getViewAs();
@@ -50,23 +52,24 @@ export async function eliminarBrief(
   if (!pedidos.length) return { ok: false, error: "No llegó ningún brief." };
   const { data: cli } = await db.from("clients").select("id, name").eq("slug", cliente).maybeSingle<{ id: string; name: string }>();
   if (!cli) return { ok: false, error: "Cliente no encontrado." };
+  type Brief = { id: string; brief_name: string | null; title: string | null; code: string | null };
   const { data: propios, error: eProp } = await db
-    .from("briefs").select("id, title").eq("client_id", cli.id).in("id", pedidos).returns<{ id: string; title: string | null }[]>();
+    .from("briefs").select("id, brief_name, title, code").eq("client_id", cli.id).in("id", pedidos).returns<Brief[]>();
   if (eProp) return { ok: false, error: eProp.message };
   const ids = (propios ?? []).map((b) => b.id);
   if (ids.length !== pedidos.length) return { ok: false, error: "Ese brief no es de este cliente." };
 
-  // ¿Cuáles de sus tareas vivas ya tiene el cliente? Antes de tocar nada.
+  // ¿Cuántas de sus tareas vivas ya tiene el cliente? Antes de tocar nada.
   type Tarea = { id: string; code: string | null; naming_base: string | null; status: string; deleted_at: string | null; published_at: string | null };
-  const { data: vivas, error: eVivas } = await db
-    .from("ideas").select("id, code, naming_base, status, deleted_at, published_at").in("brief_id", ids).is("deleted_at", null).returns<Tarea[]>();
+  const COLS = "id, code, naming_base, status, deleted_at, published_at";
+  const { data: vivas, error: eVivas } = await db.from("ideas").select(COLS).in("brief_id", ids).is("deleted_at", null).returns<Tarea[]>();
   if (eVivas) return { ok: false, error: eVivas.message };
-  const conCliente = (vivas ?? []).filter(piezaEnPortal);
-  if (conCliente.length && sabeQueLasTieneElCliente !== true) {
+  const n = (vivas ?? []).filter(piezaEnPortal).length;
+  if (n > 0 && n !== confirmadas) {
     return {
       ok: false,
-      conCliente: conCliente.length,
-      error: `El cliente ya tiene ${conCliente.length === 1 ? "1 tarea" : `${conCliente.length} tareas`} de este brief. Confirma otra vez para borrarlo.`,
+      conCliente: n,
+      error: `El cliente ya tiene ${n === 1 ? "1 tarea" : `${n} tareas`} de este brief. Confirma otra vez para borrarlo.`,
     };
   }
 
@@ -74,36 +77,39 @@ export async function eliminarBrief(
   // se ve raro pero es recuperable; un brief sellado con tareas vivas dejaría trabajo
   // huérfano visible en el tablero sin brief detrás.
   const { data: selladas, error: eIdeas } = await db
-    .from("ideas").update(sello).in("brief_id", ids).is("deleted_at", null).select("id");
+    .from("ideas").update(sello).in("brief_id", ids).is("deleted_at", null).select(COLS).returns<Tarea[]>();
   if (eIdeas) return { ok: false, error: eIdeas.message };
+
+  // Se avisa por lo que DE VERDAD se fue con este borrado (lo que el cliente tenía en ese momento),
+  // aunque alguien la haya mandado al cliente después de contar, y antes de sellar el brief: si ese
+  // paso falla, las tareas ya salieron del portal y los admins deben saberlo.
+  const avisar = (selladas ?? []).filter((t) => piezaEnPortal({ ...t, deleted_at: null }));
+  let aviso: AvisoBorrado | null = null;
+  if (avisar.length) {
+    const nombres = [...new Set((propios ?? []).map((b) => b.brief_name ?? b.title ?? b.code).filter(Boolean))];
+    const titulo = nombres.join(" / ") || "un brief";
+    const lista = avisar.slice(0, 8).map((t) => t.naming_base ?? t.code ?? "sin nombre").join(", ");
+    const resto = avisar.length > 8 ? ` y ${avisar.length - 8} más` : "";
+    const nTareas = avisar.length === 1 ? "1 tarea" : `${avisar.length} tareas`;
+    aviso = await avisarAdminsDeBorrado(db, {
+      actorMember: u?.member?.id ?? null,
+      actorPerfil: actor,
+      entityType: "brief",
+      entityId: ids[0],
+      titulo: `Brief borrado con ${nTareas} que ya tenía ${cli.name}: ${titulo}`,
+      cuerpo: `${u?.member?.name ?? "Alguien"} mandó a la Papelera el brief «${titulo}» con todas sus tareas. ${cli.name} ya tenía en su portal: ${lista}${resto}. El Master puede recuperarlo 30 días desde Admin › Papelera.`,
+      hecho: "El brief se borró con todas sus tareas",
+    });
+  }
 
   const { error } = await db
     .from("briefs").update(sello).in("id", ids).is("deleted_at", null);
-  if (error) return { ok: false, error: error.message };
-
   revalidatePath(`/${cliente}/briefs`);
   revalidatePath(`/${cliente}/tablero`);
   revalidatePath(`/${cliente}/portal`); // sus piezas publicadas salen del portal
   revalidatePath("/mi-trabajo");
   revalidatePath("/entregas");
-
-  // Sólo las que se fueron con ESTE borrado (si otra persona borró alguna en ese instante, su aviso es suyo).
-  const idsSelladas = new Set(((selladas ?? []) as { id: string }[]).map((s) => s.id));
-  const avisar = conCliente.filter((t) => idsSelladas.has(t.id));
-  if (!avisar.length) return { ok: true, aviso: null };
-  const titulo = (propios ?? []).map((b) => b.title).find(Boolean) ?? "un brief";
-  const lista = avisar.slice(0, 8).map((t) => t.naming_base ?? t.code ?? "sin nombre").join(", ");
-  const resto = avisar.length > 8 ? ` y ${avisar.length - 8} más` : "";
-  const nTareas = avisar.length === 1 ? "1 tarea" : `${avisar.length} tareas`;
-  const aviso = await avisarAdminsDeBorrado(db, {
-    actorMember: u?.member?.id ?? null,
-    actorPerfil: actor,
-    entityType: "brief",
-    entityId: ids[0],
-    titulo: `Brief borrado con ${nTareas} que ya tenía ${cli.name}: ${titulo}`,
-    cuerpo: `${u?.member?.name ?? "Alguien"} mandó a la Papelera el brief «${titulo}» con todas sus tareas. ${cli.name} ya tenía en su portal: ${lista}${resto}. El Master puede recuperarlo 30 días desde Admin › Papelera.`,
-    hecho: "El brief se borró con todas sus tareas",
-  });
+  if (error) return { ok: false, error: `Las tareas se borraron, pero el brief no: ${error.message}. Intenta otra vez.` };
   return { ok: true, aviso };
 }
 

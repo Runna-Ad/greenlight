@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -241,14 +241,18 @@ export function BundleCard({
   // Cuántas tareas del brief ya tiene el cliente: lo cuenta el servidor al primer «Sí» (sin borrar
   // nada) y entonces se pide confirmar sabiéndolo (Pedro 2026-12-04, igual que «Borrar tarea»).
   const [conCliente, setConCliente] = useState(0);
+  const basuraRef = useRef<HTMLButtonElement>(null);
   const cerrarConfirmacion = () => {
     setConfirmando(false);
     setConCliente(0);
+    // La confirmación desaparece: el foco vuelve al bote de basura.
+    setTimeout(() => basuraRef.current?.focus(), 0);
   };
   const borrar = () =>
     startBorrar(async () => {
       try {
-        const r = await eliminarBrief(cliente, bundle.brief_ids, conCliente > 0);
+        // Se manda el número que la persona vio: si hoy son otras, el servidor vuelve a preguntar.
+        const r = await eliminarBrief(cliente, bundle.brief_ids, conCliente);
         if (!r.ok) {
           if (r.conCliente) setConCliente(r.conCliente);
           else toast.error(r.error ?? "No se pudo borrar el brief.");
@@ -368,11 +372,15 @@ export function BundleCard({
               key={conCliente}
               role="alertdialog"
               aria-label="Borrar brief"
-              onKeyDown={(e) => e.key === "Escape" && !borrando && cerrarConfirmacion()}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape" || borrando) return;
+                e.stopPropagation();
+                cerrarConfirmacion();
+              }}
               className="flex flex-wrap items-center gap-1 border-l border-border/60 px-2 py-1 text-[11px] text-muted-foreground"
             >
               {conCliente > 0 ? (
-                <span className="font-medium text-foreground">
+                <span className="basis-full font-medium text-foreground">
                   El cliente ya tiene {conCliente === 1 ? "1 tarea" : `${conCliente} tareas`} de este brief en su portal. ¿Seguro? Desaparecen
                   de su portal y se avisa a los admins por Slack.
                 </span>
@@ -399,6 +407,7 @@ export function BundleCard({
             </span>
           ) : (
             <button
+              ref={basuraRef}
               type="button"
               onClick={() => setConfirmando(true)}
               aria-label={bundle.brief_ids.length > 1 ? "Borrar el brief (Real y Normal) y todas sus tareas" : "Borrar brief y todas sus tareas"}

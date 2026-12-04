@@ -17,6 +17,9 @@ import { MAX_DIRECCION, MAX_TALENTOS, type PlanEditable } from "@/lib/plan-rodaj
 
 type Cambiar = (cambio: Partial<PlanEditable>) => void;
 
+/** Cuántos talentos se ven con foto en la cabecera; los demás, en la burbuja «+N». */
+const TALENTOS_A_LA_VISTA = 4;
+
 const caja = "h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground";
 const titulo = "text-xs font-semibold text-foreground";
 const accion = "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground";
@@ -43,8 +46,8 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             alCambiarFin={(llamado_fin) => cambiar({ llamado_fin })}
           />
         </div>
-        {/* Hasta 5 talentos por renglón; los demás bajan. En una pantalla angosta caben menos por renglón. */}
-        <div className="min-w-0 xl:flex-[0_1_auto] xl:min-w-[10rem] xl:max-w-[25rem] xl:pr-4">
+        {/* 4 fotos + «+N» + «Agregar talento» caben en un renglón (28rem); en una pantalla angosta bajan. */}
+        <div className="min-w-0 xl:flex-[0_1_auto] xl:min-w-[10rem] xl:max-w-[28rem] xl:pr-4">
           <p className={titulo}>Talentos</p>
           <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
         </div>
@@ -496,9 +499,14 @@ function CampoTalentos({
     setTimeout(() => agregarRef.current?.focus(), 0);
   };
 
+  // Se ven los primeros 4; los demás van en una burbuja «+N» que los enseña al darle clic (Pedro 2026-12-04).
+  const aLaVista = puestos.slice(0, TALENTOS_A_LA_VISTA);
+  const resto = puestos.slice(TALENTOS_A_LA_VISTA);
+  const [verResto, setVerResto] = useState(false);
+
   return (
     <div className="mt-2 flex flex-wrap items-start gap-3">
-      {puestos.map((t) => (
+      {aLaVista.map((t) => (
         <div key={t.id} className="relative w-16 text-center">
           <FotoTalento url={t.foto_url} nombre={t.completo} inicial={t.nombre.charAt(0).toUpperCase()} className="mx-auto size-12" />
           <button
@@ -514,6 +522,48 @@ function CampoTalentos({
           {!t.elegible && <p className="text-[11px] font-medium text-foreground">No disponible</p>}
         </div>
       ))}
+      {resto.length > 0 && (
+        <Popover open={verResto} onOpenChange={setVerResto}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Ver ${resto.length === 1 ? "1 talento más" : `${resto.length} talentos más`}`}
+              className="w-16 text-center text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              <span className="mx-auto flex size-12 items-center justify-center rounded-full border border-border bg-secondary text-sm font-semibold text-foreground">
+                +{resto.length}
+              </span>
+              <span className="mt-1 block leading-tight">{resto.length === 1 ? "1 más" : `${resto.length} más`}</span>
+              {resto.some((t) => !t.elegible) && <span className="block text-[11px] font-medium text-foreground">Hay no disponibles</span>}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" aria-label="Los demás talentos del plan" className="w-64 p-2">
+            <ul className="max-h-72 space-y-0.5 overflow-y-auto">
+              {resto.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-xs">
+                  <FotoTalento url={t.foto_url} nombre={t.completo} inicial={t.nombre.charAt(0).toUpperCase()} className="size-8 text-xs" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-foreground">{t.completo}</span>
+                    {!t.elegible && <span className="block text-[11px] font-medium text-foreground">No disponible</span>}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar a ${t.completo}`}
+                    onClick={() => {
+                      // Al quitar el último de la lista, la burbuja desaparece: se cierra y el foco va a «Agregar talento».
+                      if (resto.length === 1) setVerResto(false);
+                      quitar(t.id);
+                    }}
+                    className="shrink-0 rounded-full p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      )}
       {ids.length < MAX_TALENTOS && (
         <Popover open={abierto} onOpenChange={abrir}>
           <PopoverTrigger asChild>
