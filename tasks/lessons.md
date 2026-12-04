@@ -1851,3 +1851,8 @@ PEDRO'S APPROACH: la misma regla en TODAS las superficies del plan: pantalla y P
 WHY IT WAS BETTER: el PDF es lo que se lleva al rodaje; ahí es donde la lista de props tiene que estar a la vista.
 RULE: una regla de diseño de Pedro para una sección vale para cada lugar donde esa sección se dibuja (pantalla, PDF, portal, correo). Antes de decir «hecho», buscar con grep todos los que la dibujan (Pass 0) y probar cada uno.
 TAGS: #override #parity #pdf #plan-rodaje
+
+[2026-12-04] WIN: Antes de cambiar la columna de locación, probé cada opción en la página EN VIVO con estilos de prueba (sin guardar nada) y le di a Pedro números: 20 % = cabecera 108 → 142 px; 20 % + «+» = 118 px; ~10 % = igual de alta. Pedro eligió con datos y el resultado en la preview fue idéntico al medido (400/160/99/411).
+WHY IT WORKED: las opciones salieron de medir, no de suponer; ninguna sorpresa después.
+RULE: en cambios de tamaño o acomodo, medir cada opción en la página real antes de presentarla y poner el número junto a cada una.
+TAGS: #win #layout #measure-first

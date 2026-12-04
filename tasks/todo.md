@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
-## 🔨 2026-12-04 (5) — PDF: Props y Vestuario se queda en su columna y cede la locación (rama `feat/pdf-props`, worktree ../greenlight-locacion, sale de main 6df2746, SIN migración)
-Next Step: «ship it» de Pedro → fast-forward a main, push, deploy READY con alias.
+## ✅ 2026-12-04 (5) EN VIVO main 6e7cb24 — PDF: Props y Vestuario se queda en su columna y cede la locación (rama `feat/pdf-props`, worktree ../greenlight-locacion, sale de main 6df2746, SIN migración)
+Hecho: «Ship it»; dpl_6VgjjdN8YzGG4Gn7WVM4Af192oyi READY con alias greenlight.runna.agency. Para volver: dpl_HdaDpje4QexwmL9eHk2kq1gzq4L8 (main 1510a2d).
 - [x] PEDRO_OVERRIDE (3ª vez, ahora en el PDF): con más de 5 renglones las notas se iban abajo con «Ver abajo» y Props tenía ~85–103 pt. Ahora: locación 25 % que cede hasta 96 pt, talentos y ratio fijos, Props mínimo 130 pt y crece; la lista se queda en la columna salvo más de 30 renglones.
 - [x] Las horas del llamado no se parten («12:30 am a» / «1:30 pm»).
 **Pruebas:** test-plan-pdf 44/0 (4 nuevas con el caso real CMHOOKDANI: sin «Ver abajo», Props 130 pt, la locación no invade Talentos, 1 hoja) · test-lib 1203/0 · tsc 0 · eslint 0. PDF del caso visto como imagen.

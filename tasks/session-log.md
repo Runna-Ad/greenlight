@@ -1,5 +1,12 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-04 — PDF del plan: Props y Vestuario en su columna, cede la locación (main 6e7cb24, SIN migración, EN VIVO)
+**Qué cambió:** en el PDF la lista de Props y Vestuario ya no se va abajo con «Ver abajo» (salvo más de 30 renglones); su columna tiene mínimo 130 pt y crece; la locación cede de 25 % hasta 96 pt. Las horas del llamado no se parten.
+**Por qué:** corrección de Pedro (3ª vez): la regla estaba en la pantalla pero no en el PDF. PEDRO_OVERRIDE en lessons.md.
+**Pruebas:** test-plan-pdf 44/0 (4 nuevas con su caso CMHOOKDANI, fallaban antes) · test-lib 1203/0 · tsc 0 · eslint 0; PDF del caso visto como imagen.
+**En vivo:** «Ship it»; dpl_6VgjjdN8YzGG4Gn7WVM4Af192oyi READY con alias. **Para volver:** dpl_HdaDpje4QexwmL9eHk2kq1gzq4L8 (main 1510a2d).
+**Sin probar:** «Exportar PDF» con la tarea real en vivo (descarga; no se hizo sin permiso).
+
 ## 2026-12-04 — Columna de locación 28rem → 25rem (main 1510a2d, SIN migración, EN VIVO)
 **Qué cambió:** la columna de locación, día y llamado mide 400 px en vez de 448 a 1440; las cajas de día y hora con menos relleno para seguir en un renglón. Props y Vestuario gana 48 px. A 1280 se ve igual que antes (la columna ya iba por debajo de 25rem).
 **Decisión de Pedro:** opción 3 (≈10 %), en vez de 20 % que subía la cabecera 34 px o 20 % con «+» junto al selector.
