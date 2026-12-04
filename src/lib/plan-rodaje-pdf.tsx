@@ -130,7 +130,6 @@ function estilos(k: number) {
     comentario: { fontSize: pt(8.5) },
     sello: { borderWidth: 1, borderColor: ROJO, borderRadius: 3, paddingVertical: pt(3), paddingHorizontal: pt(6), marginBottom: pt(7), flexDirection: "row", alignItems: "center" },
     selloTitulo: { fontFamily: "Helvetica-Bold", fontSize: pt(10), color: ROJO, marginRight: pt(8) },
-    mitad: { width: "49%" },
     tapa: { height: 0, borderTopWidth: 0.7, borderColor: LINEA },
   });
 }
@@ -192,27 +191,11 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
             {casilla("Vertical", d.vertical)}
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.rotulo}>Notas generales</Text>
+            <Text style={s.rotulo}>Props y Vestuario</Text>
             <Text style={s.comentario}>{largas ? "Ver abajo" : enColumna(d.notas, 16)}</Text>
           </View>
         </View>
         {largas ? <Text style={[s.comentario, { marginBottom: 6 * k }]}>{enColumna(d.notas, 90)}</Text> : null}
-        {d.props.trim() || d.vestuario.trim() ? (
-          <View style={[s.fila, { justifyContent: "space-between", marginBottom: 6 * k }]}>
-            {(
-              [
-                ["Props", d.props],
-                ["Vestuario", d.vestuario],
-              ] as const
-            ).map(([rotulo, texto]) => (
-              <View key={rotulo} style={s.mitad}>
-                <Text style={s.rotulo}>{rotulo}</Text>
-                <Text style={s.comentario}>{texto.trim() ? enColumna(texto.trim(), 45) : "-"}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
         <View style={s.tarjeta}>
           <Text style={s.chico}>{enColumna([d.marca, d.paquete].filter(Boolean).join("  ·  "), 90)}</Text>
           <Text style={s.nombre}>{enColumna(d.naming, 40)}</Text>

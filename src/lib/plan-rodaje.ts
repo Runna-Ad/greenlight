@@ -108,7 +108,7 @@ export function limpiarPlan(e: unknown): { ok: true; plan: PlanEditable } | { ok
   const x = e as Record<string, unknown>;
   if (x.locacion_id !== null && !(typeof x.locacion_id === "string" && UUID.test(x.locacion_id))) return mal;
   if (typeof x.horizontal !== "boolean" || typeof x.vertical !== "boolean" || typeof x.notas !== "string") return mal;
-  if (x.notas.length > LARGO.notas) return { ok: false, error: "Las notas generales son demasiado largas." };
+  if (x.notas.length > LARGO.notas) return { ok: false, error: "Las notas de props y vestuario son demasiado largas." };
   if (typeof x.props !== "string" || typeof x.vestuario !== "string") return mal;
   if (x.props.length > LARGO.notas) return { ok: false, error: "Las notas de props son demasiado largas." };
   if (x.vestuario.length > LARGO.notas) return { ok: false, error: "Las notas de vestuario son demasiado largas." };

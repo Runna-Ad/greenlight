@@ -98,17 +98,20 @@ for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   ok("tramos: la negrita sale sin signos", tr("Entra **rápido** y sale", 45, "negrita") === "-Entra |+rápido|- y sale");
   ok("tramos: una palabra larga a medio marcar se parte igual", tr("ab**cdefgh**ij", 4, "negrita") === "-ab|+cd\nefgh\n|-ij");
   ok("tramos: una marca que el PDF no puede escribir no deja sus signos", tr("a **🎬** b **ok**", 45, "negrita") === "-a  b |+ok");
-  const marcado = { ...base, enProgreso: true, horaFin: "3:00 pm", props: "Taza roja PROPSz", vestuario: "Camisa azul VESTz", bloques: [{ titulo: "Plano 1", accion: "Entra **NEGRITAz** despacio", dialogo: "(Actor) Hola", comentario: "Ojo con ==RESALTADOz== aquí" }] };
+  const marcado = { ...base, enProgreso: true, horaFin: "3:00 pm", notas: "Taza roja PROPSz. Camisa azul VESTz", bloques: [{ titulo: "Plano 1", accion: "Entra **NEGRITAz** despacio", dialogo: "(Actor) Hola", comentario: "Ojo con ==RESALTADOz== aquí" }] };
   const r = await hacerPdf(marcado);
   const { texto, fuera } = await leer(r.pdf);
   if (salida) writeFileSync(join(salida, "plan-marcado.pdf"), r.pdf);
   ok("marcado: una hoja y nada fuera", r.paginas === 1 && fuera === 0);
   ok("marcado: las palabras salen y los signos no", ["NEGRITAz", "RESALTADOz", "PROPSz", "VESTz"].every((w) => texto.includes(w)) && !texto.includes("**") && !texto.includes("=="));
+  // Pedro 2026-12-04: una sola caja, «Props y Vestuario» (la de las notas); las otras dos ya no salen.
+  ok("la caja de notas se llama Props y Vestuario", texto.includes("PropsyVestuario") && !texto.includes("Notasgenerales"));
+  const viejo = await leer((await hacerPdf({ ...marcado, props: "VIEJOPROPz", vestuario: "VIEJOVESTz" })).pdf);
+  ok("las cajas viejas de props y vestuario ya no salen en el PDF", !viejo.texto.includes("VIEJOPROPz") && !viejo.texto.includes("VIEJOVESTz"));
   ok("sello de guion en progreso", texto.includes("GUIONENPROGRESO"));
   ok("llamado con inicio y fin", texto.includes("Llamado:11:00ama3:00pm"));
-  const limpio = await leer((await hacerPdf({ ...marcado, enProgreso: false, horaFin: null, props: "", vestuario: "" })).pdf);
-  ok("aprobada: sin sello; sin props ni vestuario no salen sus rótulos", !limpio.texto.includes("GUIONENPROGRESO") && !limpio.texto.includes("Vestuario") && limpio.texto.includes("Llamado:11:00am"));
-  await completo("props y vestuario largos", { ...plan(4, 1), props: marcas(200, "p").join(" "), vestuario: marcas(200, "v").join("\n") }, [...marcas(200, "p"), ...marcas(200, "v")]);
+  const limpio = await leer((await hacerPdf({ ...marcado, enProgreso: false, horaFin: null })).pdf);
+  ok("aprobada: sin sello y con su llamado", !limpio.texto.includes("GUIONENPROGRESO") && limpio.texto.includes("Llamado:11:00am"));
 }
 ok("el español queda igual", textoPdf("¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*") === "¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*");
 ok("lo que la letra no puede escribir no sale raro", textoPdf("a → b 🎬 ok") === "a -> b  ok");
