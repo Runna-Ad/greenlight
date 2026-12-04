@@ -95,8 +95,14 @@ const renglones = (s: string, n: number): number => (s.trim() ? s.trim().split("
 const esAlto = (b: DatosPdf["bloques"][number]): boolean =>
   Math.max(1 + renglones(b.titulo, 75) + renglones(b.accion, 75) + renglones(b.dialogo, 70), renglones(b.comentario, 24)) > 40;
 
-/** Notas cortas van arriba a la derecha (maqueta); largas, en su propio renglón a todo lo ancho. */
-const notasLargas = (s: string): boolean => s.trim().length > 160 || s.trim().split("\n").length > 5;
+/**
+ * Props y Vestuario se queda en su columna (Pedro 2026-12-04: «squeeze the location side, not the
+ * notes»); la columna crece hacia abajo. Sólo una lista enorme (más de 30 renglones) baja a todo lo ancho.
+ */
+const notasLargas = (s: string): boolean => renglones(s, 26) > 30;
+
+/** «12:30 am» con un espacio que no se parte (U+00A0, que Helvetica sí escribe). */
+const junta = (hora: string): string => hora.replace(/ /g, " ");
 
 const ROJO = "#c5221f";
 /** Verde fosfo del resaltado (Pedro, 2026-12-03). */
@@ -114,9 +120,14 @@ function estilos(k: number) {
     rotulo: { fontFamily: "Helvetica-Bold", fontSize: pt(8.5), marginBottom: pt(3) },
     chico: { fontSize: pt(8), color: GRIS },
     link: { fontSize: pt(8.5), color: "#1a56db", textDecoration: "underline" },
-    talento: { width: pt(50), alignItems: "center", marginRight: pt(3), marginBottom: pt(3) },
-    // 4 talentos por renglón (4 × 53); los demás bajan y Props y Vestuario no se recorre.
-    filaTalentos: { flexDirection: "row", flexWrap: "wrap", maxWidth: pt(212) },
+    // Las columnas: Props y Vestuario tiene su ancho garantizado y crece con lo que sobre; quien cede es
+    // la locación (de 25 % hasta su mínimo; sus renglones se parten y el llamado baja).
+    colLocacion: { width: "25%", flexShrink: 1, minWidth: pt(96) },
+    colFija: { flexShrink: 0 },
+    colProps: { flexGrow: 1, flexShrink: 0, flexBasis: pt(130) },
+    talento: { width: pt(46), alignItems: "center", marginRight: pt(3), marginBottom: pt(3) },
+    // 4 talentos por renglón (4 × 49); los demás bajan y Props y Vestuario no se recorre.
+    filaTalentos: { flexDirection: "row", flexWrap: "wrap", maxWidth: pt(196) },
     talentoTexto: { fontSize: pt(7), textAlign: "center" },
     foto: { width: pt(32), height: pt(32), borderRadius: pt(16), objectFit: "cover" },
     sinFoto: { width: pt(32), height: pt(32), borderRadius: pt(16), borderWidth: 0.7, borderColor: LINEA, alignItems: "center", justifyContent: "center" },
@@ -155,19 +166,20 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
           </View>
         ) : null}
         <View style={s.cab}>
-          <View style={[s.cabCol, { width: "25%" }]}>
-            <Text style={s.rotulo}>{enColumna(d.locacion?.nombre, 24) || "Locación por definir"}</Text>
+          <View style={[s.cabCol, s.colLocacion]}>
+            <Text style={s.rotulo}>{enColumna(d.locacion?.nombre, 18) || "Locación por definir"}</Text>
             {/* Link de verdad: si sólo fuera texto, el visor adivina y de un link partido agarra un renglón. */}
             {d.locacion?.maps_url ? (
               <Link src={d.locacion.maps_url} style={s.link}>
                 Abrir en Google Maps
               </Link>
             ) : null}
-            {d.locacion?.direccion ? <Text style={s.chico}>{enColumna(d.locacion.direccion, 28)}</Text> : null}
+            {d.locacion?.direccion ? <Text style={s.chico}>{enColumna(d.locacion.direccion, 18)}</Text> : null}
             <Text style={{ marginTop: 3 * k }}>{d.fecha ?? "Fecha por definir"}</Text>
-            {d.hora ? <Text>{`Llamado: ${d.hora}${d.horaFin ? ` a ${d.horaFin}` : ""}`}</Text> : null}
+            {/* Cada hora va junta (espacio que no se parte): en la columna angosta no queda un «pm» solo. */}
+            {d.hora ? <Text>{`Llamado: ${junta(d.hora)}${d.horaFin ? ` a ${junta(d.horaFin)}` : ""}`}</Text> : null}
           </View>
-          <View style={s.cabCol}>
+          <View style={[s.cabCol, s.colFija]}>
             <Text style={s.rotulo}>Talentos</Text>
             <View style={s.filaTalentos}>
               {d.talentos.length === 0 ? <Text style={s.chico}>Por definir</Text> : null}
@@ -187,14 +199,14 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
               ))}
             </View>
           </View>
-          <View style={s.cabCol}>
+          <View style={[s.cabCol, s.colFija]}>
             <Text style={s.rotulo}>Ratio</Text>
             {casilla("Horizontal", d.horizontal)}
             {casilla("Vertical", d.vertical)}
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={s.colProps}>
             <Text style={s.rotulo}>Props y Vestuario</Text>
-            <Text style={s.comentario}>{largas ? "Ver abajo" : enColumna(d.notas, 16)}</Text>
+            <Text style={s.comentario}>{largas ? "Ver abajo" : enColumna(d.notas, 24)}</Text>
           </View>
         </View>
         {largas ? <Text style={[s.comentario, { marginBottom: 6 * k }]}>{enColumna(d.notas, 90)}</Text> : null}

@@ -1845,3 +1845,9 @@ TAGS: #limits #db-constraints #verify-the-save
 ROOT CAUSE: prisa al final de un ship; supuse el nombre por cómo se ve en pantalla.
 RULE: antes de cualquier SQL a mano, una consulta a `information_schema.columns` de las tablas que vas a tocar, también en lecturas rápidas de verificación.
 TAGS: #sql #verify-columns
+
+[2026-12-04] PEDRO_OVERRIDE: «Props y Vestuario nunca se encoge; cede la columna de locación, día y hora» — lo arreglé en la pantalla dos veces y el PDF seguía igual: locación fija en 25 %, Props con lo que sobra (~85 pt con 4 talentos) y con más de 5 renglones las notas se iban abajo con «Ver abajo».
+PEDRO'S APPROACH: la misma regla en TODAS las superficies del plan: pantalla y PDF. En el PDF la locación se angosta (tiene mínimo) y Props y Vestuario tiene un ancho mínimo garantizado y guarda su lista en su columna.
+WHY IT WAS BETTER: el PDF es lo que se lleva al rodaje; ahí es donde la lista de props tiene que estar a la vista.
+RULE: una regla de diseño de Pedro para una sección vale para cada lugar donde esa sección se dibuja (pantalla, PDF, portal, correo). Antes de decir «hecho», buscar con grep todos los que la dibujan (Pass 0) y probar cada uno.
+TAGS: #override #parity #pdf #plan-rodaje

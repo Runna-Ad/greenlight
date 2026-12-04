@@ -92,6 +92,30 @@ await completo(
   ok("12 talentos: una hoja, nada fuera", r.paginas === 1 && fuera === 0, `→ ${r.paginas} hoja(s), ${fuera} fuera`);
   ok("12 talentos: salen todos y la caja de notas también", doce.every((t) => texto.includes(t.nombre)) && texto.includes("NOTASDOCEz"));
 }
+// Pedro 2026-12-04 (la tercera vez): la lista de Props y Vestuario se queda EN SU COLUMNA, que no se
+// encoge; cede la de locación, día y hora. Su caso real: CMHOOKDANI, 4 talentos y 9 renglones.
+{
+  const notas = "Gorra\nZapatos\nPantalón\nJamón\nreloj\nCelular\ncoche\nllaves\nlupa";
+  const caso = {
+    ...plan(4, 1), naming: "CMHOOKDANI", enProgreso: true, fecha: "04/12/2026", hora: "12:30 am", horaFin: "1:30 pm",
+    locacion: { nombre: "Rünna Estudio 1", maps_url: "https://maps.app.goo.gl/AbCdEfGh123456789", direccion: "Av Paseo del Río 111, Fortín Chimalistac, Coyoacán, 04319 Ciudad de México, CDMX" },
+    talentos: [["Agustín", ""], ["Ana", "Cecilia"], ["Carolina", ""], ["Ana", ""]].map(([nombre, apellido]) => ({ nombre, apellido, foto: null })),
+    notas,
+  };
+  const r = await hacerPdf(caso);
+  if (salida) writeFileSync(join(salida, "plan-cmhookdani.pdf"), r.pdf);
+  const doc = await getDocumentProxy(new Uint8Array(r.pdf));
+  const items = (await (await doc.getPage(1)).getTextContent()).items.filter((it) => it.str.trim()).map((it) => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5], w: it.width }));
+  const de = (s) => items.find((it) => it.s === s);
+  const props = de("Props y Vestuario"), talentos = de("Talentos"), tarjeta = de("CMHOOKDANI");
+  const enColumna = notas.split("\n").every((w) => { const it = de(w); return it && it.x >= props.x - 0.5 && it.y > tarjeta.y; });
+  ok("caso Pedro: la lista de props se queda en su columna (sin «Ver abajo»)", enColumna && !items.some((it) => it.s === "Ver abajo"));
+  ok("caso Pedro: Props y Vestuario tiene al menos 130 pt", 582 - props.x >= 130, `→ ${Math.round(582 - props.x)} pt`);
+  // Sólo la cabecera: entre el título «Talentos» y la tarjeta (el sello de arriba va a todo lo ancho).
+  const invade = items.filter((it) => it.x < talentos.x - 1 && it.y <= talentos.y + 1 && it.y > tarjeta.y && it.x + it.w > talentos.x - 8);
+  ok("caso Pedro: la locación no se mete en la columna de talentos", invade.length === 0, invade.map((it) => it.s).join(" | "));
+  ok("caso Pedro: una hoja", r.paginas === 1, `→ ${r.paginas} hoja(s), escala ${r.escala}`);
+}
 // El mapa es un link de verdad a la dirección web entera, que no se escribe; debajo va la de la calle.
 for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   const direccion = "Calle Uno 5, Centro, 04319 CDMX";
