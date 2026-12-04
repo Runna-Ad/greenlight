@@ -1,5 +1,11 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-04 — Borrar plan de rodaje, copiar el guion otra vez y fecha+llamado en un renglón (rama feat/borrar-plan-rodaje, SIN migración, EN PREVIEW)
+**Qué cambió:** en Plan de Rodaje «Borrar plan» borra sólo el plan y la tarjeta vuelve a Ideas Greenlit para empezarlo de nuevo; un plan vacío ofrece «Copiar el guion otra vez»; «Borrar tarea» (Creativo) ahora también para leads de Creativo; planos se mueven por id; fecha y llamado en un renglón.
+**Pruebas:** test-lib 1199/0, tsc 0, eslint 0; preview como Master en A7 (borrar y volver a empezar) y A1/A3 sólo vistos; base A1-A3 idéntica.
+**Pick up next:** «ship it» de Pedro → fast-forward a main (main local va 1 docs commit adelante de origin, a propósito). Decisión pendiente: lead y tareas ya entregadas.
+**Nota:** quedó un stash en la carpeta principal («borrar-plan: copia movida…») que es copia exacta de lo que ya está en la rama; se puede tirar con el OK de Pedro.
+
 ## 2026-12-04 — Plan de Rodaje: una sola caja de notas, «Props y Vestuario» (main 7e7b8aa, SIN migración, EN VIVO)
 **Qué cambió:** Pedro pidió quitar las cajas de Props y de Vestuario y dejar la de Notas generales con el nombre «Props y Vestuario». Editor y PDF. Las columnas `props` y `vestuario` siguen en la base, sin uso (0 de 4 planes tenían texto ahí; 2 tenían notas, que ahora salen con el nombre nuevo).
 **Pruebas:** test-plan-pdf 38/0 (2 casos nuevos) · test-lib 1184/0 · tsc 0 · eslint 0. PDF generado visto. Editor visto en localhost y en vivo como Master (tarea CMHOOKDANI de DiDi), sin guardar nada.

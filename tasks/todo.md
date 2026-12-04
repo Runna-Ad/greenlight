@@ -1,5 +1,21 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-04 — Borrar plan de rodaje, copiar el guion otra vez, fecha y llamado en un renglón (rama `feat/borrar-plan-rodaje`, worktree ../greenlight-borrar-plan, sale de main 55befae, SIN migración)
+Next Step: «ship it» de Pedro → fast-forward a main. Pendiente su decisión: ¿un lead puede mandar a la Papelera una tarea ya entregada al cliente?
+
+**Pedido de Pedro (2026-12-04):** (1) fecha y llamado en un renglón; (2) borrar el plan (a mano o con el botón) debe dejar volver a generarlo: la tarea regresa al paso anterior; (3) revisar que agregar/quitar/mover planos no descomponga el orden; (4) en Plan de Rodaje «Borrar» borra sólo el plan; en Creativo borra la tarea, sólo Lead y arriba.
+**Hecho:**
+- [x] Columna de locación 29rem (el renglón mide 438 px): día + Llamado + inicio + fin en uno.
+- [x] «Borrar plan» (Lead de Producción, admin, master): primero la tarjeta vuelve a Ideas Greenlit sin fecha (sólo si sigue en Planes de Rodaje), luego se borra el plan (condicionado a la versión; si no se borra, la tarjeta vuelve). Rechazado en Handover. Un plan borrado a propósito no revive (`guardarPlan` sólo revive versión 1).
+- [x] Plan sin planos: «Copiar el guion otra vez» (encabezado, talentos y notas se quedan).
+- [x] «Empezar plan de rodaje» de la tarea = el del tablero (mueve la tarjeta) y dice si la copia falla.
+- [x] Borrar tarea: leads de Creativo (sin rama = Creativo) + admin/master; `canDeleteTask(rol, rama)` en página y acción; alcance por equipo con assertCanActOnTask.
+- [x] Agregar/quitar/mover/deshacer por id (`moverBloque`, `agregarBloque`, `quitarBloque`, `devolverBloque`), 16 pruebas.
+**Pruebas:** test-lib 1199/0 · tsc 0 · eslint 0. Revisión Opus (seguridad): 0 graves, 2 arreglados. Revisión Sonnet: 4 serios arreglados (carrera autoguardado/borrar, revivir desde otra pestaña, empezar sin aviso, texto de la confirmación) + menores.
+**Preview como Master (f7ce074):** A3 y A1 sólo vistos (sin guardar). A7 (plan sin tocar): «Copiar el guion otra vez» → aviso «El guion de Creativo no tiene planos que copiar»; Borrar plan → No (foco vuelve al botón) → Sí → aviso, «Empezar plan de rodaje» de vuelta, 0 filas en la base → Empezar → editor de nuevo; Modo Lectura enseña «Borrar tarea» y no «Borrar plan». A1 a 1440 px: fecha y llamado en un renglón, el fin termina 9 px antes de la línea. Base antes/después: A1, A2, A3 idénticos (md5); A7 igual (v1, 0 planos, vacío).
+**Sin probar:** la tarjeta regresando de Planes de Rodaje a Ideas Greenlit con un clic real (la única ahí, A1, tiene trabajo); Lead de Creativo y Lead de Producción con su sesión; Safari/Firefox; borrar una tarea de verdad.
+**No arreglado (anotado):** si la respuesta de un guardado se pierde y justo se borra, dice «alguien más guardó» (recargar lo arregla); en Plan de Rodaje sin plan no hay botón de borrar (a propósito: esa sección sólo borra el plan).
+
 ## 🔨 2026-12-03 — Plan de Rodaje: seis ajustes de Producción (rama `feat/plan-rodaje-ajustes`, worktree ../greenlight-plan-ajustes, sale de main 4debd73)
 Next Step: OK de Pedro para aplicar 0107 → empujar la rama → probar en su preview como Master → «ship it».
 
