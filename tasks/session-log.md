@@ -3712,3 +3712,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Para volver: dpl_7F5j9MVSMarY416iXYCcvK47PNKZ (main 26a1138). Detalle, pruebas y lección en la rama feat/plan-rodaje-ajustes (worktree ../greenlight-plan-ajustes, tasks/).
 - Sin probar: Safari, Firefox, lead y especialista con su sesión. Sin arreglar: Cmd+Z tras Enter, pegar o el botón B.
 - Pick up next: que Producción lo use y diga qué falta. Este commit de notas está sólo en local: no se empujó para no disparar otro deploy.
+
+## 2026-12-04 Session: aviso al borrar una tarea que ya tiene el cliente, reloj y cabecera del plan (main 525fd85, SIN migración, EN VIVO)
+- Qué cambió: borrar una tarea que está en el portal del cliente pide confirmarlo y avisa a admins y master por campana y Slack (`tarea_borrada_con_cliente`); reloj en vez de «Llamado»; con muchos talentos se encoge la columna de locación y fecha, no Props y Vestuario. Antes, en la misma sesión: «Borrar plan», «Copiar el guion otra vez» y leads de Creativo borrando tareas (main cdecbff).
+- Por qué: pedidos de Pedro del 2026-12-04. «Ship it» de Pedro; deploy dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7. Para volver: dpl_pgy4yWhvzCeRoNNwfA6oQTnQvFrj (main cdecbff).
+- Pruebas: test-lib 1202/0, tsc 0, eslint 0; preview como Master (aviso en A1 cancelado, cabecera medida a 1280/1440 con 1 y 6 talentos). Sin probar: el Slack de un borrado real.
+- Pick up next: Pedro decide si borrar un BRIEF con tareas del cliente lleva el mismo aviso. Detalle en la rama feat/borrar-aviso-cliente (tasks/). Este commit de notas no se empujó para no disparar otro deploy.
