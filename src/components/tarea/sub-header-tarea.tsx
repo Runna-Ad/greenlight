@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Sparkles, Trash2 } from "lucide-react";
@@ -36,6 +36,7 @@ export function SubHeaderTarea({
   bloqueoAprobar = null,
   ctx,
   puedeBorrarTarea = false,
+  conCliente = false,
   abiertas,
   indice,
   total,
@@ -52,6 +53,8 @@ export function SubHeaderTarea({
   ctx: TaskContext;
   /** canDeleteTask del rol y la rama, calculado en el servidor. */
   puedeBorrarTarea?: boolean;
+  /** La pieza ya está en el portal del cliente (piezaEnPortal): borrarla pide un aviso más. */
+  conCliente?: boolean;
   abiertas: number;
   indice: number;
   total: number;
@@ -81,7 +84,7 @@ export function SubHeaderTarea({
         </Link>
         {/* En el plan de rodaje, «Borrar» es borrar el plan (lo pinta el plan aquí, sólo para quien
             manda en Producción); en Creativo, la tarea entera (Lead y arriba). Pedro 2026-12-04. */}
-        {!vistaPlan && puedeBorrarTarea && <BorrarTarea cliente={cliente} ideaId={ideaId} />}
+        {!vistaPlan && puedeBorrarTarea && <BorrarTarea cliente={cliente} ideaId={ideaId} conCliente={conCliente} />}
         <span ref={setSlotBorrarPlan} className="contents" />
       </div>
 
@@ -128,40 +131,64 @@ export function SubHeaderTarea({
  * (patrón del panel de correcciones) para que un clic accidental no destruya una tarea
  * con todo su cuerpo. Al borrar, vuelve al tablero (la tarea ya no existe).
  */
-function BorrarTarea({ cliente, ideaId }: { cliente: string; ideaId: string }) {
+function BorrarTarea({ cliente, ideaId, conCliente }: { cliente: string; ideaId: string; conCliente: boolean }) {
   const router = useRouter();
   const [confirmando, setConfirmando] = useState(false);
+  // El servidor puede saber que ya la tiene el cliente aunque esta página sea de antes.
+  const [avisoCliente, setAvisoCliente] = useState(conCliente);
   const [borrando, start] = useTransition();
+  const botonRef = useRef<HTMLButtonElement>(null);
+  const textoId = useId();
+  const cerrar = () => {
+    setConfirmando(false);
+    setTimeout(() => botonRef.current?.focus(), 0);
+  };
 
   const borrar = () =>
     start(async () => {
-      const r = await eliminarTarea(cliente, ideaId);
-      if (!r.ok) {
-        toast.error(r.error ?? "No se pudo borrar la tarea.");
-        return;
+      try {
+        const r = await eliminarTarea(cliente, ideaId, avisoCliente);
+        if (!r.ok) {
+          if (r.conCliente) setAvisoCliente(true);
+          toast.error(r.error ?? "No se pudo borrar la tarea.");
+          return;
+        }
+        if (r.aviso) toast.success(r.aviso);
+        else toast.success("Tarea borrada.");
+        router.push(`/${cliente}/tablero`);
+      } catch {
+        toast.error("No hubo conexión. La tarea no se borró.");
       }
-      toast.success("Tarea borrada.");
-      router.push(`/${cliente}/tablero`);
     });
 
   if (confirmando) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-        ¿Borrar la tarea entera? Va a la Papelera: sólo el Master la recupera (30 días).
+      <span
+        role="alertdialog"
+        aria-label="Borrar tarea"
+        aria-describedby={textoId}
+        onKeyDown={(e) => e.key === "Escape" && !borrando && cerrar()}
+        className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <span id={textoId} className={avisoCliente ? "font-medium text-foreground" : undefined}>
+          {avisoCliente
+            ? "Esta tarea ya la tiene el cliente en su portal. ¿Seguro que quieres borrarla? Desaparece de su portal y se avisa a los admins por Slack."
+            : "¿Borrar la tarea entera? Va a la Papelera: sólo el Master la recupera (30 días)."}
+        </span>
         <button
           type="button"
           onClick={borrar}
           disabled={borrando}
-          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-60"
+          className="min-h-7 rounded px-2 py-1 text-xs font-bold text-white disabled:opacity-60"
           style={{ background: "color-mix(in srgb, var(--status-corrections) 80%, #000)" }}
         >
-          {borrando ? "…" : "Sí"}
+          {borrando ? "Borrando…" : "Sí, borrar tarea"}
         </button>
         <button
           type="button"
           autoFocus
-          onClick={() => setConfirmando(false)}
-          className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-background"
+          onClick={cerrar}
+          className="min-h-7 rounded border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-background"
         >
           No
         </button>
@@ -170,6 +197,7 @@ function BorrarTarea({ cliente, ideaId }: { cliente: string; ideaId: string }) {
   }
   return (
     <button
+      ref={botonRef}
       type="button"
       onClick={() => setConfirmando(true)}
       aria-label="Borrar tarea"

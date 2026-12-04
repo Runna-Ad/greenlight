@@ -636,6 +636,7 @@ export default async function TareaPage({
               status={idea.status}
               ctx={ctx}
               puedeBorrarTarea={canDeleteTask(rolTarea, soy?.rama)}
+              conCliente={piezaEnPortal(idea)}
               faltaLegal={faltaLegal}
               bloqueoAprobar={motivoBloqueoEnvio(bloqueoEnvioPieza(correcciones.filter((c) => c.cliente)), "aprobar la pieza")}
               abiertas={abiertasN}

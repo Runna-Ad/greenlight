@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { CalendarDays, Navigation, Pencil, Plus, Trash2, UserRoundPlus, X } from "lucide-react";
+import { CalendarDays, Clock, Navigation, Pencil, Plus, Trash2, UserRoundPlus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { guardarFilmacion } from "@/app/(app)/[cliente]/tablero/produccion-actions";
@@ -27,9 +27,9 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
-        {/* Ancho para que el día y el llamado (inicio y fin) quepan en UN renglón (Pedro 2026-12-04):
-            el renglón mide 438 px en Chrome; 29rem deja 448 px de contenido. */}
-        <div className="space-y-2 xl:w-[29rem] xl:shrink-0 xl:pr-4">
+        {/* Con muchos talentos se encoge ESTA columna, no Props y Vestuario (Pedro 2026-12-04): parte de
+            28rem (día y llamado en un renglón) y baja hasta 16rem; entonces el llamado pasa abajo del día. */}
+        <div className="min-w-0 space-y-2 xl:flex-[0_1_28rem] xl:min-w-[16rem] xl:pr-4">
           <CampoLocacion ideaId={ideaId} manda={datos.manda} iniciales={datos.locaciones} valor={doc.locacion_id} alElegir={(locacion_id) => cambiar({ locacion_id })} />
           <CampoFecha
             ideaId={ideaId}
@@ -40,11 +40,12 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             alCambiarFin={(llamado_fin) => cambiar({ llamado_fin })}
           />
         </div>
-        <div className="xl:pr-4">
+        {/* Hasta 5 talentos por renglón; los demás bajan (si no, empujarían todo lo demás). */}
+        <div className="xl:max-w-[25rem] xl:shrink-0 xl:pr-4">
           <p className={titulo}>Talentos</p>
           <CampoTalentos ideaId={ideaId} talentos={datos.talentos} valor={doc.talento_ids} alCambiar={(talento_ids) => cambiar({ talento_ids })} />
         </div>
-        <fieldset className="xl:pr-4">
+        <fieldset className="xl:shrink-0 xl:pr-4">
           <legend className={titulo}>Ratio</legend>
           <div className="mt-2 space-y-2">
             {(["horizontal", "vertical"] as const).map((r) => (
@@ -55,7 +56,8 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             ))}
           </div>
         </fieldset>
-        <div className="min-w-0 flex-1">
+        {/* Crece con el espacio que sobre y nunca baja de 18rem. */}
+        <div className="min-w-0 xl:flex-[1_0_18rem]">
           <label htmlFor={notasId} className={titulo}>
             Props y Vestuario
           </label>
@@ -407,7 +409,8 @@ function CampoFecha({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
+    // Día y llamado en un renglón mientras quepan; si la columna se angosta, el llamado baja.
+    <div className="flex flex-wrap items-center gap-1.5">
       <span className="inline-flex shrink-0 items-center gap-1.5">
         <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
         <input
@@ -420,9 +423,9 @@ function CampoFecha({
           className={caja}
         />
       </span>
-      {/* Sin ícono: «Llamado», inicio y fin van en el mismo renglón que el día. */}
-      <span className="inline-flex shrink-0 items-center gap-1.5">
-        <span className="text-xs text-foreground">Llamado</span>
+      {/* El reloj en vez de la palabra «Llamado» (Pedro 2026-12-04); los campos dicen qué son. */}
+      <span className="inline-flex shrink-0 items-center gap-1.5" title="Llamado">
+        <Clock className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="time"
           aria-label="Llamado: hora de inicio"
