@@ -1,10 +1,11 @@
 # Session log — Greenlight · by Rünna
 
-## 2026-12-04 — Borrar brief con aviso, Props y Vestuario fijo, burbuja «+N» de talentos (rama feat/borrar-brief-aviso, 0108 SIN aplicar, EN PREVIEW)
+## 2026-12-04 — Borrar brief con aviso, Props y Vestuario fijo, burbuja «+N» de talentos (main e5fbf87, 0108 APLICADA, EN VIVO)
 **Qué cambió:** borrar un brief con tareas en el portal del cliente pide confirmación y avisa a los admins; Props y Vestuario ya no se encoge (corrección de Pedro); 4 talentos a la vista y el resto en una burbuja «+N» que abre la lista; tope 12 talentos y PDF en renglones de 4.
 **Pruebas:** test-lib 1203/0, test-plan-pdf 40/0, tsc 0, eslint 0; preview a 1280: burbuja «+2», lista, quitar → «+1», Props 352px.
 **Hallazgo:** la tabla `planes_rodaje` tenía su propio tope de 4 → migración 0108 (ensayada con RAISE, sin aplicar). Guardar 5+ talentos falla hasta aplicarla.
-**Pick up next:** «ship it» de Pedro → aplicar 0108, fast-forward a main, push, verificar. Para volver si hace falta: dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7 (main 525fd85).
+**En vivo:** «Ship it» de Pedro; 0108 aplicada (regla ≤ 12 vista en la base), fast-forward fd0d3bb → e5fbf87, dpl_bLQx7KccXFYtNg4jeAnqBks8Jr41 READY con alias greenlight.runna.agency. En vivo a 1280: 6 talentos guardados en A7 (versión 7, los 6 nombres en la base), burbuja «Ver 2 talentos más», Props 352px; A7 restaurada (versión 1, 0 talentos, 0 planos). **Para volver:** dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7 (main 525fd85); la regla 0108 sólo afloja, puede quedarse.
+**Sin probar:** «Sí, borrar brief» en un brief real; el Slack que sale; sesión de Lead.
 
 ## 2026-12-04 — Borrar plan de rodaje, copiar el guion otra vez y fecha+llamado en un renglón (rama feat/borrar-plan-rodaje, SIN migración, EN PREVIEW)
 **Qué cambió:** en Plan de Rodaje «Borrar plan» borra sólo el plan y la tarjeta vuelve a Ideas Greenlit para empezarlo de nuevo; un plan vacío ofrece «Copiar el guion otra vez»; «Borrar tarea» (Creativo) ahora también para leads de Creativo; planos se mueven por id; fecha y llamado en un renglón.

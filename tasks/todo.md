@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
-## 🔨 2026-12-04 (3) — Borrar brief con aviso + Props y Vestuario nunca se encoge + burbuja «+N» de talentos (rama `feat/borrar-brief-aviso`, worktree ../greenlight-borrar-aviso, sale de main fd0d3bb, CON migración 0108)
-Next Step: «ship it» de Pedro → aplicar 0108 (`node scripts/migrate.mjs --only 20261204120001 --project-ref ybbrpqzbedaxsmotgtkh`), fast-forward a main, push, ver el deploy READY con alias.
+## ✅ 2026-12-04 (3) EN VIVO main e5fbf87, 0108 aplicada — — Borrar brief con aviso + Props y Vestuario nunca se encoge + burbuja «+N» de talentos (rama `feat/borrar-brief-aviso`, worktree ../greenlight-borrar-aviso, sale de main fd0d3bb, CON migración 0108)
+Hecho: 0108 aplicada, main e5fbf87, dpl_bLQx7KccXFYtNg4jeAnqBks8Jr41 READY con alias. Guardar 6 talentos PROBADO en vivo (A7, luego restaurada). Para volver: dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7.
 - [x] Borrar brief (admin/master): si alguna tarea ya está en el portal del cliente, aviso «El cliente ya tiene N tareas de este brief…» y el servidor cuenta otra vez; al borrar, campana + Slack a los admins (mismo aviso que borrar tarea, `src/lib/aviso-borrado.ts`).
 - [x] PEDRO_OVERRIDE: Props y Vestuario no se encoge nunca (`flex-[1_0_22rem]`). Medido en la preview a 1280 con 6 talentos: 352px.
 - [x] Se ven 4 talentos; los demás en una burbuja «+N» con «N más» debajo; al tocarla, la lista con quitar y «No disponible». Visto en la preview: «+2 / 2 más», lista con Cecilia Galindo y Cynthia Agatón, quitar una → «+1 / 1 más».
@@ -9,7 +9,7 @@ Next Step: «ship it» de Pedro → aplicar 0108 (`node scripts/migrate.mjs --on
 - [x] Migración 0108: la tabla también decía 4 (`planes_rodaje_talento_ids_check`) y rechazaba el guardado entero («No se guardó el plan»). Ensayo en la base con RAISE: regla nueva ≤ 12, 4 planes la cumplen, deshecho (la base sigue con ≤ 4).
 **Pruebas:** test-lib 1203/0 · test-plan-pdf 40/0 · tsc 0 · eslint 0.
 **A7 (ddfaafde…) restaurada:** Borrar plan + Empezar plan de rodaje → versión 1, 0 talentos, 0 planos (visto en la base).
-**Sin probar:** guardar 5+ talentos de verdad (espera 0108); «Sí, borrar brief» en un brief real (no se tocó); el Slack que sale.
+**Sin probar:** «Sí, borrar brief» en un brief real (no se tocó); el Slack que sale.
 
 ## 🔨 2026-12-04 (2) — Aviso al borrar una tarea que ya tiene el cliente + reloj + cabecera que se encoge por la izquierda (rama `feat/borrar-aviso-cliente`, worktree ../greenlight-borrar-aviso, sale de main cdecbff, SIN migración)
 Next Step: «ship it» de Pedro → fast-forward a main. Pendiente su decisión: ¿borrar un BRIEF con tareas que ya tiene el cliente pide el mismo aviso?

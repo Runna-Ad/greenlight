@@ -1840,3 +1840,8 @@ TAGS: #override #pedro #pdf #plan-rodaje #opciones
 ROOT CAUSE: busqué el límite sólo en `src/`; el mismo número vivía también en la migración.
 RULE: al cambiar un tope (largo, cantidad, tamaño), `grep` el número también en `supabase/migrations/` y mira las reglas de la tabla en la base (`pg_constraint`). Probar GUARDANDO de verdad en la preview, no sólo viendo la pantalla.
 TAGS: #limits #db-constraints #verify-the-save
+
+[2026-12-04] LESSON: En la verificación en vivo escribí `t.nombre` en una consulta a `produccion.talentos` sin mirar las columnas primero; la columna es `nombres`. Falló sin daño (sólo lectura), pero rompe la regla del CLAUDE.md del proyecto.
+ROOT CAUSE: prisa al final de un ship; supuse el nombre por cómo se ve en pantalla.
+RULE: antes de cualquier SQL a mano, una consulta a `information_schema.columns` de las tablas que vas a tocar, también en lecturas rápidas de verificación.
+TAGS: #sql #verify-columns
