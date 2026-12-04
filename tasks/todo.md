@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
-## 🔨 2026-12-04 (4) — Columna de locación más angosta (rama `feat/locacion-angosta`, worktree ../greenlight-locacion, sale de main bc391d1, SIN migración)
-Next Step: «ship it» de Pedro → fast-forward a main, push, ver el deploy READY con alias.
+## ✅ 2026-12-04 (4) EN VIVO main 1510a2d — Columna de locación más angosta (rama `feat/locacion-angosta`, worktree ../greenlight-locacion, sale de main bc391d1, SIN migración)
+Hecho: «Ship it» de Pedro; dpl_HdaDpje4QexwmL9eHk2kq1gzq4L8 READY con alias greenlight.runna.agency; en vivo a 1440: 400/160/99/411, un renglón, cabecera 108 px. Para volver: dpl_bLQx7KccXFYtNg4jeAnqBks8Jr41 (main e5fbf87).
 - [x] Pedro: «reduce elegir location like 20%, its just empty space». 20 % tiraba las horas a un 2º renglón (cabecera 108 → 142 px); Pedro eligió la opción 3: 28rem → 25rem y cajas de día y hora con px-1 y gap-1.
 **Preview como Master:** 1440 → columnas 400/160/99/411 (antes 448/160/99/363), día y horas en un renglón con 12 px de sobra, cabecera 108 px; nada recortado (zoom). 1280 → igual que antes (299/160/99/352, horas en 2º renglón): ahí la columna ya estaba por debajo de 25rem.
 **Pruebas:** tsc 0 · eslint 0. Sin cambios de lógica.

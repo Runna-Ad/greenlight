@@ -1,5 +1,12 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-04 — Columna de locación 28rem → 25rem (main 1510a2d, SIN migración, EN VIVO)
+**Qué cambió:** la columna de locación, día y llamado mide 400 px en vez de 448 a 1440; las cajas de día y hora con menos relleno para seguir en un renglón. Props y Vestuario gana 48 px. A 1280 se ve igual que antes (la columna ya iba por debajo de 25rem).
+**Decisión de Pedro:** opción 3 (≈10 %), en vez de 20 % que subía la cabecera 34 px o 20 % con «+» junto al selector.
+**Pruebas:** tsc 0 · eslint 0; preview y en vivo a 1440: 400/160/99/411, un renglón, 12 px de sobra, cabecera 108 px; zoom sin recortes.
+**En vivo:** «Ship it»; dpl_HdaDpje4QexwmL9eHk2kq1gzq4L8 READY con alias. **Para volver:** dpl_bLQx7KccXFYtNg4jeAnqBks8Jr41 (main e5fbf87).
+**Otro:** Pedro tiró el stash duplicado «borrar-plan: copia movida…» (su contenido ya estaba en vivo, más nuevo).
+
 ## 2026-12-04 — Borrar brief con aviso, Props y Vestuario fijo, burbuja «+N» de talentos (main e5fbf87, 0108 APLICADA, EN VIVO)
 **Qué cambió:** borrar un brief con tareas en el portal del cliente pide confirmación y avisa a los admins; Props y Vestuario ya no se encoge (corrección de Pedro); 4 talentos a la vista y el resto en una burbuja «+N» que abre la lista; tope 12 talentos y PDF en renglones de 4.
 **Pruebas:** test-lib 1203/0, test-plan-pdf 40/0, tsc 0, eslint 0; preview a 1280: burbuja «+2», lista, quitar → «+1», Props 352px.
