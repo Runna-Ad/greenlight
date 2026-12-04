@@ -1,5 +1,15 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-04 (2) — Aviso al borrar una tarea que ya tiene el cliente + reloj + cabecera que se encoge por la izquierda (rama `feat/borrar-aviso-cliente`, worktree ../greenlight-borrar-aviso, sale de main cdecbff, SIN migración)
+Next Step: «ship it» de Pedro → fast-forward a main. Pendiente su decisión: ¿borrar un BRIEF con tareas que ya tiene el cliente pide el mismo aviso?
+- [x] Borrar tarea con la pieza en el portal (piezaEnPortal): aviso «Esta tarea ya la tiene el cliente…», el servidor lo vuelve a mirar; al borrar, campana + Slack a cada admin y master activo menos quien borró (`tarea_borrada_con_cliente`, con recipient_member_id, liga /admin?tab=papelera). Si el aviso falla: advertencia amarilla y no queda un aviso a medias.
+- [x] ctaUrl ya no lleva /admin a una tarea (prueba que falla sin el arreglo).
+- [x] Reloj en vez de «Llamado».
+- [x] Cabecera: locación 0 4 28rem (mín. 17rem), talentos 0 3 auto (10–25rem), Props 1 1 18rem (mín. 14rem).
+**Pruebas:** test-lib 1202/0 · tsc 0 · eslint 0 · ensayo del aviso en la base con RAISE (2 entregas, deshecho). Revisión Sonnet: 2 serios + 3 menores arreglados.
+**Preview como Master:** 1280 con 1 talento 375/160/99/276 y con 6 (simulados en el navegador) 272/296/99/243, nada se sale, las dos horas dentro; 1440 con 1 talento día y llamado en un renglón. Aviso de borrar en A1 visto y cerrado con No/Escape; A1 sigue Entregado, 0 avisos en la base.
+**Sin probar:** un borrado real con el cliente (y el Slack que sale); Lead de Creativo con su sesión.
+
 ## 🔨 2026-12-04 — Borrar plan de rodaje, copiar el guion otra vez, fecha y llamado en un renglón (rama `feat/borrar-plan-rodaje`, worktree ../greenlight-borrar-plan, sale de main 55befae, SIN migración)
 Next Step: «ship it» de Pedro → fast-forward a main. Pendiente su decisión: ¿un lead puede mandar a la Papelera una tarea ya entregada al cliente?
 
