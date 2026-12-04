@@ -3,7 +3,8 @@
 ## 2026-12-04 — Borrar plan de rodaje, copiar el guion otra vez y fecha+llamado en un renglón (rama feat/borrar-plan-rodaje, SIN migración, EN PREVIEW)
 **Qué cambió:** en Plan de Rodaje «Borrar plan» borra sólo el plan y la tarjeta vuelve a Ideas Greenlit para empezarlo de nuevo; un plan vacío ofrece «Copiar el guion otra vez»; «Borrar tarea» (Creativo) ahora también para leads de Creativo; planos se mueven por id; fecha y llamado en un renglón.
 **Pruebas:** test-lib 1199/0, tsc 0, eslint 0; preview como Master en A7 (borrar y volver a empezar) y A1/A3 sólo vistos; base A1-A3 idéntica.
-**Pick up next:** «ship it» de Pedro → fast-forward a main (main local va 1 docs commit adelante de origin, a propósito). Decisión pendiente: lead y tareas ya entregadas.
+**En vivo:** «Ship it» de Pedro; fast-forward 7e7b8aa → cdecbff, dpl_pgy4yWhvzCeRoNNwfA6oQTnQvFrj READY con alias greenlight.runna.agency; visto en vivo como Master (A1 sólo vista: Borrar plan arriba, fecha y llamado en un renglón), consola y errores de servidor vacíos. **Para volver:** dpl_HEoZp3WewWCB8HrxeFKPeVEUBJ6e (main 7e7b8aa).
+**Pick up next:** decisión de Pedro: ¿un lead puede mandar a la Papelera una tarea ya entregada al cliente?
 **Nota:** quedó un stash en la carpeta principal («borrar-plan: copia movida…») que es copia exacta de lo que ya está en la rama; se puede tirar con el OK de Pedro.
 
 ## 2026-12-04 — Plan de Rodaje: una sola caja de notas, «Props y Vestuario» (main 7e7b8aa, SIN migración, EN VIVO)
