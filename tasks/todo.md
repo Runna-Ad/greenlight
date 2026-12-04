@@ -1,5 +1,11 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-04 (4) — Columna de locación más angosta (rama `feat/locacion-angosta`, worktree ../greenlight-locacion, sale de main bc391d1, SIN migración)
+Next Step: «ship it» de Pedro → fast-forward a main, push, ver el deploy READY con alias.
+- [x] Pedro: «reduce elegir location like 20%, its just empty space». 20 % tiraba las horas a un 2º renglón (cabecera 108 → 142 px); Pedro eligió la opción 3: 28rem → 25rem y cajas de día y hora con px-1 y gap-1.
+**Preview como Master:** 1440 → columnas 400/160/99/411 (antes 448/160/99/363), día y horas en un renglón con 12 px de sobra, cabecera 108 px; nada recortado (zoom). 1280 → igual que antes (299/160/99/352, horas en 2º renglón): ahí la columna ya estaba por debajo de 25rem.
+**Pruebas:** tsc 0 · eslint 0. Sin cambios de lógica.
+
 ## ✅ 2026-12-04 (3) EN VIVO main e5fbf87, 0108 aplicada — — Borrar brief con aviso + Props y Vestuario nunca se encoge + burbuja «+N» de talentos (rama `feat/borrar-brief-aviso`, worktree ../greenlight-borrar-aviso, sale de main fd0d3bb, CON migración 0108)
 Hecho: 0108 aplicada, main e5fbf87, dpl_bLQx7KccXFYtNg4jeAnqBks8Jr41 READY con alias. Guardar 6 talentos PROBADO en vivo (A7, luego restaurada). Para volver: dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7.
 - [x] Borrar brief (admin/master): si alguna tarea ya está en el portal del cliente, aviso «El cliente ya tiene N tareas de este brief…» y el servidor cuenta otra vez; al borrar, campana + Slack a los admins (mismo aviso que borrar tarea, `src/lib/aviso-borrado.ts`).
