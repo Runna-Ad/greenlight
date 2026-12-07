@@ -1,5 +1,56 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-07 — Clientes a medida: cada cliente con sus divisiones, equipo, listas, fórmula de nombre y reglas (rama `feat/clientes-a-medida`, worktree ../greenlight-clientes, sale de main ae4e3a1)
+Next Step: Pedro aprueba las fases → Fase 1 (migración de cimientos, invisible para DiDi), ensayada en PGlite y en la base con RAISE, sin aplicar.
+
+**Decisiones de Pedro (2026-12-07):** ajustes por cliente EN LA BASE; las listas (marcas, plataformas, tamaños…) se preguntan en el onboarding de cliente nuevo; lo contesta un admin/Master de Rünna en Admin › Clientes y se puede editar después; Real/Normal es sólo de DiDi: cada cliente define sus propias divisiones (0, 1, 2 o más); equipo elegido por cliente; la fórmula del nombre de archivo se pregunta en el onboarding; briefs entran por «Nuevo brief», con la opción de conectar un Google Sheet por cliente; zona horaria México por defecto; reglas de marca y legales también en el onboarding. «No todos los clientes son iguales» (PEDRO_OVERRIDE en lessons.md).
+
+**Mapa (2026-12-07):** `track` (real/normal) vive en 6 tablas (ideas, assets NOT NULL; briefs, staged_rows, vocab_terms, track_members), 5-6 funciones de la base (fan_out_task_notification 0061, rpc_crear_brief 0031, rpc_responder_cambio 0086, rpc_set_duraciones 0031, rpc_stage_row 0004, quizá rpc_notificar_brief), la vista board_tasks (0058) y 62 archivos de `src`. El nombre de archivo depende de `naming_kind` (sale del Tipo de Asset), no del track. Producción sólo recibe Real en video (`esRealParaProduccion`) → por cliente será «esta división entra a Producción».
+
+**Modelo nuevo:**
+- `divisiones` (id, client_id, nombre, slug, orden, activa, entra_produccion, token_archivo, legacy_track). DiDi = Real (legacy 'real', entra a Producción, token REAL) y Normal (legacy 'normal'). Un cliente sin divisiones no tiene filas.
+- `cliente_ajustes` (client_id PK, prefijo_brief, zona_horaria, formula_nombre jsonb, usa_hoja, onboarding_completo).
+- `cliente_equipo` (client_id, member_id, division_id null = todo el cliente, es_lead). DiDi se llena desde track_members.track/tracks/es_lead.
+- `vocab_terms` + client_id y division_id (null = todas); `size_platform_validity` + client_id y marca_id (null = todas las marcas). DiDi se llena con sus listas actuales (vocab.ts + brand.ts).
+- briefs, ideas, assets, staged_rows + `division_id` (nullable), lleno desde track para DiDi; ideas.track y assets.track dejan de ser obligatorios (sólo afloja).
+- Las columnas `track` se quedan hasta que nadie las lea; se borran en un deploy APARTE al final.
+
+**Reglas de construcción (de la revisión del plan, 2026-12-07):**
+- Llaves: `divisiones` unique(client_id, slug); `token_archivo` y códigos de vocab `^[A-Z0-9]+$`; `cliente_equipo` con id propio + índice único sobre (client_id, member_id, coalesce(division_id, cero)); `vocab_terms` cambia unique(set, code[, track]) por índice único (coalesce(client_id), set, code, coalesce(division_id)); `size_platform_validity` pierde su PK compuesta → id + índice único con coalesce. `legacy_track` usa el enum `track`. `prefijo_brief` `^[A-Z0-9]{2,8}$`, sin unicidad (el código ya es único por cliente).
+- Forma de `formula_nombre` se fija en F1 (lista ordenada de piezas: naming, tamano, duracion, genero, formato_o_division, media, idea, plataforma, version, mes, firma) para que F4 no la reescriba.
+- Relleno de DiDi desde la BASE (vocab_terms y track_members de producción), no desde las constantes de TS; si la base y vocab.ts/brand.ts no coinciden, se le enseña a Pedro antes de aplicar. Conteos antes/después como prueba.
+- Entre F1 y F5: un trigger mantiene `division_id` = la división de DiDi que corresponde al `track` en filas nuevas, y otro mantiene `cliente_equipo` al día con los cambios a track_members de DiDi (tracks vacío = su track de casa, igual que 0059). Doble escritura hasta F9.
+- Ninguna fila de un cliente nuevo nace con `track` nulo hasta que la vista board_tasks y las 5-6 funciones lo toleren (auditoría en F2, antes de crear la primera tarea sin track).
+- Tablas nuevas con RLS: lectura para el equipo (como track_members), escritura sólo service role (las acciones ya pasan por el gate de admin).
+- Cada `create or replace` parte de la versión MÁS nueva de la función (rpc_responder_cambio = 0086, fan_out = 0061, rpc_crear_brief = 0031).
+- Producción: `entra_produccion` Y video (naming_kind ≠ static), con prueba de que un estático Real de DiDi sigue fuera. Prueba «dorada» de nombres de archivo de DiDi (Real video, Real estático, Normal) antes y después de F4.
+- Un cliente con 1 división: se oculta el selector pero se guarda su division_id. Una división desactivada se esconde y nunca se borra; sus tareas se quedan.
+- F5 prueba por superficie: para cada persona de DiDi, mismas tareas visibles, mismos avisos (fan-out en `begin … rollback`), mismo derecho a asignar, mismo alcance en Workload/Buscar/Mi trabajo/Entregas/Performance.
+- F9 sólo después de un periodo tranquilo en vivo y con el OK de Pedro.
+
+**Fases (cada una: preview → «ship it» → en vivo; DiDi idéntico en cada una):**
+- [ ] F1 Cimientos: migración con las tablas y columnas de arriba + relleno de DiDi. Nada lee lo nuevo todavía.
+- [ ] F2 Nuevo brief y crear brief leen las listas, divisiones, prefijo y tabla tamaño↔plataforma del cliente (rpc_crear_brief escribe division_id). El selector Real/Normal se vuelve el selector de divisiones del cliente (oculto si tiene 0 o 1).
+- [ ] F3 Onboarding en Admin › Clientes: «Nuevo cliente» pregunta marcas, divisiones, equipo, plataformas, tamaños y su tabla, tipos, formatos, duraciones, géneros, prefijo, zona horaria, fórmula de nombre, reglas de marca (→ hue_instructions del cliente/marca), legales (→ snippets de la marca), hoja sí/no. «Editar ajustes» para cambiarlo después.
+- [ ] F4 Fórmula de nombre por cliente: build_filename lee la fórmula del cliente (la de DiDi = la de hoy, letra por letra); espejo en filename.ts + prueba de contrato.
+- [ ] F5 Equipo y permisos por cliente/división: alcance de leads y especialistas, asignación, fan-out de avisos, respuestas de cambio, Workload, búsqueda, Mi trabajo, Entregas, Performance, alta de cuentas (DEFAULT_TRACK). Prueba: para cada persona de DiDi, el alcance viejo = el nuevo.
+- [ ] F6 Pantallas: el nombre de la división del cliente en lugar de «Real/Normal» (tablero, Briefs, portal, Entregas, Performance, Mi trabajo, Workload, encabezado de tarea, Slack, Admin › Equipo); Producción por `entra_produccion`.
+- [ ] F7 H.Ü.E, ortografía y legales por cliente (sin «DiDi» fijo en los prompts; lo de crédito/MSI sólo con las reglas de DiDi); Notion y legales acotados a DiDi; quitar `?? "didi"`; zona horaria del cliente.
+- [ ] F8 Google Sheet por cliente (`sheet_sources`): Sincronizar sólo aparece con una hoja conectada; sin hoja de DiDi como respaldo para otros.
+- [ ] F9 (deploy aparte, al final) borrar las columnas `track` y el código viejo que ya nadie lee.
+
+**DONE:**
+- D1 DiDi idéntico: en cada fase, Nuevo brief, tablero, Briefs, portal y nombres de archivo de DiDi iguales a hoy (pruebas existentes en verde + comparación en la preview).
+- D2 Crear un cliente en Admin › Clientes hace las preguntas y se pueden editar después (visto en la preview como Master).
+- D3 `/quiksilver/briefs/nuevo` sólo enseña las opciones de Quiksilver, sus divisiones (o ninguna), su equipo, y el código del brief lleva su prefijo (visto en la preview).
+- D4 Los nombres de archivo de Quiksilver siguen su fórmula (prueba de contrato TS = base).
+- D5 Una persona fuera del equipo de Quiksilver no ve ni recibe sus tareas (prueba en test-lib + base).
+- D6 H.Ü.E y ortografía no mencionan DiDi en una tarea de Quiksilver (prueba del prompt armado).
+- D7 Sincronizar no aparece para un cliente sin hoja; con hoja lee SU hoja (prueba).
+**No hago ahora:** tamaños de Formatos (PSD) por cliente; sync de Notion para otros clientes.
+
+**Verificación:** `npm test` (test-lib, test-db en PGlite) con conteo de pruebas · tsc · eslint · next build · cada migración ensayada en la base con DO…RAISE antes de aplicarla · preview de la rama como Master, DiDi y Quiksilver.
+
 ## ✅ 2026-12-04 (5) EN VIVO main 6e7cb24 — PDF: Props y Vestuario se queda en su columna y cede la locación (rama `feat/pdf-props`, worktree ../greenlight-locacion, sale de main 6df2746, SIN migración)
 Hecho: «Ship it»; dpl_6VgjjdN8YzGG4Gn7WVM4Af192oyi READY con alias greenlight.runna.agency. Para volver: dpl_HdaDpje4QexwmL9eHk2kq1gzq4L8 (main 1510a2d).
 - [x] PEDRO_OVERRIDE (3ª vez, ahora en el PDF): con más de 5 renglones las notas se iban abajo con «Ver abajo» y Props tenía ~85–103 pt. Ahora: locación 25 % que cede hasta 96 pt, talentos y ratio fijos, Props mínimo 130 pt y crece; la lista se queda en la columna salvo más de 30 renglones.
