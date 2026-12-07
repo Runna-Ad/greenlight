@@ -5,7 +5,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { buildFilename } from "../src/lib/filename.ts";
-import { canMove } from "../src/lib/brand.ts";
+import { canMove, SIZE_PLATFORMS, SIZE_PLATFORMS_POR_MARCA } from "../src/lib/brand.ts";
+import { puedeSerLead, puedeSerEspecialista } from "../src/lib/roles.ts";
 import { missingRequired } from "../src/lib/required.ts";
 import { readTimeS } from "../src/lib/plantilla.ts";
 import { reglasQueAplican } from "../src/lib/reglas.ts";
@@ -386,7 +387,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -394,7 +395,8 @@ for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reserva
 // toca el servidor: ni anon ni alguien con sesión los lee ni los escribe.
 // 0103: el Pool de Talentos (teléfonos, fechas de nacimiento) igual: sólo el servidor.
 // 0104: quién lleva cada tarjeta en Producción, igual. 0105: los planes de rodaje y sus locaciones.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje"]) {
+// 0109: divisiones, ajustes, equipo y tamaños de cada cliente.
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -3908,8 +3910,10 @@ console.log("\n▶ 0105 — plan de rodaje");
   await db.query(`insert into produccion.planes_rodaje (idea_id, notas) values ($1, 'pisado') on conflict (idea_id) do nothing`, [I]);
   eq("crear si falta no pisa el que ya está", await scalar(`select coalesce(notas,'-') from produccion.planes_rodaje where idea_id=$1`, [I]), "-");
   const u = "gen_random_uuid()";
-  ok("4 talentos pasan", !(await falla(`update produccion.planes_rodaje set talento_ids = array[${u},${u},${u},${u}] where idea_id=$1`, [I])));
-  ok("5 talentos se rechazan", await falla(`update produccion.planes_rodaje set talento_ids = array[${u},${u},${u},${u},${u}] where idea_id=$1`, [I]));
+  // 0108 subió el tope de 4 a 12 (Pedro, 2026-12-04); esta prueba seguía en 4 y fallaba desde entonces.
+  const talentos = (n) => `array[${Array(n).fill(u).join(",")}]`;
+  ok("12 talentos pasan (0108)", !(await falla(`update produccion.planes_rodaje set talento_ids = ${talentos(12)} where idea_id=$1`, [I])));
+  ok("13 talentos se rechazan (0108)", await falla(`update produccion.planes_rodaje set talento_ids = ${talentos(13)} where idea_id=$1`, [I]));
   ok("bloques que no son lista se rechazan", await falla(`update produccion.planes_rodaje set bloques = '{}' where idea_id=$1`, [I]));
   const v1 = await db.query(`update produccion.planes_rodaje set version = 2 where idea_id=$1 and version=1 returning 1`, [I]);
   const v2 = await db.query(`update produccion.planes_rodaje set version = 2 where idea_id=$1 and version=1 returning 1`, [I]);
@@ -3962,6 +3966,160 @@ console.log("\n▶ 0105 — plan de rodaje");
   await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[M, E, L1, L2]]);
   await db.query(`delete from produccion.profiles where id::text like 'aaaaaaaa-0105-%'`);
   await db.query(`update produccion.track_members set active=true where id = any($1::uuid[])`, [otrosMasters]);
+}
+
+// ── 0109: clientes a medida, cimientos (divisiones, ajustes, equipo, tamaños) ──
+console.log("\n▶ 0109 — clientes a medida: cimientos");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  // En PGlite DiDi se siembra DESPUÉS de las migraciones: el relleno se corre aquí, igual que en vivo.
+  await db.query(`select produccion._rellenar_cliente_didi()`);
+  await db.query(`select produccion._rellenar_cliente_didi()`); // idempotente
+
+  const divs = await q(`select slug, nombre, entra_produccion, legacy_track::text as lt from produccion.divisiones where client_id=$1 order by orden`, [DIDI]);
+  eq("DiDi tiene dos divisiones: Real y Normal", divs.map((d) => d.nombre).join(","), "Real,Normal");
+  ok("sólo Real entra a Producción", divs[0].entra_produccion && !divs[1].entra_produccion);
+  eq("el puente al enum viejo", divs.map((d) => d.lt).join(","), "real,normal");
+  const [REAL, NORMAL] = (await q(`select id from produccion.divisiones where client_id=$1 order by orden`, [DIDI])).map((r) => r.id);
+
+  const aj = (await q(`select * from produccion.cliente_ajustes where client_id=$1`, [DIDI]))[0];
+  eq("prefijo del brief de DiDi", aj.prefijo_brief, "DIDI");
+  eq("plataformas con regla de DiDi", aj.plataformas_con_regla.join(","), "GG,FB,TT");
+  ok("DiDi: hoja sí, onboarding completo", aj.usa_hoja && aj.onboarding_completo);
+  eq("fórmula de DiDi: 11 piezas", aj.formula_nombre.length, 11);
+  eq("todos los clientes tienen ajustes",
+    await scalar(`select count(*)::int from produccion.clients c where not exists (select 1 from produccion.cliente_ajustes a where a.client_id=c.id)`), 0);
+
+  // Un cliente nuevo nace con ajustes vacíos y sin divisiones.
+  const QS = await scalar(`insert into produccion.clients (name, slug) values ('Quiksilver 0109','qs-0109') returning id`);
+  const ajQs = (await q(`select * from produccion.cliente_ajustes where client_id=$1`, [QS]))[0];
+  ok("cliente nuevo: fila de ajustes creada sola", !!ajQs);
+  ok("cliente nuevo: sin prefijo, sin onboarding, México", ajQs.prefijo_brief === null && !ajQs.onboarding_completo && ajQs.zona_horaria === "America/Mexico_City");
+  eq("cliente nuevo: 0 divisiones", await scalar(`select count(*)::int from produccion.divisiones where client_id=$1`, [QS]), 0);
+
+  // Tabla tamaño↔plataforma = brand.ts, letra por letra (contrato).
+  const tablas = await q(`select m.slug, t.tabla from produccion.cliente_tamanos t left join produccion.marcas m on m.id=t.marca_id where t.client_id=$1`, [DIDI]);
+  const por = Object.fromEntries(tablas.map((t) => [t.slug ?? "sin-marca", t.tabla]));
+  // jsonb reordena las llaves: se comparan con las llaves ordenadas (el orden de las listas sí cuenta).
+  const ordenar = (o) => (o && typeof o === "object" && !Array.isArray(o)
+    ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenar(o[k])])) : o);
+  const igual = (a, b) => a !== undefined && JSON.stringify(ordenar(a)) === JSON.stringify(ordenar(b));
+  ok("cliente_tamanos Card = brand.ts", igual(por.card, SIZE_PLATFORMS_POR_MARCA.Card));
+  ok("cliente_tamanos Préstamos = brand.ts", igual(por.prestamos, SIZE_PLATFORMS_POR_MARCA["Préstamos"]));
+  ok("cliente_tamanos sin marca = brand.ts", igual(por["sin-marca"], SIZE_PLATFORMS));
+
+  // Listas: todas de DiDi; las de un track van a su división, 'both' a ninguna.
+  eq("vocab sin dueño tras el relleno", await scalar(`select count(*)::int from produccion.vocab_terms where client_id is null`), 0);
+  eq("vocab real → división Real", await scalar(`select count(*)::int from produccion.vocab_terms where track='real' and division_id is distinct from $1`, [REAL]), 0);
+  eq("vocab normal → división Normal", await scalar(`select count(*)::int from produccion.vocab_terms where track='normal' and division_id is distinct from $1`, [NORMAL]), 0);
+  eq("vocab both → todas", await scalar(`select count(*)::int from produccion.vocab_terms where track='both' and division_id is not null`), 0);
+  const errCode = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.code ?? "error"; } };
+  eq("otro cliente puede tener su propio TT",
+    await errCode(`insert into produccion.vocab_terms (set, code, label_es, client_id) values ('plataforma','TT','TikTok',$1)`, [QS]), null);
+  eq("pero no dos TT en el mismo cliente (llave única)",
+    await errCode(`insert into produccion.vocab_terms (set, code, label_es, client_id) values ('plataforma','TT','TikTok',$1)`, [QS]), "23505");
+  const QS_DIV = await scalar(`insert into produccion.divisiones (client_id, nombre, slug) values ($1,'Surf','surf') returning id`, [QS]);
+  eq("el mismo código en una división y en «todas» convive",
+    await errCode(`insert into produccion.vocab_terms (set, code, label_es, client_id, division_id) values ('plataforma','TT','TikTok',$1,$2)`, [QS, QS_DIV]), null);
+  eq("una lista no puede apuntar a la división de otro cliente",
+    await errCode(`insert into produccion.vocab_terms (set, code, label_es, client_id, division_id) values ('plataforma','IG','Instagram',$1,$2)`, [QS, REAL]), "23503");
+
+  // Trabajo existente: division_id sigue a track en todas las filas de DiDi.
+  for (const t of ["ideas", "assets"]) {
+    ok(`hay ${t} de DiDi para comparar`, (await scalar(`select count(*)::int from produccion.${t} x join produccion.briefs b on b.id=x.brief_id where b.client_id=$1`, [DIDI])) > 0);
+    eq(`${t} de DiDi: division_id = su track`, await scalar(`
+      select count(*)::int from produccion.${t} x join produccion.briefs b on b.id=x.brief_id
+      join produccion.divisiones d on d.client_id=b.client_id and d.legacy_track=x.track
+      where b.client_id=$1 and x.division_id is distinct from d.id`, [DIDI]), 0);
+  }
+  eq("briefs de DiDi con track: division_id = su track", await scalar(`
+    select count(*)::int from produccion.briefs b join produccion.divisiones d on d.client_id=b.client_id and d.legacy_track=b.track
+    where b.client_id=$1 and b.division_id is distinct from d.id`, [DIDI]), 0);
+
+  // El relleno no toca updated_at ni dispara triggers (los apaga): se borra una división a mano,
+  // se anota updated_at y se vuelve a rellenar.
+  const Iviejo = await scalar(`select i.id from produccion.ideas i join produccion.briefs b on b.id=i.brief_id where b.client_id=$1 limit 1`, [DIDI]);
+  await db.query(`update produccion.ideas set division_id=null where id=$1`, [Iviejo]);
+  const antes = await scalar(`select updated_at::text from produccion.ideas where id=$1`, [Iviejo]);
+  await db.query(`select produccion._rellenar_cliente_didi()`);
+  ok("el relleno repone la división", (await scalar(`select division_id from produccion.ideas where id=$1`, [Iviejo])) !== null);
+  eq("y no mueve updated_at", await scalar(`select updated_at::text from produccion.ideas where id=$1`, [Iviejo]), antes);
+  eq("y deja los triggers encendidos", await scalar(`select count(*)::int from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='produccion' and c.relname in ('briefs','ideas','assets','staged_rows') and not t.tgisinternal and t.tgenabled='D'`), 0);
+  // Y no pisa ajustes ya editados.
+  await db.query(`update produccion.cliente_ajustes set usa_hoja=false where client_id=$1`, [DIDI]);
+  await db.query(`select produccion._rellenar_cliente_didi()`);
+  eq("el relleno no pisa un ajuste editado", await scalar(`select usa_hoja from produccion.cliente_ajustes where client_id=$1`, [DIDI]), false);
+  await db.query(`update produccion.cliente_ajustes set usa_hoja=true where client_id=$1`, [DIDI]);
+
+  // Puente en filas nuevas y cambios de track.
+  const B = await scalar(`insert into produccion.briefs (client_id, code, title, track) values ($1,'T0109','Prueba 0109','normal') returning id`, [DIDI]);
+  eq("brief nuevo de DiDi: su división sale del track", await scalar(`select division_id from produccion.briefs where id=$1`, [B]), NORMAL);
+  const F = await scalar(`insert into produccion.idea_families (brief_id, letter) values ($1,'Z') returning id`, [B]);
+  const I = await scalar(`insert into produccion.ideas (family_id, brief_id, variant_number, track, naming_kind) values ($1,$2,1,'normal','normal') returning id`, [F, B]);
+  eq("idea nueva de DiDi: división Normal", await scalar(`select division_id from produccion.ideas where id=$1`, [I]), NORMAL);
+  await db.query(`update produccion.ideas set track='real' where id=$1`, [I]);
+  eq("cambia el track → cambia la división", await scalar(`select division_id from produccion.ideas where id=$1`, [I]), REAL);
+  const A = await scalar(`insert into produccion.assets (idea_id, brief_id, naming_kind, naming_base, tamano_code, plataforma_code, idea_code, mes_code, track)
+    values ($1,$2,'normal','PRUEBA0109','9:16','FB','Z1','DIC26','normal') returning id`, [I, B]);
+  eq("archivo nuevo de DiDi: su división sale del track", await scalar(`select division_id from produccion.assets where id=$1`, [A]), NORMAL);
+  eq("una división escrita a propósito se respeta (no la pisa el track)",
+    await scalar(`insert into produccion.ideas (family_id, brief_id, variant_number, track, naming_kind, division_id) values ($1,$2,2,'real','normal',$3) returning division_id`, [F, B, NORMAL]), NORMAL);
+  eq("una idea no puede llevar la división de otro cliente",
+    await errCode(`update produccion.ideas set division_id=$2 where id=$1`, [I, QS_DIV]), "23503");
+  const Bq = await scalar(`insert into produccion.briefs (client_id, code, title, track) values ($1,'T0109Q','Prueba QS','normal') returning id`, [QS]);
+  eq("cliente sin esa división: el puente no inventa una", await scalar(`select division_id from produccion.briefs where id=$1`, [Bq]), null);
+  const Fq = await scalar(`insert into produccion.idea_families (brief_id, letter) values ($1,'Z') returning id`, [Bq]);
+  eq("idea de otro cliente con su propia división: se respeta aunque track diga 'real'",
+    await scalar(`insert into produccion.ideas (family_id, brief_id, variant_number, division_id) values ($1,$2,1,$3) returning division_id`, [Fq, Bq, QS_DIV]), QS_DIV);
+  await db.query(`update produccion.ideas set brief_id=$2, family_id=$3, variant_number=5 where id=$1`, [I, Bq, Fq]);
+  eq("una idea que se muda a otro cliente suelta la división ajena", await scalar(`select division_id from produccion.ideas where id=$1`, [I]), null);
+  const S = await scalar(`insert into produccion.staged_rows (client_id, source_tab, source_row, track, natural_key, row_hash, data) values ($1,'Normal (Prueba)',1,'normal','k0109','h','{}') returning id`, [DIDI]);
+  eq("fila del sync de DiDi: su división sale del track", await scalar(`select division_id from produccion.staged_rows where id=$1`, [S]), NORMAL);
+
+  // Equipo de DiDi = quién es asignable HOY según roles.ts (puedeSerLead / puedeSerEspecialista),
+  // sin admin/master (globales). Se calcula con las funciones de la app, no con la regla del SQL.
+  const esperadoDe = async () => (await q(`select id, role, rama, active, track::text as track, tracks::text[] as tracks from produccion.track_members`))
+    .filter((m) => m.role !== "admin" && m.role !== "master")
+    .flatMap((m) => ["real", "normal"].filter((t) => puedeSerLead(m, t) || puedeSerEspecialista(m, t))
+      .map((t) => `${m.id}|${t === "real" ? REAL : NORMAL}|${puedeSerLead(m, t)}`))
+    .sort();
+  const equipo = async () => (await q(`select member_id, division_id, es_lead from produccion.cliente_equipo where client_id=$1`, [DIDI]))
+    .map((r) => `${r.member_id}|${r.division_id}|${r.es_lead}`).sort();
+  const filasDe = async (id) => (await q(`select division_id, es_lead from produccion.cliente_equipo where member_id=$1`, [id]))
+    .map((r) => `${r.division_id === REAL ? "R" : "N"}${r.es_lead ? "-lead" : ""}`).sort().join(",");
+  // Casos que el equipo sembrado no trae: inactivo, rama Producción, otro rol.
+  const Minac = await scalar(`insert into produccion.track_members (name, track, role, active) values ('Inactivo 0109','real','creative',false) returning id`);
+  const Mprod = await scalar(`insert into produccion.track_members (name, track, role, rama) values ('Produccion 0109','real','creative','produccion') returning id`);
+  const esperado = await esperadoDe();
+  ok("hay equipo de DiDi para comparar", esperado.length > 0, `(${esperado.length})`);
+  eq("cliente_equipo de DiDi = asignables según roles.ts", JSON.stringify(await equipo()), JSON.stringify(esperado));
+  eq("inactivo: sin filas", await filasDe(Minac), "");
+  eq("rama Producción: sin filas", await filasDe(Mprod), "");
+  await db.query(`update produccion.track_members set active=true where id=$1`, [Minac]);
+  eq("al reactivarlo entra a su división", await filasDe(Minac), "R");
+  await db.query(`update produccion.track_members set rama='creativo' where id=$1`, [Mprod]);
+  eq("al pasar a Creativo entra a su división", await filasDe(Mprod), "R");
+  const Mx = await scalar(`insert into produccion.track_members (name, track, role) values ('Equipo 0109','normal','lead') returning id`);
+  eq("persona nueva de DiDi: entra a su división como lead", await filasDe(Mx), "N-lead");
+  await db.query(`update produccion.track_members set tracks='{normal,real}', role='creative' where id=$1`, [Mx]);
+  eq("le dan las dos divisiones y deja de ser lead", await filasDe(Mx), "N,R");
+  await db.query(`update produccion.track_members set active=false where id=$1`, [Mx]);
+  eq("al desactivarla sale del equipo", await filasDe(Mx), "");
+  await db.query(`update produccion.track_members set active=true, role='admin', track=null, tracks=null where id=$1`, [Mx]);
+  eq("pasa a admin: sin filas (es global)", await filasDe(Mx), "");
+  eq("y el equipo entero sigue = roles.ts", JSON.stringify(await equipo()), JSON.stringify(await esperadoDe()));
+
+  // (Los permisos de las tablas nuevas se prueban arriba, en el bloque 0084/0098, antes de que
+  // las pruebas le re-concedan todo a `authenticated`.)
+
+  await db.query(`delete from produccion.staged_rows where id=$1`, [S]);
+  await db.query(`delete from produccion.assets where id=$1`, [A]);
+  await db.query(`delete from produccion.ideas where brief_id = any($1::uuid[])`, [[B, Bq]]);
+  await db.query(`delete from produccion.idea_families where id = any($1::uuid[])`, [[F, Fq]]);
+  await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [[B, Bq]]);
+  await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[Mx, Minac, Mprod]]);
+  await db.query(`delete from produccion.clients where id=$1`, [QS]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
