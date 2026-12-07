@@ -1,5 +1,11 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-07 — Clientes a medida, fase 1: cimientos en la base (rama feat/clientes-a-medida, 0109 APLICADA, sin código nuevo en vivo)
+**Qué cambió:** la base ya tiene divisiones, ajustes, equipo y tabla tamaño↔plataforma por cliente, y division_id en briefs/ideas/assets/staged_rows/vocab_terms. DiDi rellenado (Real/Normal, prefijo DIDI, hoja, tablas de brand.ts, equipo según roles.ts); Quiksilver con ajustes vacíos. Nada de la app lo lee todavía.
+**Por qué:** Quiksilver (2º cliente) llega y la app trataba todo como DiDi. Pedro: ajustes por cliente en la base, onboarding que los pregunta (lo contesta un admin), divisiones propias por cliente (Real/Normal sólo DiDi), equipo por cliente, fórmula de nombre en el onboarding, hoja opcional. PEDRO_OVERRIDE: «not all clients are the same».
+**Pruebas:** test:db 1055/0 · revisión Opus + Sonnet (7 serios arreglados) · ensayo en vivo con RAISE (todo con división, updated_at y nombres sin cambio) · aplicada y comprobada en la base.
+**Pick up next:** F2 (Nuevo brief con las listas del cliente); preguntar a Pedro qué lista de DiDi gana (duraciones 10-15s/20-30s; 1.91:1). Plan de 9 fases en tasks/todo.md de esta rama.
+
 ## 2026-12-04 — PDF del plan: Props y Vestuario en su columna, cede la locación (main 6e7cb24, SIN migración, EN VIVO)
 **Qué cambió:** en el PDF la lista de Props y Vestuario ya no se va abajo con «Ver abajo» (salvo más de 30 renglones); su columna tiene mínimo 130 pt y crece; la locación cede de 25 % hasta 96 pt. Las horas del llamado no se parten.
 **Por qué:** corrección de Pedro (3ª vez): la regla estaba en la pantalla pero no en el PDF. PEDRO_OVERRIDE en lessons.md.
