@@ -9,7 +9,7 @@
 // list de aquí, para que capturar-a-mano y capturar-del-sheet nunca discrepen.
 
 import { buildFilename, namingKindForTipo } from "./filename.ts";
-import { tablaTamanos, type Platform } from "./brand.ts";
+import type { ReglasTamano } from "./formulario-cliente.ts";
 import { missingRequired } from "./required.ts";
 import type { SheetColumn, SheetRow } from "./sheet-sync.ts";
 import type { Track } from "./vocab.ts";
@@ -59,20 +59,21 @@ export function splitIdeaCode(raw: string): { letter: string; variant: number } 
 }
 
 // ── Validez tamaño × plataforma (mismo criterio que el preview del intake) ──
-// Sólo GG/FB/TT tienen reglas documentadas; EC o un valor tecleado son casos
-// raros que quedan ABIERTOS (pueden ser cualquier cosa).
-const RULED_PLATFORMS = new Set(["GG", "FB", "TT"]);
-
+// Las reglas son DEL CLIENTE (cliente_tamanos + plataformas_con_regla); el import
+// del sheet pasa REGLAS_DIDI de brand.ts. Una plataforma sin regla (DiDi: EC) o un
+// tamaño que la tabla no conoce (2736 x 1260, uno tecleado) quedan ABIERTOS.
 export function isAllowed(
   media: "video" | "static",
   size: string,
   plat: string,
-  marca?: string | null,
+  marca: string | null | undefined,
+  reglas: ReglasTamano,
 ): boolean {
-  if (!RULED_PLATFORMS.has(plat)) return true; // EC / custom → abierto
-  const allowed = tablaTamanos(marca)[media]?.[size];
-  if (!allowed) return true; // tamaño desconocido (2736 x 1260, custom) → abierto
-  return allowed.includes(plat as Platform);
+  if (!reglas.conRegla.includes(plat)) return true;
+  const tabla = reglas.porMarca[fold(marca ?? "")] ?? reglas.base;
+  const allowed = tabla?.[media]?.[size];
+  if (!allowed) return true;
+  return allowed.includes(plat);
 }
 
 // ── El borrador de una tarea, tal cual lo edita el BriefBuilder ──
@@ -101,7 +102,8 @@ export type TaskDraft = {
 
 /** Lo que vive en el ENCABEZADO del brief (no por tarjeta). */
 export type BriefHeader = {
-  track: Track;
+  /** La división del cliente (null si el cliente no tiene divisiones). El track sale de ella. */
+  divisionId: string | null;
   title: string; // requerido — briefs.title es NOT NULL
   briefName: string;
   mes: string; // alimenta mes_code en cada tarea
@@ -187,7 +189,7 @@ export type AssetCombo = { tamano_code: string; plataforma_code: string; duracio
  * archivos) devuelven []. WYSIWYG: esto alimenta el conteo del preview Y las
  * filas de assets que crea el RPC — nunca pueden discrepar.
  */
-export function combosDeTarjeta(t: TaskDraft): AssetCombo[] {
+export function combosDeTarjeta(t: TaskDraft, reglas: ReglasTamano): AssetCombo[] {
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   // Copies no generan archivos (un copy es texto: ni proporción ni archivo).
@@ -201,7 +203,7 @@ export function combosDeTarjeta(t: TaskDraft): AssetCombo[] {
   const out: AssetCombo[] = [];
   for (const size of t.tamano.map(cleanSize).filter(Boolean)) {
     for (const plat of t.plataforma) {
-      if (!isAllowed(media, size, plat, first(t.marca))) continue;
+      if (!isAllowed(media, size, plat, first(t.marca), reglas)) continue;
       for (const dur of durs) {
         out.push({ tamano_code: size, plataforma_code: plat, duracion_code: dur });
       }
@@ -211,13 +213,13 @@ export function combosDeTarjeta(t: TaskDraft): AssetCombo[] {
 }
 
 /** Los nombres de archivo que se verán/crearán para una tarjeta (para el preview). */
-export function nombresDeTarjeta(t: TaskDraft, mes: string): string[] {
+export function nombresDeTarjeta(t: TaskDraft, mes: string, reglas: ReglasTamano): string[] {
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
   const mesToken = mes ? `${mes.toUpperCase()}26` : "";
   const version = Number(t.version.replace(/\D/g, "")) || 1;
-  return combosDeTarjeta(t).map((c) =>
+  return combosDeTarjeta(t, reglas).map((c) =>
     buildFilename({
       kind,
       base: t.naming,
@@ -264,6 +266,7 @@ type Resuelto = {
   vocab: { set: string; code: string; label_es: string; track: string }[];
   memberIdPorNombre: Map<string, string>; // fold(name) → id (ya filtrado por track)
   marcaIdPorNombre: Map<string, string>; // fold(name) → id
+  reglas: ReglasTamano; // tabla tamaño↔plataforma del cliente
 };
 
 const nn = (s: string): string | null => (s.trim() ? s.trim() : null);
@@ -298,7 +301,7 @@ export function construirTarea(t: TaskDraft, track: Track, r: Resuelto): TaskPay
     peloteo_raw: nn(t.peloteo),
     trend: nn(t.referencias),
     member_ids: memberIds,
-    assets: combosDeTarjeta(t),
+    assets: combosDeTarjeta(t, r.reglas),
   };
 }
 

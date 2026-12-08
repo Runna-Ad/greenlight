@@ -8,6 +8,8 @@ import { bucketPortal, ESTADOS_PORTAL, estadoBriefPanel, DIAS_COMPLETADO_EN_PANE
 import { encabezadoPlano } from "../src/lib/plantilla.ts";
 import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
 import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
+import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
+import { opciones, entradas, ejemplo, unirConO, codigoBrief, divisionesConBrief, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
 import { evaluarEquipo, atribuirAutor } from "../src/lib/evaluacion.ts";
 import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo } from "../src/lib/roles.ts";
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
@@ -715,15 +717,15 @@ eq("normalizar recorta espacios", normalizarDuracion("  20-30s  "), "20-30s");
 
 // combosDeTarjeta — WYSIWYG del preview y de los assets
 const video = draft({ tipoAsset: ["RP Video"], tamano: ["9:16", "1:1"], plataforma: ["GG", "FB"] });
-eq("video 2 tamaños × 2 plataformas válidas → 4 combos", combosDeTarjeta(video).length, 4);
-eq("video sin duración → combo con duracion_code vacío", combosDeTarjeta(video)[0].duracion_code, "");
+eq("video 2 tamaños × 2 plataformas válidas → 4 combos", combosDeTarjeta(video, REGLAS_DIDI).length, 4);
+eq("video sin duración → combo con duracion_code vacío", combosDeTarjeta(video, REGLAS_DIDI)[0].duracion_code, "");
 const copies = draft({ tipoAsset: ["Copies"], tamano: ["9:16"], plataforma: ["GG"] });
-eq("Copies no genera archivos → 0 combos", combosDeTarjeta(copies).length, 0);
+eq("Copies no genera archivos → 0 combos", combosDeTarjeta(copies, REGLAS_DIDI).length, 0);
 const staticBad = draft({ tipoAsset: ["Images"], tamano: ["4:5"], plataforma: ["TT"] });
-eq("estático 4:5×TT no es válido → 0 combos", combosDeTarjeta(staticBad).length, 0);
+eq("estático 4:5×TT no es válido → 0 combos", combosDeTarjeta(staticBad, REGLAS_DIDI).length, 0);
 
 // Reglas DiDi por línea (2026-11-12): un archivo por plataforma, sólo las que lleva el tamaño.
-const platsDe = (d) => combosDeTarjeta(d).map((c) => `${c.tamano_code}:${c.plataforma_code}`).sort().join(" ");
+const platsDe = (d) => combosDeTarjeta(d, REGLAS_DIDI).map((c) => `${c.tamano_code}:${c.plataforma_code}`).sort().join(" ");
 const todas = ["FB", "TT", "GG"];
 eq(
   "video Préstamos → 1:1 GG · 9:16 FB TT GG · 4:5 FB · 16:9 GG",
@@ -758,21 +760,21 @@ const videoDur = draft({
   tipoAsset: ["RP Video"], tamano: ["9:16", "1:1"], plataforma: ["GG", "FB"],
   duracion: ["15-30s", "40s"],
 });
-eq("video 2×2 × 2 duraciones → 8 combos", combosDeTarjeta(videoDur).length, 8);
+eq("video 2×2 × 2 duraciones → 8 combos", combosDeTarjeta(videoDur, REGLAS_DIDI).length, 8);
 ok(
   "cada combo lleva su duracion_code",
-  combosDeTarjeta(videoDur).filter((c) => c.duracion_code === "40s").length === 4 &&
-    combosDeTarjeta(videoDur).filter((c) => c.duracion_code === "15-30s").length === 4,
+  combosDeTarjeta(videoDur, REGLAS_DIDI).filter((c) => c.duracion_code === "40s").length === 4 &&
+    combosDeTarjeta(videoDur, REGLAS_DIDI).filter((c) => c.duracion_code === "15-30s").length === 4,
 );
 // El estático NO se despliega por duración (una imagen no dura). EC es una
 // plataforma abierta (sin regla de tamaño), así el combo existe sí o sí.
 const staticDur = draft({
   tipoAsset: ["Images"], tamano: ["9:16"], plataforma: ["EC"], duracion: ["15-30s", "40s"],
 });
-eq("estático ignora duraciones → 1 combo", combosDeTarjeta(staticDur).length, 1);
-eq("estático → duracion_code vacío", combosDeTarjeta(staticDur)[0].duracion_code, "");
+eq("estático ignora duraciones → 1 combo", combosDeTarjeta(staticDur, REGLAS_DIDI).length, 1);
+eq("estático → duracion_code vacío", combosDeTarjeta(staticDur, REGLAS_DIDI)[0].duracion_code, "");
 // nombresDeTarjeta despliega un nombre por combo, y la duración entra en el token.
-const nombres = nombresDeTarjeta(videoDur, "AUG");
+const nombres = nombresDeTarjeta(videoDur, "AUG", REGLAS_DIDI);
 eq("fan-out → 8 nombres", nombres.length, 8);
 ok("un nombre lleva el token 40S", nombres.some((n) => n.includes("_40S_")));
 ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")));
@@ -790,6 +792,7 @@ const resuelto = {
   vocab: [{ set: "formato", code: "STOCK", label_es: "Stock", track: "normal" }],
   memberIdPorNombre: new Map([["vero", "mem-vero"]]),
   marcaIdPorNombre: new Map([["card", "marca-card"]]),
+  reglas: REGLAS_DIDI,
 };
 const src = draft({
   numIdea: "A3", naming: "SPAPX", tipoAsset: ["Normal Video"], formato: ["Stock"],
@@ -803,6 +806,63 @@ eq("construirTarea → member resuelto", JSON.stringify(payload.member_ids), JSO
 eq("construirTarea → formato label→code", payload.formato_code, "STOCK");
 eq("construirTarea → naming_kind normal", payload.naming_kind, "normal");
 eq("construirTarea → 1 combo (9:16×TT válido)", payload.assets.length, 1);
+
+// ── 0110: reglas tamaño↔plataforma del CLIENTE (no fijas de DiDi) ──
+// Las reglas tal como las arma leerFormularioCliente desde cliente_tamanos de DiDi
+// (test-db prueba que esa tabla = brand.ts): mismo resultado que REGLAS_DIDI.
+const reglasBaseDiDi = {
+  porMarca: { card: SPM_DIDI.Card, prestamos: SPM_DIDI["Préstamos"] },
+  base: SP_DIDI,
+  conRegla: ["GG", "FB", "TT"],
+};
+{
+  const casos = [];
+  for (const tipo of ["RP Video", "Images"]) for (const marca of ["Card", "Préstamos", ""]) {
+    casos.push(draft({ tipoAsset: [tipo], marca: marca ? [marca] : [], tamano: ["1:1", "9:16", "4:5", "16:9", "1.91:1", "2736 x 1260"], plataforma: ["GG", "FB", "TT", "EC"] }));
+  }
+  const firma = (d, r) => combosDeTarjeta(d, r).map((c) => `${c.tamano_code}:${c.plataforma_code}`).sort().join(" ");
+  ok("DiDi: reglas de la base = reglas de brand.ts (6 casos)", casos.every((d) => firma(d, reglasBaseDiDi) === firma(d, REGLAS_DIDI)));
+  // Otro cliente con OTRA tabla: el formulario obedece a ESA tabla, no a la de DiDi.
+  const reglasOtro = { porMarca: {}, base: { video: { "9:16": ["IG"] }, static: {} }, conRegla: ["IG", "GG"] };
+  const d = draft({ tipoAsset: ["RP Video"], tamano: ["9:16", "1:1"], plataforma: ["IG", "GG"] });
+  eq("otro cliente: 9:16 sólo IG, GG abierto en 1:1 (tamaño sin regla)", firma(d, reglasOtro), "1:1:GG 1:1:IG 9:16:IG");
+  eq("sin plataformas con regla: todo abierto", firma(d, { porMarca: {}, base: null, conRegla: [] }), "1:1:GG 1:1:IG 9:16:GG 9:16:IG");
+  eq("marca con acentos/mayúsculas encuentra su tabla",
+    firma(draft({ tipoAsset: ["RP Video"], marca: ["PRÉSTAMOS"], tamano: ["1:1"], plataforma: ["GG", "FB"] }), reglasBaseDiDi), "1:1:GG");
+}
+
+// ── 0110: helpers del formulario por cliente ──
+{
+  const form = {
+    listas: [
+      { set: "tipo", code: "RP", label: "RP Video", divisionId: "R" },
+      { set: "tipo", code: "IMG", label: "Images", divisionId: null },
+      { set: "tipo", code: "NV", label: "Normal Video", divisionId: "N" },
+      { set: "tamano", code: "1X1", label: "1:1", divisionId: null },
+    ],
+    divisiones: [
+      { id: "R", nombre: "Real", slug: "real", descripcion: null, track: "real" },
+      { id: "N", nombre: "Normal", slug: "normal", descripcion: null, track: "normal" },
+      { id: "X", nombre: "Surf", slug: "surf", descripcion: null, track: null },
+    ],
+    ejemplos: { naming: "SPAPVOYTOURISM" },
+  };
+  eq("opciones de Real = las suyas + las de todas", opciones(form, "tipo", "R").join(","), "RP Video,Images");
+  eq("opciones de Normal no traen las de Real", opciones(form, "tipo", "N").join(","), "Images,Normal Video");
+  eq("cliente sin división: sólo las de todas", opciones(form, "tipo", null).join(","), "Images");
+  eq("entradas guardan el código", entradas(form, "tamano", "R")[0].code, "1X1");
+  eq("ejemplo propio del cliente", ejemplo(form, "naming"), "SPAPVOYTOURISM");
+  eq("sin ejemplo propio → neutro (nada de DiDi)", ejemplo(form, "selling_points"), EJEMPLOS_NEUTROS.selling_points);
+  ok("los ejemplos neutros no mencionan DiDi ni cashback", !/didi|cashback|spap/i.test(Object.values(EJEMPLOS_NEUTROS).join(" ")));
+  eq("sólo las divisiones con Real/Normal capturan briefs (hasta F5)", divisionesConBrief(form).map((d) => d.id).join(","), "R,N");
+  eq("unirConO 2", unirConO(["Real", "Normal"]), "Real o Normal");
+  eq("unirConO 3", unirConO(["A", "B", "C"]), "A, B o C");
+  eq("unirConO 1", unirConO(["Solo"]), "Solo");
+  eq("código DiDi idéntico al de antes", codigoBrief("DIDI", "didi", "aug", { slug: "real" }), "DIDI-AUG-REAL");
+  eq("código sin mes", codigoBrief("DIDI", "didi", " ", { slug: "normal" }), "DIDI-BRIEF-NORMAL");
+  eq("código sin división", codigoBrief("QS", "quiksilver", "DEC", null), "QS-DEC");
+  eq("código sin prefijo usa el slug", codigoBrief(null, "quik-silver", "DEC", null), "QUIKSILV-DEC");
+}
 
 // camposLlenos — el multi-copy sólo ofrece campos con valor
 const llenos = camposLlenos(draft({ naming: "SPAPX", tamano: ["9:16"], concepto: "" }));

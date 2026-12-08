@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { TRACK_HINT, TRACK_LABEL, PLACEHOLDER, type Track } from "@/lib/vocab";
+import { divisionesConBrief, ejemplo, unirConO, type FormularioCliente } from "@/lib/formulario-cliente";
 import {
   combosDeTarjeta,
   faltantesDraft,
@@ -36,11 +36,22 @@ const clone = <T,>(v: T): T => (Array.isArray(v) ? ([...v] as T) : v);
 // Tope para "Agregar varias": evita que un click cree cientos de tarjetas en blanco.
 const MAX_BULK = 50;
 
-export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMember[] }) {
+export function BriefBuilder({
+  cliente,
+  pool,
+  form,
+}: {
+  cliente: string;
+  pool: PoolMember[];
+  /** Divisiones, listas, reglas y ejemplos de ESTE cliente (leerFormularioCliente). */
+  form: FormularioCliente;
+}) {
   const router = useRouter();
+  // La página sólo dibuja el formulario si hay al menos una (hasta F5: con Real/Normal).
+  const divisiones = divisionesConBrief(form);
 
   const [header, setHeader] = useState<BriefHeader>({
-    track: "real",
+    divisionId: divisiones[0]?.id ?? null,
     title: "",
     briefName: "",
     mes: "",
@@ -68,8 +79,8 @@ export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMem
   }, [tasks]);
 
   const totalEntregables = useMemo(
-    () => tasks.reduce((n, t) => n + combosDeTarjeta(t).length, 0),
-    [tasks],
+    () => tasks.reduce((n, t) => n + combosDeTarjeta(t, form.reglas).length, 0),
+    [tasks, form.reglas],
   );
 
   const ready = tasks.length > 0 && problemas.size === 0 && header.title.trim().length > 0;
@@ -83,10 +94,12 @@ export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMem
   }));
 
   // ── mutadores ──
-  const switchTrack = (track: Track) => {
-    if (track === header.track) return;
-    setHeader((h) => ({ ...h, track }));
-    // Asignación, Tipo de Asset y Formato tienen pools distintos por track.
+  const division = divisiones.find((d) => d.id === header.divisionId) ?? null;
+
+  const switchDivision = (divisionId: string) => {
+    if (divisionId === header.divisionId) return;
+    setHeader((h) => ({ ...h, divisionId }));
+    // Asignación, Tipo de Asset y Formato tienen pools distintos por división.
     setTasks((prev) => prev.map((t) => ({ ...t, asignacion: [], tipoAsset: [], formato: [] })));
   };
 
@@ -192,32 +205,44 @@ export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMem
 
       {/* ── Encabezado del brief (aplica a todas las tareas) ── */}
       <section className="gl-card mb-5 rounded-xl border border-border bg-card p-5">
-        <Label className="mb-2 block">¿Real o Normal?</Label>
-        <div className="flex flex-wrap gap-2">
-          {(["real", "normal"] as Track[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => switchTrack(t)}
-              aria-pressed={header.track === t}
-              className={cn(
-                "flex-1 min-w-[200px] rounded-lg border p-3 text-left transition-colors",
-                header.track === t ? "border-primary bg-primary/10" : "border-input hover:border-primary",
-              )}
-            >
-              <span className="flex items-center gap-2 font-semibold text-foreground">
-                {header.track === t && <Check className="size-4 text-primary" />}
-                {TRACK_LABEL[t]}
-              </span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{TRACK_HINT[t]}</span>
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Un brief es Real <em>o</em> Normal — cambia las opciones de Asignación, Tipo de Asset y Formato de todas las tareas.
-        </p>
+        {/* Selector de división: sólo si el cliente tiene más de una (con una, se guarda sola). */}
+        {divisiones.length > 1 && (
+          <div className="mb-4">
+            <Label className="mb-2 block">¿{unirConO(divisiones.map((d) => d.nombre))}?</Label>
+            <div className="flex flex-wrap gap-2">
+              {divisiones.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => switchDivision(d.id)}
+                  aria-pressed={header.divisionId === d.id}
+                  className={cn(
+                    "flex-1 min-w-[200px] rounded-lg border p-3 text-left transition-colors",
+                    header.divisionId === d.id ? "border-primary bg-primary/10" : "border-input hover:border-primary",
+                  )}
+                >
+                  <span className="flex items-center gap-2 font-semibold text-foreground">
+                    {header.divisionId === d.id && <Check className="size-4 text-primary" />}
+                    {d.nombre}
+                  </span>
+                  {d.descripcion && (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{d.descripcion}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {divisiones.length === 2 ? (
+                <>Un brief es {divisiones[0].nombre} <em>o</em> {divisiones[1].nombre}</>
+              ) : (
+                <>Un brief es de una sola división</>
+              )}{" "}
+              — cambia las opciones de Asignación, Tipo de Asset y Formato de todas las tareas.
+            </p>
+          </div>
+        )}
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <Label htmlFor="f-t-tulo-del-brief" className="mb-1 block">Título del brief</Label>
             <input id="f-t-tulo-del-brief"
@@ -232,7 +257,7 @@ export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMem
             <input id="f-brief-name"
               value={header.briefName}
               onChange={(e) => setHeader((h) => ({ ...h, briefName: e.target.value }))}
-              placeholder={PLACEHOLDER.brief_name}
+              placeholder={ejemplo(form, "brief_name")}
               className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
@@ -241,7 +266,7 @@ export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMem
             <input id="f-mes"
               value={header.mes}
               onChange={(e) => setHeader((h) => ({ ...h, mes: e.target.value }))}
-              placeholder={PLACEHOLDER.mes}
+              placeholder={ejemplo(form, "mes")}
               className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
@@ -280,7 +305,8 @@ export function BriefBuilder({ cliente, pool }: { cliente: string; pool: PoolMem
             key={t.id}
             task={t}
             index={i}
-            track={header.track}
+            division={division}
+            form={form}
             pool={pool}
             expanded={!!expanded[t.id]}
             onToggle={() => setExpanded((e) => ({ ...e, [t.id]: !e[t.id] }))}

@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { Lock, Settings2 } from "lucide-react";
 
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
@@ -6,6 +6,8 @@ import { ROLE_LABEL, canCreateBrief } from "@/lib/roles";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { BriefBuilder } from "@/components/intake/brief-builder";
 import { type PoolMember } from "@/components/intake/task-card";
+import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
+import { divisionesConBrief } from "@/lib/formulario-cliente";
 
 // Puerta propia: el especialista ahora VE /briefs (los bundles), pero capturar
 // un brief sigue siendo del lead. Sin esta puerta heredaría el permiso.
@@ -28,18 +30,49 @@ export default async function NuevoBriefPage({
     );
   }
 
+  if (!hasSupabase()) {
+    return <Aviso titulo="La base de datos no está configurada." />;
+  }
+  const db = supabaseAdmin();
+  const { data: client } = await db
+    .from("clients").select("id, name").eq("slug", cliente).maybeSingle<{ id: string; name: string }>();
+  if (!client) return <Aviso titulo={`Cliente «${cliente}» no encontrado.`} />;
+
+  // Divisiones, listas, marcas, tabla de tamaños, prefijo y ejemplos de ESTE cliente.
+  // La misma lectura que usa crearBrief para validar.
+  const form = await leerFormularioCliente(db, client.id);
+
+  // Hasta la fase 5 quién ve y quién recibe una tarea sale de Real/Normal: un cliente
+  // sin eso (o sin listas todavía) no captura briefs. Se dice qué falta, sin formulario.
+  if (!divisionesConBrief(form).length || !form.marcas.length) {
+    return (
+      <Aviso
+        titulo={`Todavía no se pueden capturar briefs de ${client.name}.`}
+        detalle="Falta terminar su configuración: sus listas (marcas, tipos, tamaños…) y su equipo. Eso se llena en el onboarding de Admin › Clientes, que es lo siguiente que se construye."
+      />
+    );
+  }
+
   // Pool VIVO del roster. Quién es asignable a CADA track lo decide `puedeSerAsignado`
   // (lib/roles) en el picker — la misma regla que el tablero y el gate del servidor:
   // grant multi-track, y admin/master pueden ser lead (Pedro 2026-09-01). `tracks` es
   // obligatorio en el select (sin él el grant no cuenta). (reap 2026-09-02, sweep C1)
-  const { data: poolRows } = hasSupabase()
-    ? await supabaseAdmin()
-        .from("track_members")
-        .select("name, color, track, tracks, role, rama")
-        .eq("active", true)
-        .order("name")
-    : { data: [] };
+  const { data: poolRows } = await db
+    .from("track_members")
+    .select("name, color, track, tracks, role, rama")
+    .eq("active", true)
+    .order("name");
   const pool = (poolRows ?? []) as PoolMember[];
 
-  return <BriefBuilder cliente={cliente} pool={pool} />;
+  return <BriefBuilder cliente={cliente} pool={pool} form={form} />;
+}
+
+function Aviso({ titulo, detalle }: { titulo: string; detalle?: string }) {
+  return (
+    <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
+      <Settings2 className="mx-auto size-5 text-muted-foreground" />
+      <p className="mt-3 text-sm font-medium text-foreground">{titulo}</p>
+      {detalle && <p className="mt-1.5 text-sm text-muted-foreground">{detalle}</p>}
+    </div>
+  );
 }

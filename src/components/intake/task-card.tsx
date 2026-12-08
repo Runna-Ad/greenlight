@@ -6,18 +6,14 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { ChipSelect } from "./chip-select";
 import { CopyFieldButton, MultiCopyButton, type PickCard } from "./copy-to-picker";
+import type { Track } from "@/lib/vocab";
 import {
-  DURACION,
-  FORMATO,
-  GENERO,
-  MARCA,
-  PLACEHOLDER,
-  PLATAFORMA,
-  PLATAFORMA_LABEL,
-  TAMANO,
-  TIPO_ASSET,
-  type Track,
-} from "@/lib/vocab";
+  ejemplo,
+  entradas,
+  opciones,
+  type DivisionForm,
+  type FormularioCliente,
+} from "@/lib/formulario-cliente";
 import { camposLlenos, combosDeTarjeta, nombresDeTarjeta, type TaskDraft } from "@/lib/intake-crear";
 import { puedeSerAsignado } from "@/lib/roles";
 
@@ -36,7 +32,8 @@ export type PoolMember = { name: string; color: string; track: Track | null; tra
 export function TaskCard({
   task,
   index,
-  track,
+  division,
+  form,
   pool,
   expanded,
   onToggle,
@@ -54,7 +51,10 @@ export function TaskCard({
 }: {
   task: TaskDraft;
   index: number;
-  track: Track;
+  /** La división elegida en el encabezado del brief (null = cliente sin divisiones). */
+  division: DivisionForm | null;
+  /** Listas, reglas y ejemplos del cliente (leerFormularioCliente). */
+  form: FormularioCliente;
   /** Pool VIVO de asignables (lead + creative) por track — reemplaza vocab.ts. */
   pool: PoolMember[];
   expanded: boolean;
@@ -71,8 +71,13 @@ export function TaskCard({
   blocked?: string[];
   ideaRepetida?: boolean;
 }) {
-  const combos = combosDeTarjeta(task);
-  const nombres = nombresDeTarjeta(task, mes);
+  const combos = combosDeTarjeta(task, form.reglas);
+  const nombres = nombresDeTarjeta(task, mes, form.reglas);
+  const divId = division?.id ?? null;
+  // Hasta la fase 5 quién es asignable sale de Real/Normal (la página sólo dibuja
+  // el formulario para divisiones que lo tienen).
+  const track = division?.track as Track;
+  const plataformas = entradas(form, "plataforma", divId);
   const titulo = task.numIdea.trim() || `Tarea ${index + 1}`;
   const hasProblem = (blocked && blocked.length > 0) || ideaRepetida;
 
@@ -172,9 +177,9 @@ export function TaskCard({
           {/* Identidad */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <TextField label="# Idea" value={task.numIdea} onChange={(v) => onText("numIdea", v.toUpperCase())} placeholder="A1 · su identidad" mono />
-            <TextField label="Naming" value={task.naming} onChange={(v) => onText("naming", v.toUpperCase())} placeholder={PLACEHOLDER.naming} mono copy={copyBtn("naming", "Naming")} />
-            <TextField label="Versión" value={task.version} onChange={(v) => onText("version", v.toUpperCase())} placeholder={PLACEHOLDER.version} mono copy={copyBtn("version", "Versión")} />
-            {chip("marca", "Marca", MARCA)}
+            <TextField label="Naming" value={task.naming} onChange={(v) => onText("naming", v.toUpperCase())} placeholder={ejemplo(form, "naming")} mono copy={copyBtn("naming", "Naming")} />
+            <TextField label="Versión" value={task.version} onChange={(v) => onText("version", v.toUpperCase())} placeholder={ejemplo(form, "version")} mono copy={copyBtn("version", "Versión")} />
+            {chip("marca", "Marca", form.marcas)}
           </div>
 
           {/* Gente */}
@@ -183,23 +188,28 @@ export function TaskCard({
 
           {/* Especificaciones */}
           <div className="grid gap-4 sm:grid-cols-2">
-            {chip("tipoAsset", "Tipo de Asset", TIPO_ASSET[track])}
-            {chip("formato", "Formato", FORMATO[track])}
+            {chip("tipoAsset", "Tipo de Asset", opciones(form, "tipo", divId))}
+            {chip("formato", "Formato", opciones(form, "formato", divId))}
           </div>
-          {chip("plataforma", "Plataforma", PLATAFORMA.map((p) => ({ value: p, label: `${p} · ${PLATAFORMA_LABEL[p]}` })), { multi: true, hint: "EC = extra channel" })}
+          {chip(
+            "plataforma",
+            "Plataforma",
+            plataformas.map((p) => ({ value: p.code, label: p.label && p.label !== p.code ? `${p.code} · ${p.label}` : p.code })),
+            { multi: true, hint: plataformas.some((p) => p.code === "EC") ? "EC = extra channel" : undefined },
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            {chip("tamano", "Tamaño", TAMANO, { multi: true, hint: "Puede ser más de uno" })}
-            {chip("genero", "Género", GENERO)}
+            {chip("tamano", "Tamaño", opciones(form, "tamano", divId), { multi: true, hint: "Puede ser más de uno" })}
+            {chip("genero", "Género", opciones(form, "genero", divId))}
           </div>
-          {chip("duracion", "Duración", DURACION, { multi: true, hint: "Cada duración genera su propio nombre de archivo" })}
+          {chip("duracion", "Duración", opciones(form, "duracion", divId), { multi: true, hint: "Cada duración genera su propio nombre de archivo" })}
 
           {/* Contenido */}
-          <TextField label="Concepto" value={task.concepto} onChange={(v) => onText("concepto", v)} placeholder={PLACEHOLDER.concepto} copy={copyBtn("concepto", "Concepto")} />
+          <TextField label="Concepto" value={task.concepto} onChange={(v) => onText("concepto", v)} placeholder={ejemplo(form, "concepto")} copy={copyBtn("concepto", "Concepto")} />
           <div className="grid gap-4 sm:grid-cols-2">
             <AreaField label="Comentarios Leads" value={task.comentariosLeads} onChange={(v) => onText("comentariosLeads", v)} copy={copyBtn("comentariosLeads", "Comentarios Leads")} />
-            <AreaField label="Peloteo (notas)" value={task.peloteo} onChange={(v) => onText("peloteo", v)} placeholder={PLACEHOLDER.peloteo} copy={copyBtn("peloteo", "Peloteo")} />
-            <AreaField label="Selling Points" value={task.sellingPoints} onChange={(v) => onText("sellingPoints", v)} placeholder={PLACEHOLDER.selling_points} copy={copyBtn("sellingPoints", "Selling Points")} />
-            <AreaField label="Referencias" value={task.referencias} onChange={(v) => onText("referencias", v)} placeholder={PLACEHOLDER.referencias} copy={copyBtn("referencias", "Referencias")} />
+            <AreaField label="Peloteo (notas)" value={task.peloteo} onChange={(v) => onText("peloteo", v)} placeholder={ejemplo(form, "peloteo")} copy={copyBtn("peloteo", "Peloteo")} />
+            <AreaField label="Selling Points" value={task.sellingPoints} onChange={(v) => onText("sellingPoints", v)} placeholder={ejemplo(form, "selling_points")} copy={copyBtn("sellingPoints", "Selling Points")} />
+            <AreaField label="Referencias" value={task.referencias} onChange={(v) => onText("referencias", v)} placeholder={ejemplo(form, "referencias")} copy={copyBtn("referencias", "Referencias")} />
           </div>
 
           {/* Entregables (WYSIWYG con lo que se creará) */}

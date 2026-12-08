@@ -32,6 +32,7 @@ import { namingKindForTipo } from "./filename.ts";
 import { generatesFiles, missingRequired } from "./required.ts";
 import { list, cleanSize, labelToCode, splitIdeaCode, fold, isAllowed } from "./intake-crear.ts";
 import { claveDePaquete, fechaDeDateSort } from "./paquetes.ts";
+import { REGLAS_DIDI } from "./brand.ts";
 
 type Db = ReturnType<typeof supabaseAdmin>;
 
@@ -183,8 +184,9 @@ export async function ejecutarImport(
 
   // ── catálogos: 3 consultas fijas, no dependen de las filas ──
   // Sheet labels → filename tokens (see labelToCode).
+  // Sólo las listas de ESTE cliente (cada cliente tiene las suyas desde 0109).
   const { data: vocab } = await db
-    .from("vocab_terms").select("set, code, label_es, track");
+    .from("vocab_terms").select("set, code, label_es, track").eq("client_id", clientId);
   const V = (vocab ?? []) as Vocab[];
 
   // "Asignación" and "Marca" are columns the sheet always fills, and the import
@@ -588,7 +590,8 @@ export async function ejecutarImport(
     const media = namingKind === "static" ? "static" : "video";
     for (const size of generatesFiles(tipo) ? sizes : []) {
       for (const plat of plats) {
-        if (!isAllowed(media, size, plat, v("Marca"))) continue;
+        // La hoja hoy sólo es de DiDi: sus reglas, explícitas, hasta la fase 8.
+        if (!isAllowed(media, size, plat, v("Marca"), REGLAS_DIDI)) continue;
         for (const dur of durCodes) {
           out.push({
             idea_id: c.ideaId,

@@ -1,0 +1,70 @@
+import "server-only";
+
+import type { supabaseAdmin } from "@/lib/supabase-admin";
+import type { Track } from "@/lib/vocab";
+import { fold } from "@/lib/intake-crear";
+import type {
+  DivisionForm,
+  EntradaLista,
+  FormularioCliente,
+  TablaTamanos,
+} from "@/lib/formulario-cliente";
+
+type Db = ReturnType<typeof supabaseAdmin>;
+
+/**
+ * Lee de la base todo lo que el Nuevo brief necesita de UN cliente. Lo usan la
+ * página (para dibujar) y `crearBrief` (para validar): una sola fuente, para que
+ * lo que se ve y lo que se guarda nunca discrepen.
+ */
+export async function leerFormularioCliente(db: Db, clientId: string): Promise<FormularioCliente> {
+  const [divs, vocab, marcas, tamanos, ajustes] = await Promise.all([
+    db.from("divisiones")
+      .select("id, nombre, slug, descripcion, legacy_track")
+      .eq("client_id", clientId).eq("activa", true).order("orden"),
+    db.from("vocab_terms")
+      .select("set, code, label_es, division_id")
+      .eq("client_id", clientId).eq("active", true)
+      .order("sort_order", { nullsFirst: false }).order("code"),
+    // Todas (activas o no) para leer la tabla por marca; el formulario sólo ofrece las activas.
+    db.from("marcas").select("id, name, active").eq("client_id", clientId).order("name"),
+    db.from("cliente_tamanos").select("marca_id, tabla").eq("client_id", clientId),
+    db.from("cliente_ajustes")
+      .select("prefijo_brief, plataformas_con_regla, ejemplos")
+      .eq("client_id", clientId).maybeSingle(),
+  ]);
+  const error = divs.error ?? vocab.error ?? marcas.error ?? tamanos.error ?? ajustes.error;
+  if (error) throw new Error(`No se pudieron leer los ajustes del cliente: ${error.message}`);
+
+  const marcaRows = (marcas.data ?? []) as { id: string; name: string; active: boolean }[];
+  const nombreMarca = new Map(marcaRows.map((m) => [m.id, m.name]));
+
+  const porMarca: Record<string, TablaTamanos> = {};
+  let base: TablaTamanos | null = null;
+  for (const t of (tamanos.data ?? []) as { marca_id: string | null; tabla: TablaTamanos }[]) {
+    if (t.marca_id === null) base = t.tabla;
+    else {
+      const nombre = nombreMarca.get(t.marca_id);
+      if (nombre) porMarca[fold(nombre)] = t.tabla;
+    }
+  }
+
+  const aj = ajustes.data as
+    | { prefijo_brief: string | null; plataformas_con_regla: string[] | null; ejemplos: Record<string, string> | null }
+    | null;
+
+  return {
+    clientId,
+    prefijo: aj?.prefijo_brief ?? null,
+    divisiones: ((divs.data ?? []) as {
+      id: string; nombre: string; slug: string; descripcion: string | null; legacy_track: Track | null;
+    }[]).map((d): DivisionForm => ({
+      id: d.id, nombre: d.nombre, slug: d.slug, descripcion: d.descripcion, track: d.legacy_track,
+    })),
+    marcas: marcaRows.filter((m) => m.active).map((m) => m.name),
+    listas: ((vocab.data ?? []) as { set: string; code: string; label_es: string; division_id: string | null }[])
+      .map((v): EntradaLista => ({ set: v.set, code: v.code, label: v.label_es, divisionId: v.division_id })),
+    reglas: { porMarca, base, conRegla: aj?.plataformas_con_regla ?? [] },
+    ejemplos: aj?.ejemplos ?? {},
+  };
+}

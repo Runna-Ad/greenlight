@@ -20,6 +20,8 @@ import {
   type TaskPayload,
 } from "@/lib/intake-crear";
 import type { SheetColumn } from "@/lib/sheet-sync";
+import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
+import { codigoBrief, divisionesConBrief } from "@/lib/formulario-cliente";
 
 export type CrearBriefResult = {
   ok: boolean;
@@ -71,14 +73,6 @@ export async function crearBrief(
   }
 
   const { header, tasks } = input;
-  const track = header.track;
-
-  // Un lead es departamental: sólo crea briefs de sus track(s) otorgados (grant
-  // multi-track — uno o ambos). `member.tracks` resuelve el alcance efectivo.
-  if (u.role === "lead" && u.member && !u.member.tracks.includes(track)) {
-    res.errors.push("Un lead sólo crea briefs de su propio equipo.");
-    return res;
-  }
 
   if (!header.title.trim()) {
     res.errors.push("El brief necesita un título.");
@@ -98,9 +92,40 @@ export async function crearBrief(
     return res;
   }
 
-  const { data: vocab } = await db
-    .from("vocab_terms").select("set, code, label_es, track");
-  const V = (vocab ?? []) as { set: string; code: string; label_es: string; track: string }[];
+  // Los ajustes del cliente, de la MISMA fuente que dibujó el formulario.
+  let form;
+  try {
+    form = await leerFormularioCliente(db, client.id);
+  } catch (e) {
+    res.errors.push(e instanceof Error ? e.message : "No se pudieron leer los ajustes del cliente.");
+    return res;
+  }
+  const conBrief = divisionesConBrief(form);
+  // Hasta la fase 5 el alcance (quién ve, quién recibe) lee Real/Normal: un cliente
+  // sin eso todavía no crea briefs (la página ya lo dice; esto es la puerta de verdad).
+  if (!conBrief.length) {
+    res.errors.push("Todavía no se pueden capturar briefs de este cliente: falta terminar su configuración.");
+    return res;
+  }
+  const division = conBrief.find((d) => d.id === header.divisionId);
+  if (!division) {
+    res.errors.push("Elige la división del brief.");
+    return res;
+  }
+  const track = division.track as Track;
+
+  // Un lead es departamental: sólo crea briefs de sus track(s) otorgados (grant
+  // multi-track — uno o ambos). `member.tracks` resuelve el alcance efectivo.
+  if (u.role === "lead" && u.member && !u.member.tracks.includes(track)) {
+    res.errors.push("Un lead sólo crea briefs de su propio equipo.");
+    return res;
+  }
+
+  // label → code (Género, Formato) con las listas de ESTE cliente: las de la división
+  // elegida y las de todas. Mismas filas que dibujó el formulario.
+  const V = form.listas
+    .filter((e) => e.divisionId === null || e.divisionId === division.id)
+    .map((e) => ({ set: e.set, code: e.code, label_es: e.label, track: e.divisionId ? track : "both" }));
 
   // Personas asignables a ESTE track — decidido por `puedeSerAsignado` (lib/roles), la
   // MISMA regla que el picker del builder, el tablero y `asignarTarea`. Antes se filtraba
@@ -168,7 +193,7 @@ export async function crearBrief(
     (marcaRows ?? []).map((m) => [fold(m.name), m.id as string]),
   );
 
-  const resuelto = { vocab: V, memberIdPorNombre, marcaIdPorNombre };
+  const resuelto = { vocab: V, memberIdPorNombre, marcaIdPorNombre, reglas: form.reglas };
 
   // ── Gate por tarea + validación de identidad, ANTES de crear nada ──
   const repetidas = idsIdeaRepetida(tasks);
@@ -198,7 +223,7 @@ export async function crearBrief(
   if (res.blocked.length) return res; // nada se crea si algo está bloqueado
 
   const mesToken = header.mes.trim() ? `${header.mes.trim().toUpperCase()}26` : null;
-  const codeBase = `DIDI-${(header.mes.trim() || "BRIEF").toUpperCase()}-${track === "real" ? "REAL" : "NORMAL"}`;
+  const codeBase = codigoBrief(form.prefijo, clienteSlug, header.mes, division);
 
   const payload = {
     client_id: client.id,
@@ -206,6 +231,7 @@ export async function crearBrief(
     title: header.title.trim(),
     brief_name: header.briefName.trim() || null,
     track,
+    division_id: division.id,
     mes_code: mesToken,
     created_by: u.userId,
     tasks: payloadTasks,

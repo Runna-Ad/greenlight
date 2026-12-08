@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { buildFilename } from "../src/lib/filename.ts";
 import { canMove, SIZE_PLATFORMS, SIZE_PLATFORMS_POR_MARCA } from "../src/lib/brand.ts";
 import { puedeSerLead, puedeSerEspecialista } from "../src/lib/roles.ts";
+import { MARCA, PLATAFORMA, PLATAFORMA_LABEL, GENERO, TAMANO, DURACION, TIPO_ASSET, FORMATO, TRACK_HINT, PLACEHOLDER } from "../src/lib/vocab.ts";
 import { missingRequired } from "../src/lib/required.ts";
 import { readTimeS } from "../src/lib/plantilla.ts";
 import { reglasQueAplican } from "../src/lib/reglas.ts";
@@ -387,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4120,6 +4121,100 @@ console.log("\n▶ 0109 — clientes a medida: cimientos");
   await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [[B, Bq]]);
   await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[Mx, Minac, Mprod]]);
   await db.query(`delete from produccion.clients where id=$1`, [QS]);
+}
+
+// ── 0110: el Nuevo brief lee los ajustes del cliente ──
+console.log("\n▶ 0110 — Nuevo brief por cliente");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  // En PGlite DiDi se siembra después de las migraciones: el relleno se corre aquí, igual que en vivo.
+  await db.query(`select produccion._rellenar_didi_0110()`);
+  await db.query(`select produccion._rellenar_didi_0110()`); // idempotente
+  const [REAL, NORMAL] = (await q(`select id from produccion.divisiones where client_id=$1 order by orden`, [DIDI])).map((r) => r.id);
+
+  // Las listas EXACTAMENTE como las lee leerFormularioCliente (activas, del cliente,
+  // por sort_order y luego code), por división (las suyas + las de todas).
+  const filas = await q(
+    `select set, code, label_es, division_id from produccion.vocab_terms
+      where client_id=$1 and active order by sort_order nulls last, code`, [DIDI]);
+  const lista = (set, div) => [...new Set(filas.filter((f) => f.set === set && (f.division_id === null || f.division_id === div)).map((f) => f.label_es))];
+  const marcas = (await q(`select name from produccion.marcas where client_id=$1 and active order by name`, [DIDI])).map((r) => r.name);
+  eq("DiDi marcas = vocab.ts MARCA", JSON.stringify(marcas), JSON.stringify(MARCA));
+  for (const [div, nombre] of [[REAL, "Real"], [NORMAL, "Normal"]]) {
+    const track = nombre === "Real" ? "real" : "normal";
+    eq(`DiDi ${nombre} plataformas = PLATAFORMA`, JSON.stringify(filas.filter((f) => f.set === "plataforma").map((f) => f.code)), JSON.stringify(PLATAFORMA));
+    eq(`DiDi ${nombre} tipos = TIPO_ASSET.${track}`, JSON.stringify(lista("tipo", div)), JSON.stringify(TIPO_ASSET[track]));
+    eq(`DiDi ${nombre} formatos = FORMATO.${track}`, JSON.stringify(lista("formato", div)), JSON.stringify(FORMATO[track]));
+    eq(`DiDi ${nombre} tamaños = TAMANO (sin 1.91:1)`, JSON.stringify(lista("tamano", div)), JSON.stringify(TAMANO));
+    eq(`DiDi ${nombre} duraciones = DURACION (con 10-15s y 20-30s)`, JSON.stringify(lista("duracion", div)), JSON.stringify(DURACION));
+    eq(`DiDi ${nombre} géneros = GENERO`, JSON.stringify(lista("genero", div)), JSON.stringify(GENERO));
+  }
+  eq("etiquetas de plataforma = PLATAFORMA_LABEL",
+    JSON.stringify(Object.fromEntries(filas.filter((f) => f.set === "plataforma").map((f) => [f.code, f.label_es]))),
+    JSON.stringify(PLATAFORMA_LABEL));
+  eq("1.91:1 sigue guardada (escondida)", await scalar(`select count(*)::int from produccion.vocab_terms where client_id=$1 and code='1.91X1' and not active`, [DIDI]), 1);
+  eq("las duraciones no se duplican al correr dos veces", await scalar(`select count(*)::int from produccion.vocab_terms where client_id=$1 and set='duracion'`, [DIDI]), DURACION.length);
+
+  const descr = (await q(`select legacy_track::text as t, descripcion from produccion.divisiones where client_id=$1`, [DIDI]));
+  for (const d of descr) eq(`descripción de ${d.t} = TRACK_HINT`, d.descripcion, TRACK_HINT[d.t]);
+  const ej = await scalar(`select ejemplos from produccion.cliente_ajustes where client_id=$1`, [DIDI]);
+  for (const k of ["brief_name", "mes", "naming", "version", "concepto", "peloteo", "selling_points", "referencias"]) {
+    eq(`ejemplo ${k} de DiDi = PLACEHOLDER`, ej[k], PLACEHOLDER[k]);
+  }
+  // No pisa lo que alguien ya editó.
+  await db.query(`update produccion.divisiones set descripcion='Editada' where id=$1`, [REAL]);
+  await db.query(`update produccion.cliente_ajustes set ejemplos='{"naming":"MIO"}' where client_id=$1`, [DIDI]);
+  await db.query(`select produccion._rellenar_didi_0110()`);
+  eq("el relleno no pisa una descripción editada", await scalar(`select descripcion from produccion.divisiones where id=$1`, [REAL]), "Editada");
+  eq("el relleno no pisa ejemplos editados", (await scalar(`select ejemplos from produccion.cliente_ajustes where client_id=$1`, [DIDI])).naming, "MIO");
+  await db.query(`update produccion.divisiones set descripcion=$2 where id=$1`, [REAL, TRACK_HINT.real]);
+  await db.query(`update produccion.cliente_ajustes set ejemplos=$2::jsonb where client_id=$1`, [DIDI, JSON.stringify(ej)]);
+  const CE = await scalar(`insert into produccion.clients (name, slug) values ('Ejemplos 0110','ejemplos-0110') returning id`);
+  eq("un cliente nuevo nace sin ejemplos (el formulario usa los neutros)",
+    JSON.stringify(await scalar(`select ejemplos from produccion.cliente_ajustes where client_id=$1`, [CE])), "{}");
+
+  // rpc_crear_brief guarda la división en el brief, cada idea y cada asset.
+  const tarea = (letra) => ({
+    family_letter: letra, variant_number: 1, naming_base: "SPAPDIV", naming_kind: "real", tipo_asset: "RP Video",
+    plataformas: ["GG"], tamanos: ["9:16"], duracion: ["15-30s"], concepto: "Div", member_ids: [],
+    assets: [{ tamano_code: "9:16", plataforma_code: "GG", duracion_code: "15-30s" }],
+  });
+  const crear = async (extra) => {
+    const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({ client_id: DIDI, code: "DIDI-DIV0110-REAL", title: "Div 0110", track: "real", mes_code: "DEC26", tasks: [tarea("A")], ...extra })])).rows[0].out;
+    return typeof r === "string" ? JSON.parse(r) : r;
+  };
+  const conDiv = await crear({ division_id: REAL });
+  const divsDe = async (b) => scalar(
+    `select string_agg(distinct coalesce(x.d::text,'∅'), ',') from (
+       select division_id d from produccion.briefs where id=$1
+       union all select division_id from produccion.ideas where brief_id=$1
+       union all select division_id from produccion.assets where brief_id=$1) x`, [b]);
+  eq("con division_id: brief, idea y asset en Real", await divsDe(conDiv.brief_id), REAL);
+  const sinDiv = await crear({});
+  eq("payload viejo (sin division_id): el puente pone Real", await divsDe(sinDiv.brief_id), REAL);
+  const norm = await crear({ track: "normal", division_id: NORMAL, code: "DIDI-DIV0110-NORMAL" });
+  eq("Normal con su división", await divsDe(norm.brief_id), NORMAL);
+
+  const falla = async (extra) => {
+    try { await crear(extra); return "sin error"; } catch (e) { return `${e.code}|${e.message}`; }
+  };
+  eq("división que no corresponde al track se rechaza",
+    /no corresponde/.test(await falla({ track: "real", division_id: NORMAL })), true);
+  const QS = await scalar(`insert into produccion.clients (name, slug) values ('Otro 0110','otro-0110') returning id`);
+  const DQS = await scalar(`insert into produccion.divisiones (client_id, nombre, slug) values ($1,'Surf','surf') returning id`, [QS]);
+  ok("división de otro cliente se rechaza (23503)", (await falla({ division_id: DQS })).startsWith("23503|"));
+  ok("brief sin track se rechaza (antes caía en 'real' = Producción)",
+    /todavía no puede crear briefs/.test(await falla({ track: null })));
+  eq("los rechazos no dejan brief a medias",
+    await scalar(`select count(*)::int from produccion.briefs where client_id=$1 and title='Div 0110'`, [DIDI]), 3);
+
+  for (const b of [conDiv.brief_id, sinDiv.brief_id, norm.brief_id]) {
+    await db.query(`delete from produccion.assets where brief_id=$1`, [b]);
+    await db.query(`delete from produccion.ideas where brief_id=$1`, [b]);
+    await db.query(`delete from produccion.idea_families where brief_id=$1`, [b]);
+    await db.query(`delete from produccion.briefs where id=$1`, [b]);
+  }
+  await db.query(`delete from produccion.clients where id=$1 or slug='ejemplos-0110'`, [QS]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

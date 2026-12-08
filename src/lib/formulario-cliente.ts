@@ -1,0 +1,106 @@
+// Lo que el formulario «Nuevo brief» necesita saber de UN cliente: sus divisiones,
+// sus listas, sus marcas, su tabla tamaño↔plataforma, su prefijo y sus textos de
+// ejemplo. Lógica PURA (sin Supabase, sin `@/` en imports de valor) para que la usen
+// el formulario (cliente), `crearBrief` (servidor) y los tests con node directo.
+// Lo llena `leerFormularioCliente` (formulario-cliente-db.ts) desde la base.
+
+import type { Track } from "./vocab.ts";
+
+/** Tabla de un cliente: para cada media, qué plataformas lleva cada tamaño. */
+export type TablaTamanos = Record<"video" | "static", Record<string, string[]>>;
+
+/**
+ * Reglas tamaño↔plataforma. `porMarca` va por nombre de marca sin acentos ni
+ * mayúsculas; `base` aplica a una tarea sin marca o con una marca sin tabla propia;
+ * sólo las plataformas de `conRegla` se filtran (las demás quedan abiertas).
+ */
+export type ReglasTamano = {
+  porMarca: Record<string, TablaTamanos>;
+  base: TablaTamanos | null;
+  conRegla: string[];
+};
+
+export type DivisionForm = {
+  id: string;
+  nombre: string;
+  slug: string;
+  descripcion: string | null;
+  /** Puente con Real/Normal hasta la fase 5; null = cliente sin Real/Normal. */
+  track: Track | null;
+};
+
+/** Una entrada de lista. `divisionId` null = vale para todas las divisiones. */
+export type EntradaLista = { set: string; code: string; label: string; divisionId: string | null };
+
+export type FormularioCliente = {
+  clientId: string;
+  prefijo: string | null;
+  divisiones: DivisionForm[];
+  marcas: string[];
+  /** Sólo las activas, ya en su orden. */
+  listas: EntradaLista[];
+  reglas: ReglasTamano;
+  ejemplos: Partial<Record<CampoEjemplo, string>>;
+};
+
+export type CampoEjemplo =
+  | "brief_name" | "mes" | "naming" | "version"
+  | "concepto" | "peloteo" | "selling_points" | "referencias";
+
+/** Ejemplos para un cliente que no tiene los suyos (nada de DiDi). */
+export const EJEMPLOS_NEUTROS: Record<CampoEjemplo, string> = {
+  brief_name: "Campaña - Mes",
+  mes: "AUG",
+  naming: "NOMBREDELAPIEZA",
+  version: "V1",
+  concepto: "Qué se va a hacer y para qué",
+  peloteo: "Notas libres, contexto, ideas sueltas…",
+  selling_points: "Beneficios clave, uno por renglón",
+  referencias: "https://…",
+};
+
+export function ejemplo(f: Pick<FormularioCliente, "ejemplos">, campo: CampoEjemplo): string {
+  return f.ejemplos[campo] || EJEMPLOS_NEUTROS[campo];
+}
+
+/** Las entradas de una lista para una división (las suyas y las de todas). */
+export function entradas(
+  f: Pick<FormularioCliente, "listas">,
+  set: string,
+  divisionId: string | null,
+): EntradaLista[] {
+  return f.listas.filter((e) => e.set === set && (e.divisionId === null || e.divisionId === divisionId));
+}
+
+/** Los textos de una lista para una división, sin repetidos y en orden. */
+export function opciones(
+  f: Pick<FormularioCliente, "listas">,
+  set: string,
+  divisionId: string | null,
+): string[] {
+  return [...new Set(entradas(f, set, divisionId).map((e) => e.label))];
+}
+
+/** Las divisiones con las que hoy se puede capturar un brief (las que tienen Real/Normal). */
+export function divisionesConBrief(f: Pick<FormularioCliente, "divisiones">): DivisionForm[] {
+  return f.divisiones.filter((d) => d.track !== null);
+}
+
+/** «Real o Normal» · «A, B o C». */
+export function unirConO(nombres: string[]): string {
+  if (nombres.length <= 1) return nombres[0] ?? "";
+  return `${nombres.slice(0, -1).join(", ")} o ${nombres[nombres.length - 1]}`;
+}
+
+/** Código del brief: PREFIJO-MES[-DIVISIÓN]. DiDi: «DIDI-AUG-REAL». */
+export function codigoBrief(
+  prefijo: string | null,
+  clienteSlug: string,
+  mes: string,
+  division: Pick<DivisionForm, "slug"> | null,
+): string {
+  const pre = prefijo || clienteSlug.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "BRIEF";
+  const partes = [pre, (mes.trim() || "BRIEF").toUpperCase()];
+  if (division) partes.push(division.slug.toUpperCase());
+  return partes.join("-");
+}

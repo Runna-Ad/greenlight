@@ -101,7 +101,7 @@ export type Marca = "Card" | "Préstamos";
 // por línea (Préstamos / Card); los estáticos son iguales para las dos. Un tamaño que
 // la línea no lleva va con lista vacía (no "abierto"). EC no tiene regla: DiDi lo pide
 // siempre por separado.
-type TablaTamanos = Record<"video" | "static", Record<string, Platform[]>>;
+export type TablaTamanos = Record<"video" | "static", Record<string, Platform[]>>;
 
 const ESTATICOS: Record<string, Platform[]> = {
   "1:1": ["GG"],
@@ -128,12 +128,20 @@ export const SIZE_PLATFORMS: TablaTamanos = {
   static: ESTATICOS,
 };
 
-/** La tabla de la línea ("Préstamos"/"Card", sin importar acentos ni mayúsculas). */
-export function tablaTamanos(marca: string | null | undefined): TablaTamanos {
-  const f = (marca ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
-  if (f === "prestamos" || f === "loans") return SIZE_PLATFORMS_POR_MARCA["Préstamos"];
-  if (f === "card") return SIZE_PLATFORMS_POR_MARCA.Card;
-  return SIZE_PLATFORMS;
-}
+/**
+ * Las reglas tamaño↔plataforma de DiDi tal como las usa `isAllowed` (intake-crear.ts).
+ * El Nuevo brief las lee de la base (cliente_tamanos, igual a esto por la prueba de
+ * contrato de test-db); el import del sheet, que hoy sólo es de DiDi, pasa éstas de
+ * forma explícita hasta la fase 8. "loans" = alias viejo de Préstamos en la hoja.
+ */
+export const REGLAS_DIDI = {
+  porMarca: {
+    card: SIZE_PLATFORMS_POR_MARCA.Card,
+    prestamos: SIZE_PLATFORMS_POR_MARCA["Préstamos"],
+    loans: SIZE_PLATFORMS_POR_MARCA["Préstamos"],
+  } as Record<string, TablaTamanos>,
+  base: SIZE_PLATFORMS as TablaTamanos | null,
+  conRegla: ["GG", "FB", "TT"],
+};
 
 export const APP_NAME = "Greenlight";

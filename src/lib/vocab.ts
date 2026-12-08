@@ -1,4 +1,8 @@
-// SOURCE OF TRUTH for intake vocabularies.
+// DiDi's intake vocabularies — a REFERENCE copy since 0110 (2026-12-08).
+// The Nuevo brief form reads each client's lists from the database
+// (vocab_terms / marcas via leerFormularioCliente); test-db checks that DiDi's
+// rows there equal these constants, in order. Still read directly by the DiDi
+// sheet sync (staged-card.tsx) until phase 8.
 // Extracted verbatim from the DiDi sheet's data-validation rules
 // (tabs "Real (Card/Préstamos | Brief 24/07)" and "Normal (…)", 2026-07-30).
 // Do NOT rename these labels — the team reads them as-is.
