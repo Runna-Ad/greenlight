@@ -34,8 +34,9 @@ declare
 begin
   -- DiDi = el cliente cuyas divisiones tienen legacy_track (nunca por slug: un lead
   -- puede cambiarlo). Sin DiDi (base vacía de pruebas) no hay nada que llenar.
-  select client_id into v_client
-  from produccion.divisiones where legacy_track is not null limit 1;
+  -- Igual que 0109: si algún día dos clientes tuvieran legacy_track, esto truena
+  -- (más de una fila) en vez de escribir los textos de DiDi en el otro cliente.
+  v_client := (select distinct d.client_id from produccion.divisiones d where d.legacy_track is not null);
   if v_client is null then
     return;
   end if;
@@ -123,10 +124,10 @@ begin
   if v_division is not null then
     select d.legacy_track into v_div_track
     from produccion.divisiones d
-    where d.id = v_division and d.client_id = v_client_id;
+    where d.id = v_division and d.client_id = v_client_id and d.activa;
     if not found then
       raise exception using errcode = '23503',
-        message = 'rpc_crear_brief: la división no es de este cliente';
+        message = 'rpc_crear_brief: la división no es de este cliente o está desactivada';
     end if;
     if v_div_track is distinct from v_track then
       raise exception 'rpc_crear_brief: la división no corresponde a Real/Normal';

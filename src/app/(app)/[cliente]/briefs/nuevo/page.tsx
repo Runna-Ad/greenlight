@@ -40,7 +40,12 @@ export default async function NuevoBriefPage({
 
   // Divisiones, listas, marcas, tabla de tamaños, prefijo y ejemplos de ESTE cliente.
   // La misma lectura que usa crearBrief para validar.
-  const form = await leerFormularioCliente(db, client.id);
+  let form;
+  try {
+    form = await leerFormularioCliente(db, client.id);
+  } catch {
+    return <Aviso titulo="No se pudieron leer los ajustes del cliente." detalle="Recarga la página; si sigue igual, avísale a un admin." />;
+  }
 
   // Hasta la fase 5 quién ve y quién recibe una tarea sale de Real/Normal: un cliente
   // sin eso (o sin listas todavía) no captura briefs. Se dice qué falta, sin formulario.
@@ -69,9 +74,9 @@ export default async function NuevoBriefPage({
 
 function Aviso({ titulo, detalle }: { titulo: string; detalle?: string }) {
   return (
-    <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
-      <Settings2 className="mx-auto size-5 text-muted-foreground" />
-      <p className="mt-3 text-sm font-medium text-foreground">{titulo}</p>
+    <div role="status" className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
+      <Settings2 aria-hidden className="mx-auto size-5 text-muted-foreground" />
+      <h1 className="mt-3 text-sm font-medium text-foreground">{titulo}</h1>
       {detalle && <p className="mt-1.5 text-sm text-muted-foreground">{detalle}</p>}
     </div>
   );

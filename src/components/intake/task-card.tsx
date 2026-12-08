@@ -9,7 +9,7 @@ import { CopyFieldButton, MultiCopyButton, type PickCard } from "./copy-to-picke
 import type { Track } from "@/lib/vocab";
 import {
   ejemplo,
-  entradas,
+  entradasUnicas,
   opciones,
   type DivisionForm,
   type FormularioCliente,
@@ -77,7 +77,7 @@ export function TaskCard({
   // Hasta la fase 5 quién es asignable sale de Real/Normal (la página sólo dibuja
   // el formulario para divisiones que lo tienen).
   const track = division?.track as Track;
-  const plataformas = entradas(form, "plataforma", divId);
+  const plataformas = entradasUnicas(form, "plataforma", divId);
   const titulo = task.numIdea.trim() || `Tarea ${index + 1}`;
   const hasProblem = (blocked && blocked.length > 0) || ideaRepetida;
 

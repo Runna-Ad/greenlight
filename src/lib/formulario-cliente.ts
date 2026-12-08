@@ -72,6 +72,16 @@ export function entradas(
   return f.listas.filter((e) => e.set === set && (e.divisionId === null || e.divisionId === divisionId));
 }
 
+/** Las entradas sin códigos repetidos (la misma plataforma en «todas» y en una división). */
+export function entradasUnicas(
+  f: Pick<FormularioCliente, "listas">,
+  set: string,
+  divisionId: string | null,
+): EntradaLista[] {
+  const vistos = new Set<string>();
+  return entradas(f, set, divisionId).filter((e) => !vistos.has(e.code) && vistos.add(e.code));
+}
+
 /** Los textos de una lista para una división, sin repetidos y en orden. */
 export function opciones(
   f: Pick<FormularioCliente, "listas">,

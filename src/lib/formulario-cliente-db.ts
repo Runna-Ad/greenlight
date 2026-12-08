@@ -21,7 +21,7 @@ export async function leerFormularioCliente(db: Db, clientId: string): Promise<F
   const [divs, vocab, marcas, tamanos, ajustes] = await Promise.all([
     db.from("divisiones")
       .select("id, nombre, slug, descripcion, legacy_track")
-      .eq("client_id", clientId).eq("activa", true).order("orden"),
+      .eq("client_id", clientId).eq("activa", true).order("orden").order("created_at"),
     db.from("vocab_terms")
       .select("set, code, label_es, division_id")
       .eq("client_id", clientId).eq("active", true)

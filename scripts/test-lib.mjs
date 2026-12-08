@@ -9,7 +9,7 @@ import { encabezadoPlano } from "../src/lib/plantilla.ts";
 import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
 import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
 import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
-import { opciones, entradas, ejemplo, unirConO, codigoBrief, divisionesConBrief, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
+import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
 import { evaluarEquipo, atribuirAutor } from "../src/lib/evaluacion.ts";
 import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo } from "../src/lib/roles.ts";
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
@@ -851,6 +851,8 @@ const reglasBaseDiDi = {
   eq("opciones de Normal no traen las de Real", opciones(form, "tipo", "N").join(","), "Images,Normal Video");
   eq("cliente sin división: sólo las de todas", opciones(form, "tipo", null).join(","), "Images");
   eq("entradas guardan el código", entradas(form, "tamano", "R")[0].code, "1X1");
+  const dup = { listas: [{ set: "plataforma", code: "GG", label: "Google", divisionId: null }, { set: "plataforma", code: "GG", label: "Google", divisionId: "R" }] };
+  eq("plataforma repetida (todas + división) sale una vez", entradasUnicas(dup, "plataforma", "R").length, 1);
   eq("ejemplo propio del cliente", ejemplo(form, "naming"), "SPAPVOYTOURISM");
   eq("sin ejemplo propio → neutro (nada de DiDi)", ejemplo(form, "selling_points"), EJEMPLOS_NEUTROS.selling_points);
   ok("los ejemplos neutros no mencionan DiDi ni cashback", !/didi|cashback|spap/i.test(Object.values(EJEMPLOS_NEUTROS).join(" ")));

@@ -4205,6 +4205,16 @@ console.log("\n▶ 0110 — Nuevo brief por cliente");
   ok("división de otro cliente se rechaza (23503)", (await falla({ division_id: DQS })).startsWith("23503|"));
   ok("brief sin track se rechaza (antes caía en 'real' = Producción)",
     /todavía no puede crear briefs/.test(await falla({ track: null })));
+  await db.query(`update produccion.divisiones set activa=false where id=$1`, [NORMAL]);
+  ok("una división desactivada se rechaza", (await falla({ track: "normal", division_id: NORMAL, code: "DIDI-X-NORMAL" })).startsWith("23503|"));
+  await db.query(`update produccion.divisiones set activa=true where id=$1`, [NORMAL]);
+  // Si otro cliente llegara a tener Real/Normal, el relleno truena en vez de escribirle textos de DiDi.
+  await db.query(`insert into produccion.divisiones (client_id, nombre, slug, legacy_track) values ($1,'Real QS','real-qs','real')`, [QS]);
+  let trono = false;
+  try { await db.query(`select produccion._rellenar_didi_0110()`); } catch { trono = true; }
+  ok("con dos clientes con Real/Normal el relleno se niega", trono);
+  eq("y no tocó los ejemplos del otro cliente", JSON.stringify(await scalar(`select ejemplos from produccion.cliente_ajustes where client_id=$1`, [QS])), "{}");
+  await db.query(`delete from produccion.divisiones where client_id=$1 and slug='real-qs'`, [QS]);
   eq("los rechazos no dejan brief a medias",
     await scalar(`select count(*)::int from produccion.briefs where client_id=$1 and title='Div 0110'`, [DIDI]), 3);
 

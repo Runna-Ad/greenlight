@@ -1862,3 +1862,8 @@ TAGS: #override #parity #pdf #plan-rodaje
 WHY IT WORKED: las opciones salieron de medir, no de suponer; ninguna sorpresa después.
 RULE: en cambios de tamaño o acomodo, medir cada opción en la página real antes de presentarla y poner el número junto a cada una.
 TAGS: #win #layout #measure-first
+
+[2026-12-08] LESSON: Escribí el relleno de datos de DiDi para 0110 como un bloque DO dentro de la migración. En test-db DiDi se siembra DESPUÉS de las migraciones, así que ese DO nunca habría corrido en las pruebas: el relleno quedaba sin probar y las pruebas habrían pasado por accidente o fallado sin motivo.
+ROOT CAUSE: no revisé en qué orden siembra test-db antes de escribir el relleno.
+RULE: un relleno que depende de datos sembrados (DiDi, sus listas) va en una función `_rellenar_*()` con execute revocado, que la migración llama al final y test-db llama después de sembrar (patrón de 0109). Buscar al cliente con `(select distinct …)`, nunca `limit 1`: si hay dos, que truene.
+TAGS: #migration #test-db #seed-order #backfill

@@ -208,8 +208,8 @@ export function BriefBuilder({
         {/* Selector de división: sólo si el cliente tiene más de una (con una, se guarda sola). */}
         {divisiones.length > 1 && (
           <div className="mb-4">
-            <Label className="mb-2 block">¿{unirConO(divisiones.map((d) => d.nombre))}?</Label>
-            <div className="flex flex-wrap gap-2">
+            <Label id="division-pregunta" className="mb-2 block">¿{unirConO(divisiones.map((d) => d.nombre))}?</Label>
+            <div role="group" aria-labelledby="division-pregunta" className="flex flex-wrap gap-2">
               {divisiones.map((d) => (
                 <button
                   key={d.id}
