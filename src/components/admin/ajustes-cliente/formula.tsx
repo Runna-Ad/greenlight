@@ -22,7 +22,7 @@ export function Formula({ d }: { d: AjustesCliente }) {
     <Seccion
       id="formula"
       titulo="Nombre de archivo"
-      ayuda="Las piezas del nombre de cada entregable, en orden, separadas por «_». Se guarda ahora; los nombres de archivo la empiezan a usar en una actualización siguiente."
+      ayuda="Las piezas del nombre de cada entregable, en orden, separadas por «_». Aún no cambia los nombres de archivo: queda guardada para cuando se active."
     >
       {d.formula === null && (
         <p className="mb-3 text-xs text-amber-700 dark:text-amber-400">Sin guardar todavía: abajo está la de DiDi como punto de partida.</p>
@@ -36,7 +36,7 @@ export function Formula({ d }: { d: AjustesCliente }) {
               arriba={mover(piezas, id, -1) ? () => setPiezas(mover(piezas, id, -1)!) : null}
               abajo={mover(piezas, id, 1) ? () => setPiezas(mover(piezas, id, 1)!) : null}
             />
-            <Button size="icon-xs" variant="ghost" aria-label={`Quitar ${nombrePieza(id)}`} onClick={() => setPiezas(piezas.filter((p) => p !== id))}>
+            <Button size="icon-sm" variant="ghost" aria-label={`Quitar ${nombrePieza(id)}`} onClick={() => setPiezas(piezas.filter((p) => p !== id))}>
               <X />
             </Button>
           </li>

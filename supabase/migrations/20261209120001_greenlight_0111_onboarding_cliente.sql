@@ -6,12 +6,15 @@
 --      (filename.ts): Images y Copies → static; los demás → video.
 --   2. Lo que guardan las tareas no se mueve: el slug de una división (va en el código
 --      del brief) y el set/código de un término (van en ideas/assets) nunca cambian.
---      client_id, division_id y legacy_track sólo pueden pasar de vacío a un valor
---      (así siguen sirviendo los rellenos de 0109). Una división con legacy_track (Real y
+--      client_id y division_id de un término sólo pueden pasar de vacío a un valor
+--      (así siguen sirviendo los rellenos de 0109); legacy_track nunca cambia. Una división con legacy_track (Real y
 --      Normal de DiDi) no se desactiva ni cambia «entra a Producción»: el código todavía
 --      lee `track` hasta la fase 5.
 --   3. rpc_ordenar_vocab / rpc_ordenar_divisiones: guardan un orden nuevo (1..N) en una
---      sola transacción; rechazan ids de otro cliente o de otra lista.
+--      sola transacción; piden la lista COMPLETA y rechazan ids de otro cliente o lista.
+--   4. rpc_guardar_tabla: la tabla tamaño↔plataforma (base o de una marca) y las plataformas
+--      con regla, juntas en una sola transacción.
+--   Las RPC son `security invoker` y sólo las corre service_role (que ya ve todo).
 --
 -- Nada se borra. Lo de DiDi sólo llena lo vacío.
 
@@ -49,7 +52,9 @@ begin
   if new.client_id is distinct from old.client_id then
     raise exception 'divisiones: una división no cambia de cliente' using errcode = '23514';
   end if;
-  if old.legacy_track is not null and new.legacy_track is distinct from old.legacy_track then
+  -- legacy_track sólo nace con la división (0109 la crea con INSERT): un UPDATE no se lo
+  -- da a otro cliente (si dos clientes lo tuvieran, el puente de DiDi tronaría).
+  if new.legacy_track is distinct from old.legacy_track then
     raise exception 'divisiones: Real/Normal de DiDi no cambian' using errcode = '23514';
   end if;
   if old.legacy_track is not null
@@ -85,22 +90,20 @@ revoke execute on function produccion._divisiones_llave_fija() from public, anon
 revoke execute on function produccion._vocab_llave_fija() from public, anon, authenticated;
 
 -- ── 3. Ordenar ─────────────────────────────────────────────────────────────────
--- Recibe la lista ENTERA en su orden nuevo. Todos los ids deben ser de ese cliente (y
--- esa lista); si falta o sobra alguno, no se guarda nada.
+-- Recibe la lista ENTERA en su orden nuevo: todos los términos de esa lista del cliente
+-- (activos y no), sin repetir. Si falta, sobra o es ajeno alguno, no se guarda nada.
 create or replace function produccion.rpc_ordenar_vocab(
   p_client uuid, p_set produccion.vocab_set, p_ids uuid[]
-) returns void language plpgsql security definer set search_path = '' as $$
+) returns void language plpgsql security invoker set search_path = '' as $$
 declare
-  v_suyos int;
   v_dados int := coalesce(array_length(p_ids, 1), 0);
 begin
   if v_dados = 0 or (select count(distinct x) from unnest(p_ids) x) <> v_dados then
     raise exception 'rpc_ordenar_vocab: lista vacía o con repetidos' using errcode = '22023';
   end if;
-  select count(*) into v_suyos from produccion.vocab_terms
-   where id = any(p_ids) and client_id = p_client and set = p_set;
-  if v_suyos <> v_dados then
-    raise exception 'rpc_ordenar_vocab: hay términos de otro cliente o de otra lista' using errcode = '22023';
+  if (select count(*) from produccion.vocab_terms where id = any(p_ids) and client_id = p_client and set = p_set) <> v_dados
+     or (select count(*) from produccion.vocab_terms where client_id = p_client and set = p_set) <> v_dados then
+    raise exception 'rpc_ordenar_vocab: la lista no es la completa de ese cliente' using errcode = '22023';
   end if;
   update produccion.vocab_terms v
      set sort_order = o.pos
@@ -109,17 +112,16 @@ begin
 end $$;
 
 create or replace function produccion.rpc_ordenar_divisiones(p_client uuid, p_ids uuid[])
-returns void language plpgsql security definer set search_path = '' as $$
+returns void language plpgsql security invoker set search_path = '' as $$
 declare
-  v_suyos int;
   v_dados int := coalesce(array_length(p_ids, 1), 0);
 begin
   if v_dados = 0 or (select count(distinct x) from unnest(p_ids) x) <> v_dados then
     raise exception 'rpc_ordenar_divisiones: lista vacía o con repetidos' using errcode = '22023';
   end if;
-  select count(*) into v_suyos from produccion.divisiones where id = any(p_ids) and client_id = p_client;
-  if v_suyos <> v_dados then
-    raise exception 'rpc_ordenar_divisiones: hay divisiones de otro cliente' using errcode = '22023';
+  if (select count(*) from produccion.divisiones where id = any(p_ids) and client_id = p_client) <> v_dados
+     or (select count(*) from produccion.divisiones where client_id = p_client) <> v_dados then
+    raise exception 'rpc_ordenar_divisiones: la lista no es la completa de ese cliente' using errcode = '22023';
   end if;
   update produccion.divisiones d
      set orden = o.pos
@@ -127,7 +129,29 @@ begin
    where d.id = o.id;
 end $$;
 
+-- ── 4. Tabla tamaño ↔ plataforma ──────────────────────────────────────────────
+-- La tabla (ya limpia por el servidor) y las plataformas con regla del cliente, juntas.
+create or replace function produccion.rpc_guardar_tabla(
+  p_client uuid, p_marca uuid, p_tabla jsonb, p_regla text[]
+) returns void language plpgsql security invoker set search_path = '' as $$
+begin
+  if p_marca is not null
+     and not exists (select 1 from produccion.marcas m where m.id = p_marca and m.client_id = p_client) then
+    raise exception 'rpc_guardar_tabla: la marca no es de ese cliente' using errcode = '22023';
+  end if;
+  insert into produccion.cliente_tamanos (client_id, marca_id, tabla)
+  values (p_client, p_marca, p_tabla)
+  on conflict (client_id, coalesce(marca_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  do update set tabla = excluded.tabla;
+  update produccion.cliente_ajustes set plataformas_con_regla = coalesce(p_regla, '{}') where client_id = p_client;
+  if not found then
+    raise exception 'rpc_guardar_tabla: el cliente no tiene ajustes' using errcode = '22023';
+  end if;
+end $$;
+
 revoke execute on function produccion.rpc_ordenar_vocab(uuid, produccion.vocab_set, uuid[]) from public, anon, authenticated;
 revoke execute on function produccion.rpc_ordenar_divisiones(uuid, uuid[]) from public, anon, authenticated;
+revoke execute on function produccion.rpc_guardar_tabla(uuid, uuid, jsonb, text[]) from public, anon, authenticated;
 grant execute on function produccion.rpc_ordenar_vocab(uuid, produccion.vocab_set, uuid[]) to service_role;
 grant execute on function produccion.rpc_ordenar_divisiones(uuid, uuid[]) to service_role;
+grant execute on function produccion.rpc_guardar_tabla(uuid, uuid, jsonb, text[]) to service_role;

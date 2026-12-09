@@ -25,7 +25,7 @@ export function Equipo({ d }: { d: AjustesCliente }) {
       ayuda={
         d.esDidi
           ? "El equipo de DiDi se sigue editando en Admin › Equipo (Real/Normal) hasta que se active el equipo por cliente."
-          : "Quién trabaja este cliente: del cliente entero o de una división, como lead o como creativo. Se guarda ahora; decide quién ve qué cuando se active el equipo por cliente."
+          : "Quién trabaja este cliente: del cliente entero o de una división, como lead o como creativo. Aún no cambia quién ve las tareas: queda guardado para cuando se active."
       }
     >
       {d.equipo.length === 0 && <p className="text-sm text-muted-foreground">Nadie todavía.</p>}
@@ -40,7 +40,10 @@ export function Equipo({ d }: { d: AjustesCliente }) {
               </span>
             ) : (
               <>
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <label
+                  className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                  title={!e.esLead && !esLeadDeRol.get(e.memberId) ? "Sólo quien tiene rol de lead (Admin › Equipo)" : undefined}
+                >
                   <Switch
                     size="sm"
                     checked={e.esLead}
@@ -55,7 +58,10 @@ export function Equipo({ d }: { d: AjustesCliente }) {
                   variant="ghost"
                   disabled={pendiente}
                   aria-label={`Quitar a ${e.nombre}`}
-                  onClick={() => correr(() => quitarDelEquipo(d.cliente.id, e.id), `${e.nombre} ya no está en el equipo.`)}
+                  onClick={() => {
+                    if (!window.confirm(`¿Quitar a ${e.nombre} del equipo de ${d.cliente.name}?`)) return;
+                    correr(() => quitarDelEquipo(d.cliente.id, e.id), `${e.nombre} ya no está en el equipo.`);
+                  }}
                 >
                   <X />
                 </Button>
@@ -80,7 +86,7 @@ export function Equipo({ d }: { d: AjustesCliente }) {
             <option value="">Todo el cliente</option>
             {d.divisiones.filter((x) => x.activa).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
           </select>
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title={elegido && !elegido.esLeadDeRol ? "Sólo quien tiene rol de lead" : undefined}>
             <Switch size="sm" checked={lead} disabled={!elegido?.esLeadDeRol} onCheckedChange={setLead} aria-label="Como lead" /> Como lead
           </label>
           <Button

@@ -30,7 +30,14 @@ export function useAccion() {
   const [pendiente, start] = useTransition();
   const correr = (fn: () => Promise<{ ok: true } | { ok: false; error: string }>, exito?: string, despues?: () => void) =>
     start(async () => {
-      const r = await fn();
+      let r: { ok: true } | { ok: false; error: string };
+      try {
+        r = await fn();
+      } catch {
+        // Sin conexión o el servidor tronó: que se vea, no que parezca guardado.
+        toast.error("No se pudo guardar. Revisa tu conexión e intenta otra vez.");
+        return;
+      }
       if (!r.ok) {
         toast.error(r.error);
         return;
@@ -57,10 +64,10 @@ export function Flechas({
 }: { nombre: string; arriba: (() => void) | null; abajo: (() => void) | null; disabled?: boolean }) {
   return (
     <span className="flex shrink-0">
-      <Button size="icon-xs" variant="ghost" aria-label={`Subir ${nombre}`} disabled={disabled || !arriba} onClick={() => arriba?.()}>
+      <Button size="icon-sm" variant="ghost" aria-label={`Subir ${nombre}`} disabled={disabled || !arriba} onClick={() => arriba?.()}>
         <ArrowUp />
       </Button>
-      <Button size="icon-xs" variant="ghost" aria-label={`Bajar ${nombre}`} disabled={disabled || !abajo} onClick={() => abajo?.()}>
+      <Button size="icon-sm" variant="ghost" aria-label={`Bajar ${nombre}`} disabled={disabled || !abajo} onClick={() => abajo?.()}>
         <ArrowDown />
       </Button>
     </span>

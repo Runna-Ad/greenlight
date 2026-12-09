@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 
 import type { AjustesCliente, TerminoAjuste } from "@/lib/ajustes-cliente-db";
-import { LISTAS, NOMBRE_LISTA, type Lista, type Media } from "@/lib/ajustes-cliente";
+import { LISTAS, NOMBRE_LISTA, codigoPlataformaValido, type Lista, type Media } from "@/lib/ajustes-cliente";
 import { agregarTerminos, editarTermino, ordenarTerminos } from "@/app/(app)/admin/ajustes-cliente-actions";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -13,7 +13,7 @@ import { CAMPO, Flechas, Seccion, mover, useAccion } from "./comun";
 const AYUDA: Partial<Record<Lista, string>> = {
   tipo: "Cada tipo dice si es video o imagen: decide qué tamaños y plataformas aplican.",
   tamano: "Un tamaño no se renombra (lo usa la tabla de tamaños): desactívalo y agrega otro.",
-  plataforma: "El código corto (GG, FB, TT) va en el nombre de archivo.",
+  plataforma: "El código corto (GG, FB, TT) va en el nombre de archivo; se agregan de una en una.",
 };
 
 export function Listas({ d }: { d: AjustesCliente }) {
@@ -56,6 +56,7 @@ function UnaLista({ d, set }: { d: AjustesCliente; set: Lista }) {
           <FilaTermino
             key={t.id}
             t={t}
+            fijo={d.esDidi}
             clientId={d.cliente.id}
             division={t.divisionId ? divNombre.get(t.divisionId) ?? "?" : null}
             arriba={ordenar(t.id, -1)}
@@ -71,7 +72,7 @@ function UnaLista({ d, set }: { d: AjustesCliente; set: Lista }) {
           </summary>
           <ul className="mt-1 divide-y divide-border/60 rounded-lg border border-border/70 opacity-70">
             {inactivos.map((t) => (
-              <FilaTermino key={t.id} t={t} clientId={d.cliente.id} division={t.divisionId ? divNombre.get(t.divisionId) ?? "?" : null} arriba={null} abajo={null} ocupado={pendiente} />
+              <FilaTermino key={t.id} t={t} fijo={d.esDidi} clientId={d.cliente.id} division={t.divisionId ? divNombre.get(t.divisionId) ?? "?" : null} arriba={null} abajo={null} ocupado={pendiente} />
             ))}
           </ul>
         </details>
@@ -82,21 +83,34 @@ function UnaLista({ d, set }: { d: AjustesCliente; set: Lista }) {
 }
 
 function FilaTermino({
-  t, clientId, division, arriba, abajo, ocupado,
-}: { t: TerminoAjuste; clientId: string; division: string | null; arriba: (() => void) | null; abajo: (() => void) | null; ocupado: boolean }) {
+  t, fijo, clientId, division, arriba, abajo, ocupado,
+}: {
+  t: TerminoAjuste;
+  /** DiDi: su Google Sheet usa estos textos tal cual; no se renombran todavía. */
+  fijo: boolean;
+  clientId: string; division: string | null; arriba: (() => void) | null; abajo: (() => void) | null; ocupado: boolean;
+}) {
   const [label, setLabel] = useState(t.label);
   const { pendiente, correr } = useAccion();
   const cambiado = label.trim() !== t.label;
+  const guardar = () => correr(() => editarTermino(clientId, t.id, { label }), "Guardado.");
   return (
     <li className="flex flex-wrap items-center gap-2 px-2 py-1.5">
       {t.activo && <Flechas nombre={t.label} arriba={arriba} abajo={abajo} disabled={ocupado || pendiente} />}
-      {t.set === "tamano" ? (
+      {t.set === "tamano" || fijo ? (
         <span className="min-w-32 flex-1 px-1 text-sm text-foreground">{t.label}</span>
       ) : (
-        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} aria-label={`Texto de ${t.label}`} className={`${CAMPO} h-8 min-w-32 flex-1`} />
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && cambiado && label.trim() && !pendiente) guardar(); }}
+          maxLength={60}
+          aria-label={`Texto de ${t.label}`}
+          className={`${CAMPO} h-8 min-w-32 flex-1`}
+        />
       )}
       {cambiado && (
-        <Button size="sm" disabled={pendiente || !label.trim()} onClick={() => correr(() => editarTermino(clientId, t.id, { label }), "Guardado.")}>
+        <Button size="sm" disabled={pendiente || !label.trim()} onClick={guardar}>
           Guardar
         </Button>
       )}
@@ -130,16 +144,27 @@ function Agregar({ d, set }: { d: AjustesCliente; set: Lista }) {
   const [texto, setTexto] = useState("");
   const [division, setDivision] = useState("");
   const [media, setMedia] = useState<Media | "">("");
+  const [codigo, setCodigo] = useState("");
   const { pendiente, correr } = useAccion();
   const divisiones = d.divisiones.filter((x) => x.activa);
-  const falta = !texto.trim() || (set === "tipo" && !media);
+  const esPlat = set === "plataforma";
+  const falta = !texto.trim() || (set === "tipo" && !media) || (esPlat && !codigoPlataformaValido(codigo));
   return (
     <div className="mt-2 flex flex-wrap items-start gap-2">
+      {esPlat && (
+        <input
+          value={codigo}
+          onChange={(e) => setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))}
+          placeholder="Código (FB)"
+          aria-label="Código corto de la plataforma"
+          className={`${CAMPO} w-28 font-mono uppercase`}
+        />
+      )}
       <textarea
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
-        rows={Math.min(5, Math.max(1, texto.split("\n").length))}
-        placeholder={`Agregar a ${NOMBRE_LISTA[set]}: uno por renglón`}
+        rows={esPlat ? 1 : Math.min(5, Math.max(1, texto.split("\n").length))}
+        placeholder={esPlat ? "Nombre (Facebook)" : `Agregar a ${NOMBRE_LISTA[set]}: uno por renglón`}
         aria-label={`Agregar a ${NOMBRE_LISTA[set]}, uno por renglón`}
         className={`${CAMPO} h-auto min-w-56 flex-1 py-1.5`}
       />
@@ -163,9 +188,9 @@ function Agregar({ d, set }: { d: AjustesCliente; set: Lista }) {
         disabled={pendiente || falta}
         onClick={() =>
           correr(
-            () => agregarTerminos(d.cliente.id, set, division || null, texto, set === "tipo" ? (media as Media) : null),
+            () => agregarTerminos(d.cliente.id, set, division || null, texto, set === "tipo" ? (media as Media) : null, esPlat ? codigo : null),
             "Agregado.",
-            () => setTexto(""),
+            () => { setTexto(""); setCodigo(""); },
           )
         }
       >

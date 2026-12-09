@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4120,6 +4120,7 @@ console.log("\n▶ 0109 — clientes a medida: cimientos");
   await db.query(`delete from produccion.idea_families where id = any($1::uuid[])`, [[F, Fq]]);
   await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [[B, Bq]]);
   await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[Mx, Minac, Mprod]]);
+
   await db.query(`delete from produccion.clients where id=$1`, [QS]);
 }
 
@@ -4263,6 +4264,7 @@ console.log("\n▶ 0111 — Ajustes del cliente");
   const D1 = await scalar(`insert into produccion.divisiones (client_id, nombre, slug, orden) values ($1,'Surf','surf',1) returning id`, [QS]);
   const D2 = await scalar(`insert into produccion.divisiones (client_id, nombre, slug, orden) values ($1,'Ropa','ropa',2) returning id`, [QS]);
   eq("una división normal sí se desactiva", await code(`update produccion.divisiones set activa=false, entra_produccion=true where id=$1`, [D1]), null);
+  eq("una división nueva no recibe Real/Normal con un UPDATE", await code(`update produccion.divisiones set legacy_track='real' where id=$1`, [D2]), "23514");
   eq("una división no cambia de cliente", await code(`update produccion.divisiones set client_id=$2 where id=$1`, [D1, DIDI]), "23514");
 
   const ins = async (codeT, label, div = null, set = "genero") =>
@@ -4284,13 +4286,30 @@ console.log("\n▶ 0111 — Ajustes del cliente");
   eq("ordenar rechaza un término de otro cliente", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, [G1, didiTipo]]), "22023");
   eq("ordenar rechaza otra lista", await code(`select produccion.rpc_ordenar_vocab($1,'tamano',$2::uuid[])`, [QS, [G1]]), "22023");
   eq("ordenar rechaza repetidos", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, [G1, G1]]), "22023");
+  eq("ordenar rechaza una lista incompleta", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, [G1, G2]]), "22023");
   eq("ordenar rechaza lista vacía", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, []]), "22023");
   eq("un rechazo no movió nada", (await q(`select id from produccion.vocab_terms where client_id=$1 and set='genero' order by sort_order`, [QS])).map((r) => r.id).join(","), [G3, G1, G2].join(","));
 
   await db.query(`select produccion.rpc_ordenar_divisiones($1,$2::uuid[])`, [QS, [D2, D1]]);
   eq("ordenar divisiones guarda 1..N", (await q(`select slug from produccion.divisiones where client_id=$1 order by orden`, [QS])).map((r) => r.slug).join(","), "ropa,surf");
+  eq("ordenar divisiones rechaza una lista incompleta", await code(`select produccion.rpc_ordenar_divisiones($1,$2::uuid[])`, [QS, [D1]]), "22023");
   eq("ordenar divisiones rechaza una de otro cliente", await code(`select produccion.rpc_ordenar_divisiones($1,$2::uuid[])`, [QS, [D1, REAL]]), "22023");
   eq("Real y Normal de DiDi siguen en su orden", (await q(`select id from produccion.divisiones where client_id=$1 order by orden`, [DIDI])).map((r) => r.id).join(","), [REAL, NORMAL].join(","));
+
+  // Tabla tamaño ↔ plataforma: tabla + plataformas con regla juntas.
+  const tablaV = { video: { "9:16": ["FB"] }, static: {} };
+  await db.query(`select produccion.rpc_guardar_tabla($1, null, $2::jsonb, $3::text[])`, [QS, JSON.stringify(tablaV), ["FB"]]);
+  await db.query(`select produccion.rpc_guardar_tabla($1, null, $2::jsonb, $3::text[])`, [QS, JSON.stringify({ video: { "1:1": [] }, static: {} }), ["FB", "TT"]]);
+  eq("guardar tabla base: una sola fila, la última", await scalar(`select count(*)::int from produccion.cliente_tamanos where client_id=$1 and marca_id is null`, [QS]), 1);
+  eq("guardar tabla base: contenido nuevo", JSON.stringify(await scalar(`select tabla from produccion.cliente_tamanos where client_id=$1 and marca_id is null`, [QS])), JSON.stringify({ video: { "1:1": [] }, static: {} }));
+  eq("plataformas con regla guardadas", (await scalar(`select plataformas_con_regla from produccion.cliente_ajustes where client_id=$1`, [QS])).join(","), "FB,TT");
+  const MQS = await scalar(`insert into produccion.marcas (client_id, name, slug) values ($1,'Surf QS','surf-qs') returning id`, [QS]);
+  await db.query(`select produccion.rpc_guardar_tabla($1, $2, $3::jsonb, $4::text[])`, [QS, MQS, JSON.stringify(tablaV), ["FB"]]);
+  eq("tabla por marca aparte de la base", await scalar(`select count(*)::int from produccion.cliente_tamanos where client_id=$1`, [QS]), 2);
+  const didiMarca = await scalar(`select id from produccion.marcas where client_id=$1 limit 1`, [DIDI]);
+  const reglaAntes = (await scalar(`select plataformas_con_regla from produccion.cliente_ajustes where client_id=$1`, [QS])).join(",");
+  eq("guardar tabla con marca de otro cliente se rechaza", await code(`select produccion.rpc_guardar_tabla($1, $2, $3::jsonb, $4::text[])`, [QS, didiMarca, JSON.stringify(tablaV), ["GG"]]), "22023");
+  eq("y no cambió las plataformas con regla", (await scalar(`select plataformas_con_regla from produccion.cliente_ajustes where client_id=$1`, [QS])).join(","), reglaAntes);
 
   await db.query(`delete from produccion.clients where id=$1`, [QS]);
 }

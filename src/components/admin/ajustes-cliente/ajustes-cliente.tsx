@@ -112,7 +112,7 @@ function Generales({ d }: { d: AjustesCliente }) {
         <Switch id="usa-hoja" checked={usaHoja} onCheckedChange={setUsaHoja} className="mt-0.5" />
         <label htmlFor="usa-hoja" className="text-sm">
           <span className="font-medium text-foreground">También manda briefs por Google Sheet</span>
-          <span className="block text-xs text-muted-foreground">Por ahora sólo queda anotado; conectar su hoja llega en una actualización siguiente.</span>
+          <span className="block text-xs text-muted-foreground">Todavía no conecta ninguna hoja: sólo queda anotado.</span>
         </label>
       </div>
 
@@ -139,7 +139,11 @@ function Generales({ d }: { d: AjustesCliente }) {
         <Button
           size="sm"
           disabled={pendiente || prefijoMal}
-          onClick={() => correr(() => guardarGenerales(d.cliente.id, { prefijo: pre, zona, usaHoja, ejemplos }), "Datos generales guardados.")}
+          onClick={() => {
+            // Cambiar un prefijo que ya existe sólo afecta los briefs NUEVOS; se confirma.
+            if (d.prefijo && pre !== d.prefijo && !window.confirm(`Los briefs nuevos de ${d.cliente.name} empezarán con ${pre || "(nada)"} en vez de ${d.prefijo}. Los que ya existen no cambian. ¿Seguir?`)) return;
+            correr(() => guardarGenerales(d.cliente.id, { prefijo: pre, zona, usaHoja, ejemplos }), "Datos generales guardados.");
+          }}
         >
           Guardar datos generales
         </Button>
@@ -236,8 +240,9 @@ function FilaDivision({
   return (
     <li className={`flex flex-wrap items-center gap-2 py-2.5 ${x.activa ? "" : "opacity-60"}`}>
       <Flechas nombre={x.nombre} arriba={arriba} abajo={abajo} disabled={ocupado || pendiente} />
-      <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label={`Nombre de ${x.nombre}`} className={`${CAMPO} w-40`} />
-      <input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} maxLength={120} placeholder="Descripción" aria-label={`Descripción de ${x.nombre}`} className={`${CAMPO} min-w-48 flex-1`} />
+      <input value={nombre} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && cambiado && nombre.trim() && !pendiente) guardar(); }} maxLength={40} aria-label={`Nombre de ${x.nombre}`} className={`${CAMPO} w-40`} />
+      <input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && cambiado && nombre.trim() && !pendiente) guardar(); }} maxLength={120} placeholder="Descripción" aria-label={`Descripción de ${x.nombre}`} className={`${CAMPO} min-w-48 flex-1`} />
+      {!x.activa && <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">Inactiva</span>}
       {cambiado && <Button size="sm" disabled={pendiente || !nombre.trim()} onClick={guardar}>Guardar</Button>}
       <span className="font-mono text-[11px] text-muted-foreground" title="Va en el código del brief; no cambia">{x.slug.toUpperCase()}</span>
       {x.legacy ? (

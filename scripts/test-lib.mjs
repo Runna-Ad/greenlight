@@ -2706,6 +2706,9 @@ console.log("\n▶ F3 ajustes del cliente — reglas puras");
   eq("pendientes: cliente vacío → 7 cosas", AC.pendientes({ marcasActivas: 0, prefijo: null, tipos: [], tamanos: 0, plataformas: 0, formula: null, leads: 0 }).length, 7);
   ok("pendientes: tipo sin video/imagen se pide", AC.pendientes({ ...listo, tipos: [{ activo: true, media: null }] })[0].includes("video o imagen"));
   eq("pendientes: un tipo desactivado sin media no cuenta", AC.pendientes({ ...listo, tipos: [listo.tipos[0], { activo: false, media: null }] }).length, 0);
+  ok("código de plataforma: FB vale", AC.codigoPlataformaValido("FB"));
+  ok("código de plataforma: FACEBOOKX no (más de 6)", !AC.codigoPlataformaValido("FACEBOOKX"));
+  ok("código de plataforma: vacío no", !AC.codigoPlataformaValido(""));
   ok("pendientes: fórmula vacía se pide", AC.pendientes({ ...listo, formula: [] }).some((t) => t.includes("fórmula")));
 }
 

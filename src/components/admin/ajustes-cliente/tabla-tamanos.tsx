@@ -24,7 +24,10 @@ export function TablaTamanosEditor({ d }: { d: AjustesCliente }) {
   const [tabla, setTabla] = useState<Tabla>(copia(guardada ?? (marcaId ? tablaDe(null) : undefined)));
   const { pendiente, correr } = useAccion();
 
-  const elegir = (v: string) => {
+  // ¿Hay cambios sin guardar en la tabla que se ve? (para no perderlos al cambiar de marca)
+  const sucia = JSON.stringify(tabla) !== JSON.stringify(copia(guardada ?? (marcaId ? tablaDe(null) : undefined)));
+  const elegir = (v: string, sinPreguntar = false) => {
+    if (!sinPreguntar && sucia && !window.confirm("Hay cambios sin guardar en esta tabla. ¿Cambiar de marca y perderlos?")) return;
     setCual(v);
     const id = v || null;
     setTabla(copia(tablaDe(id) ?? (id ? tablaDe(null) : undefined)));
@@ -54,7 +57,7 @@ export function TablaTamanosEditor({ d }: { d: AjustesCliente }) {
       ayuda="Qué tamaños se pueden pedir en cada plataforma. Las plataformas sin regla aceptan cualquier tamaño. Opcional: sin tabla, todo se permite."
     >
       <fieldset>
-        <legend className="text-sm font-medium text-foreground">Plataformas con regla</legend>
+        <legend className="text-sm font-medium text-foreground">Plataformas con regla <span className="font-normal text-muted-foreground">(las mismas para todas las marcas)</span></legend>
         <div className="mt-1.5 flex flex-wrap gap-3">
           {plataformas.map((p) => (
             <label key={p.id} className="flex items-center gap-1.5 text-sm">
@@ -88,16 +91,16 @@ export function TablaTamanosEditor({ d }: { d: AjustesCliente }) {
       {conReglaVisibles.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">Ninguna plataforma tiene regla: cualquier tamaño va a cualquier plataforma.</p>
       ) : (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-6">
           {(["video", "static"] as const).map((media) => (
             <div key={media}>
               <h3 className="text-sm font-semibold text-foreground">{media === "video" ? "Video" : "Imagen"}</h3>
               <table className="mt-1 w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-muted-foreground">
-                    <th className="py-1 font-medium">Tamaño</th>
-                    <th className="py-1 font-medium">Regla</th>
-                    {conReglaVisibles.map((p) => <th key={p.code} className="py-1 text-center font-medium">{p.code}</th>)}
+                    <th scope="col" className="py-1 font-medium">Tamaño</th>
+                    <th scope="col" className="py-1 font-medium">Regla</th>
+                    {conReglaVisibles.map((p) => <th scope="col" key={p.code} className="py-1 text-center font-medium">{p.code}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -111,10 +114,10 @@ export function TablaTamanosEditor({ d }: { d: AjustesCliente }) {
                             value={r ? "solo" : "libre"}
                             onChange={(e) => setRegla(media, size, e.target.value === "solo" ? [] : undefined)}
                             aria-label={`${size} en ${media === "video" ? "video" : "imagen"}`}
-                            className={`${CAMPO} h-7 w-28 px-1.5 text-xs`}
+                            className={`${CAMPO} h-7 w-44 px-1.5 text-xs`}
                           >
-                            <option value="libre">Cualquiera</option>
-                            <option value="solo">Sólo estas</option>
+                            <option value="libre">Cualquier plataforma</option>
+                            <option value="solo">Sólo las marcadas</option>
                           </select>
                         </td>
                         {conReglaVisibles.map((p) => (
@@ -145,7 +148,11 @@ export function TablaTamanosEditor({ d }: { d: AjustesCliente }) {
             size="sm"
             variant="outline"
             disabled={pendiente}
-            onClick={() => correr(() => quitarTablaMarca(d.cliente.id, marcaId), "La marca vuelve a usar la tabla base.", () => elegir(""))}
+            onClick={() => {
+              const nombre = marcas.find((m) => m.id === marcaId)?.name ?? "esta marca";
+              if (!window.confirm(`¿Quitar la tabla propia de ${nombre}? Volverá a usar la tabla base.`)) return;
+              correr(() => quitarTablaMarca(d.cliente.id, marcaId), "La marca vuelve a usar la tabla base.", () => elegir("", true));
+            }}
           >
             Quitar tabla propia
           </Button>

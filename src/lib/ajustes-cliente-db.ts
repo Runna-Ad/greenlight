@@ -125,8 +125,19 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
   const personas = ((gente.data ?? []) as { id: string; name: string; role: string; rama: string | null }[])
     .filter((p) => p.rama !== "produccion");
   const nombre = new Map(personas.map((p) => [p.id, p.name]));
-  const equipo = ((eq.data ?? []) as { id: string; member_id: string; division_id: string | null; es_lead: boolean }[])
-    .map((e) => ({ id: e.id, memberId: e.member_id, nombre: nombre.get(e.member_id) ?? "Persona inactiva", divisionId: e.division_id, esLead: e.es_lead }))
+  const filasEq = (eq.data ?? []) as { id: string; member_id: string; division_id: string | null; es_lead: boolean }[];
+  // Quien ya no puede estar (desactivado, otro rol o rama Producción) se ve con la razón.
+  const faltan = [...new Set(filasEq.map((e) => e.member_id).filter((id) => !nombre.has(id)))];
+  if (faltan.length) {
+    const { data: otros, error: eo } = await db.from("track_members").select("id, name, role, rama, active").in("id", faltan);
+    if (eo) throw new Error(`No se pudo leer el equipo: ${eo.message}`);
+    for (const o of (otros ?? []) as { id: string; name: string; role: string; rama: string | null; active: boolean }[]) {
+      const razon = !o.active ? "desactivado" : o.rama === "produccion" ? "rama Producción" : "rol sin equipo";
+      nombre.set(o.id, `${o.name} (${razon})`);
+    }
+  }
+  const equipo = filasEq
+    .map((e) => ({ id: e.id, memberId: e.member_id, nombre: nombre.get(e.member_id) ?? "Persona borrada", divisionId: e.division_id, esLead: e.es_lead }))
     .sort((x, y) => Number(y.esLead) - Number(x.esLead) || x.nombre.localeCompare(y.nombre, "es"));
 
   return {

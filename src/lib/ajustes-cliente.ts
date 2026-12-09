@@ -67,6 +67,9 @@ export function lineas(texto: string): string[] {
   return fuera;
 }
 
+/** Código de una plataforma (va en el nombre de archivo): FB, TT, GG, YT. */
+export const codigoPlataformaValido = (c: string): boolean => /^[A-Z0-9]{1,6}$/.test(c);
+
 /** Primera parte del código del brief (DiDi: «DIDI»). Misma regla que la base (0109). */
 export const prefijoValido = (p: string): boolean => /^[A-Z0-9]{2,8}$/.test(p);
 
