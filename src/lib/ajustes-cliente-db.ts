@@ -34,6 +34,8 @@ export type TerminoAjuste = {
   divisionId: string | null;
   /** Sólo Tipo de Asset. */
   media: Media | null;
+  /** Ninguna tarea ni archivo lo usa (0112): se puede borrar de verdad, no sólo desactivar. */
+  borrable: boolean;
 };
 
 export type EquipoAjuste = { id: string; memberId: string; nombre: string; divisionId: string | null; esLead: boolean };
@@ -71,7 +73,7 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
   if (!c) return null;
   const cliente = c as { id: string; name: string; slug: string };
 
-  const [aj, divs, voc, mar, tam, eq, gente, ajenos] = await Promise.all([
+  const [aj, divs, voc, mar, tam, eq, gente, ajenos, uso] = await Promise.all([
     db.from("cliente_ajustes")
       .select("prefijo_brief, zona_horaria, usa_hoja, ejemplos, formula_nombre, plataformas_con_regla")
       .eq("client_id", cliente.id).maybeSingle(),
@@ -94,6 +96,8 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
       .not("client_id", "is", null).neq("client_id", cliente.id)
       .eq("active", true).in("set", [...LISTAS])
       .order("sort_order", { nullsFirst: false }).order("code"),
+    // Los que ya usa una tarea o un archivo: ésos sólo se desactivan.
+    db.rpc("terminos_en_uso", { p_client: cliente.id }),
   ]);
   const error = aj.error ?? divs.error ?? voc.error ?? mar.error ?? tam.error ?? eq.error ?? gente.error ?? ajenos.error;
   if (error) throw new Error(`No se pudieron leer los ajustes del cliente: ${error.message}`);
@@ -123,6 +127,11 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     id: d.id, nombre: d.nombre, slug: d.slug, descripcion: d.descripcion, activa: d.activa,
     entraProduccion: d.entra_produccion, legacy: d.legacy_track !== null,
   }));
+  // setof uuid llega como lista de ids (o de filas con la columna de la función). Si la
+  // consulta falla (p. ej. 0112 todavía sin aplicar), nada se ofrece para borrar: la página
+  // sigue sirviendo y lo único que falta es el bote.
+  const enUso = uso.error ? null : new Set(((uso.data ?? []) as unknown[]).map((x) =>
+    typeof x === "string" ? x : String((x as Record<string, unknown>).terminos_en_uso ?? (x as Record<string, unknown>).id)));
   const terminos = ((voc.data ?? []) as {
     id: string; set: string; code: string; label_es: string; active: boolean;
     division_id: string | null; meta: Record<string, unknown> | null;
@@ -131,6 +140,7 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     .map((t) => ({
       id: t.id, set: t.set as Lista, code: t.code, label: t.label_es, activo: t.active, divisionId: t.division_id,
       media: t.set === "tipo" && esMedia(t.meta?.media) ? t.meta!.media as Media : null,
+      borrable: enUso !== null && !enUso.has(t.id),
     }));
   const personas = ((gente.data ?? []) as { id: string; name: string; role: string; rama: string | null }[])
     .filter((p) => p.rama !== "produccion");

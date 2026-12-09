@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4311,6 +4311,68 @@ console.log("\n▶ 0111 — Ajustes del cliente");
   eq("guardar tabla con marca de otro cliente se rechaza", await code(`select produccion.rpc_guardar_tabla($1, $2, $3::jsonb, $4::text[])`, [QS, didiMarca, JSON.stringify(tablaV), ["GG"]]), "22023");
   eq("y no cambió las plataformas con regla", (await scalar(`select plataformas_con_regla from produccion.cliente_ajustes where client_id=$1`, [QS])).join(","), reglaAntes);
 
+  await db.query(`delete from produccion.clients where id=$1`, [QS]);
+}
+
+
+// ── 0112: borrar un elemento de lista que nunca se usó ──
+console.log("\n▶ 0112 — Borrar sin uso");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const code = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.code ?? "error"; } };
+  const QS = await scalar(`insert into produccion.clients (name, slug) values ('Prueba 0112','prueba-0112') returning id`);
+  const T = async (set, c, label) =>
+    scalar(`insert into produccion.vocab_terms (client_id, set, code, label_es, sort_order, track, meta) values ($1,$2,$3,$4,0,'both',$5) returning id`,
+      [QS, set, c, label, set === "tipo" ? '{"media":"video"}' : "{}"]);
+  const tipoUsado = await T("tipo", "VIDEO", "Video");
+  const tipoLibre = await T("tipo", "NORMAL", "Normal");
+  const tamUsado = await T("tamano", "9X16", "9:16");
+  const tamLibre = await T("tamano", "1X1", "1:1");
+  const platUsada = await T("plataforma", "FB", "Facebook");
+  const platLibre = await T("plataforma", "TT", "TikTok");
+  const genAsset = await T("genero", "MUJER", "Mujer");
+  const durIdea = await T("duracion", "15-30S", "15-30s");
+  const formLibre = await T("formato", "STOCK", "Stock");
+  // Una tarea y un archivo de este cliente (directo: rpc_crear_brief todavía pide Real/Normal).
+  const B = await scalar(`insert into produccion.briefs (client_id, code, title) values ($1,'QS-0112','0112') returning id`, [QS]);
+  const F = await scalar(`insert into produccion.idea_families (brief_id, letter) values ($1,'A') returning id`, [B]);
+  const I = await scalar(
+    `insert into produccion.ideas (family_id, brief_id, variant_number, naming_kind, naming_base, mes_code, tipo_code, tipo_asset, tamanos, duracion, plataformas)
+     values ($1,$2,1,'normal','PRUEBA','DEC26','Video','Video',array['9:16'],array['15-30s'],array['FB']) returning id`, [F, B]);
+  await db.query(
+    `insert into produccion.assets (idea_id, brief_id, naming_kind, naming_base, tamano_code, plataforma_code, duracion_code, genero_code, idea_code, mes_code, version)
+     values ($1,$2,'normal','PRUEBA','9X16','FB','15-30S','MUJER','A1','DEC26',1)`, [I, B]);
+
+  const enUso = new Set((await q(`select produccion.terminos_en_uso($1) as id`, [QS])).map((r) => r.id));
+  ok("tipo usado por su TEXTO en una tarea = en uso", enUso.has(tipoUsado));
+  ok("tamaño usado = en uso", enUso.has(tamUsado));
+  ok("plataforma usada = en uso", enUso.has(platUsada));
+  ok("género usado sólo en un archivo = en uso", enUso.has(genAsset));
+  ok("duración usada por su texto en la tarea = en uso", enUso.has(durIdea));
+  ok("tipo sin uso = libre", !enUso.has(tipoLibre));
+  ok("tamaño, plataforma y formato sin uso = libres", !enUso.has(tamLibre) && !enUso.has(platLibre) && !enUso.has(formLibre));
+
+  eq("borrar uno usado se rechaza (23503)", await code(`select produccion.rpc_borrar_termino($1,$2)`, [QS, tipoUsado]), "23503");
+  eq("borrar uno de otro cliente se rechaza (22023)", await code(`select produccion.rpc_borrar_termino($1,$2)`, [DIDI, tipoLibre]), "22023");
+  eq("borrar uno sin uso funciona", await code(`select produccion.rpc_borrar_termino($1,$2)`, [QS, tipoLibre]), null);
+  eq("y ya no existe", await scalar(`select count(*)::int from produccion.vocab_terms where id=$1`, [tipoLibre]), 0);
+
+  await db.query(`select produccion.rpc_guardar_tabla($1, null, $2::jsonb, $3::text[])`,
+    [QS, JSON.stringify({ video: { "1:1": ["FB", "TT"], "9:16": ["FB"] }, static: { "1:1": [] } }), ["FB", "TT"]]);
+  await db.query(`select produccion.rpc_borrar_termino($1,$2)`, [QS, tamLibre]);
+  eq("borrar un tamaño lo saca de la tabla", JSON.stringify(await scalar(`select tabla from produccion.cliente_tamanos where client_id=$1 and marca_id is null`, [QS])),
+    JSON.stringify({ video: { "9:16": ["FB"] }, static: {} }));
+  await db.query(`select produccion.rpc_borrar_termino($1,$2)`, [QS, platLibre]);
+  eq("borrar una plataforma la saca de «con regla»", (await scalar(`select plataformas_con_regla from produccion.cliente_ajustes where client_id=$1`, [QS])).join(","), "FB");
+
+  const didiLibre = await scalar(`select id from produccion.vocab_terms where client_id=$1 and set='genero' limit 1`, [DIDI]);
+  ok("DiDi: todo cuenta como en uso (su hoja lee los textos)", (await q(`select produccion.terminos_en_uso($1) as id`, [DIDI])).some((r) => r.id === didiLibre));
+  eq("DiDi: borrar se rechaza", await code(`select produccion.rpc_borrar_termino($1,$2)`, [DIDI, didiLibre]), "23503");
+
+  await db.query(`delete from produccion.assets where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.ideas where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.idea_families where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.briefs where id=$1`, [B]);
   await db.query(`delete from produccion.clients where id=$1`, [QS]);
 }
 

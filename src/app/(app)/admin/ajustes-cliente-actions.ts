@@ -339,6 +339,21 @@ export async function editarTermino(
   return { ok: true };
 }
 
+/** Borra de verdad un elemento que ninguna tarea ni archivo usa (0112 lo revisa y borra junto). */
+export async function borrarTermino(clientId: string, terminoId: string): Promise<Resultado> {
+  const c = await abrir(clientId);
+  if (fallo(c)) return c;
+  if (!esId(terminoId)) return MAL;
+  const { error } = await supabaseAdmin().rpc("rpc_borrar_termino", { p_client: c.id, p_id: terminoId });
+  if (error) {
+    if (error.code === "23503") return { ok: false, error: "Ya lo usa una tarea o un archivo: desactívalo en lugar de borrarlo." };
+    if (error.code === "22023") return { ok: false, error: "Ese elemento no es de este cliente." };
+    return { ok: false, error: error.message };
+  }
+  refrescar(c);
+  return { ok: true };
+}
+
 export async function ordenarTerminos(clientId: string, set: string, ids: string[]): Promise<Resultado> {
   const c = await abrir(clientId);
   if (fallo(c)) return c;

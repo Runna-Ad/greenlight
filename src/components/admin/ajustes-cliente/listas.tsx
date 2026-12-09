@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
 
 import type { AjustesCliente, TerminoAjuste } from "@/lib/ajustes-cliente-db";
 import { LISTAS, NOMBRE_LISTA, codigoPlataformaValido, type Lista, type Media } from "@/lib/ajustes-cliente";
-import { agregarSugeridos, agregarTerminos, editarTermino, ordenarTerminos } from "@/app/(app)/admin/ajustes-cliente-actions";
+import { agregarSugeridos, agregarTerminos, borrarTermino, editarTermino, ordenarTerminos } from "@/app/(app)/admin/ajustes-cliente-actions";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { CAMPO, Flechas, Seccion, mover, useAccion } from "./comun";
@@ -136,6 +136,22 @@ function FilaTermino({
         onCheckedChange={(v) => correr(() => editarTermino(clientId, t.id, { activo: v }), v ? "Activado." : "Desactivado: ya no se ofrece.")}
         aria-label={`${t.label} activo`}
       />
+      {/* Sólo lo que ninguna tarea ni archivo usa se borra de verdad; lo usado se desactiva. */}
+      {t.borrable && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          disabled={pendiente}
+          aria-label={`Borrar ${t.label}`}
+          title="Nadie lo ha usado: se puede borrar"
+          onClick={() => {
+            if (!window.confirm(`¿Borrar «${t.label}»? Ninguna tarea lo usa; se quita de la lista.`)) return;
+            correr(() => borrarTermino(clientId, t.id), `«${t.label}» borrado.`);
+          }}
+        >
+          <Trash2 />
+        </Button>
+      )}
     </li>
   );
 }
