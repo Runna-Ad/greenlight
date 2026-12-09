@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Plus, FileText, Layers, AlertTriangle, Lock } from "lucide-react";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getCurrentUser } from "@/lib/identity";
 import { canSee, canAdmin, tracksVisibles, ROLE_LABEL } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
@@ -179,7 +179,7 @@ export default async function ClientesPage() {
           </Link>
         ))}
 
-        {canAdmin(role) && (
+        {canAdmin(role) && !(await esCuentaSoloLectura()) && (
           <Link
             href="/admin?tab=clientes"
             className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-transparent p-5 text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

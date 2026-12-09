@@ -53,7 +53,8 @@ export const handoverReciente = (etapaAt: string | null, deliveredAt: string | n
 
 type Persona = { role: string | null; rama: string | null };
 
-const esGlobal = (role: string | null): boolean => role === "master" || role === "admin";
+// admin_jr (0113) es global como admin: ve todo. Lo que no puede hacer lo cierra `soloLectura`.
+const esGlobal = (role: string | null): boolean => role === "master" || role === "admin" || role === "admin_jr";
 
 /** ¿Es de la rama Producción? Admin y master son globales: su rama guardada no cuenta. */
 export const esDeProduccion = (p: Persona): boolean => !esGlobal(p.role) && p.rama === "produccion";
@@ -72,6 +73,7 @@ export type MiembroProduccion = { role: string | null; rama: string | null; acti
 /** ¿Puede ser el LEAD de Producción de una tarea? Lead de la rama, o admin/master. */
 export function puedeSerLeadProduccion(m: MiembroProduccion): boolean {
   if (m.active === false) return false;
+  if (m.role === "admin_jr") return false; // sólo lee: nunca lleva una tarea
   return esGlobal(m.role) || (m.role === "lead" && m.rama === "produccion");
 }
 

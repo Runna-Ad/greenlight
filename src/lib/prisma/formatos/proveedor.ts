@@ -1,5 +1,6 @@
 import "server-only";
 import { ErrorConCosto, type Expandir, type PeticionIA, type RespuestaIA } from "./componer";
+import { esSoloLectura, MSG_SOLO_LECTURA } from "@/lib/solo-lectura";
 
 /**
  * HÜE Prisma › Formatos — el relleno con IA. UNA interfaz (`Expandir`, en componer.ts) y un proveedor
@@ -68,6 +69,8 @@ type Parte = { text: string } | { inlineData: { mimeType: "image/png"; data: str
 async function llamarGemini(partes: Parte[], aspect: string, tamano: PeticionIA["tamano"], mensajes: { fallo: string; sinImagen: string }): Promise<RespuestaIA> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ErrorIA("La IA de Formatos no está configurada.", "sin GEMINI_API_KEY");
+  // Cuesta dinero: un Admin Jr (sólo lectura) no la corre.
+  if (await esSoloLectura()) throw new ErrorIA(MSG_SOLO_LECTURA, "admin_jr");
   let res: Response;
   try {
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO_GEMINI}:generateContent`, {
@@ -204,6 +207,7 @@ const LECTURA_TOKENS_MAX = 12_000;
 async function leerGemini(jpeg: Buffer, senal?: AbortSignal): Promise<RespuestaLectura> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ErrorIA("La IA de Formatos no está configurada.", "sin GEMINI_API_KEY");
+  if (await esSoloLectura()) throw new ErrorIA(MSG_SOLO_LECTURA, "admin_jr");
   let res: Response;
   try {
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO_LECTURA}:generateContent`, {

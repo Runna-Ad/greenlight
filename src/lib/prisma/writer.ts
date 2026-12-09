@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import { specVacio, contarPalabras, type PromptSpec, type Beat, type Camara, type Dialogo, type VideoType, type TextoEnImagen, type Tool } from "@/lib/prisma/spec";
 import { VIDEO_TYPES } from "@/lib/prisma/spec";
 import { cercado, plano } from "@/lib/prisma/texto";
@@ -199,7 +200,7 @@ export function estableCon(notas: NotaTool[], clave: string): string {
 
 async function llamarSpec(e: EntradaWriter, extra: string | null, estable: string = BLOQUE_ESTABLE): Promise<{ input: Record<string, unknown>; usage: Uso } | { error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 4000,
@@ -292,7 +293,7 @@ export async function variarSpec(e: EntradaWriter, specActual: PromptSpec, varia
  */
 export async function juzgarSpec(e: EntradaWriter, spec: PromptSpec, salida: string): Promise<{ avisos: Aviso[]; usage: Uso | null }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       // 3 avisos × 8 campos cortos caben de sobra; con 900 el modelo se quedaba a medias y no
@@ -334,7 +335,7 @@ export async function juzgarSpec(e: EntradaWriter, spec: PromptSpec, salida: str
  *  corregido (saneado: una línea, con tope) y los cambios; sin cambios = igual al original. */
 export async function revisarTexto(texto: string, idioma: Idioma, campo: "texto" | "dialogo", max = 200): Promise<{ ok: true; corregido: string; cambios: Cambio[]; usage: Uso } | { ok: false; error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 500,
@@ -371,7 +372,7 @@ export async function revisarTexto(texto: string, idioma: Idioma, campo: "texto"
 /** F3: qué preguntar antes de escribir (≤ 3). Saneado a la vuelta; nunca lanza. */
 export async function preguntarFaltante(e: EntradaWriter, yaSabidas: string[], profundo?: { ronda: number; respuestas: Respuesta[] }): Promise<{ ok: true; preguntas: Pregunta[]; usage: Uso } | { ok: false; error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       // 3 preguntas × 4 opciones × 3 textos: el mismo tope que el juicio (con 900 se cortaba).
@@ -405,7 +406,7 @@ export type MimeVision = "image/jpeg" | "image/png" | "image/webp" | "image/gif"
  */
 export async function compararResultado(spec: PromptSpec, salida: string, base64: string, mime: MimeVision): Promise<{ ok: true; veredicto: Veredicto; usage: Uso } | { ok: false; error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       // 7 puntos × 2 notas + refine × 2 + corrección: el mismo margen que el juicio.
@@ -447,7 +448,7 @@ export function recompilar(spec: PromptSpec, tool: Tool, cat?: Catalogo): { sali
 /** Explica el prompt al diseñador, en su idioma. Llamada barata, sin herramienta. */
 export async function explicarPrompt(salida: string, tool: Tool, lang: "es" | "en"): Promise<{ ok: true; texto: string; usage: Uso } | { ok: false; error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 700,
@@ -473,7 +474,7 @@ export { PROMPT_VERSION };
  *  barata, sin herramienta; el diseñador la revisa antes de guardar (actions). */
 export async function describirPersonajeIA(e: EntradaPersonaje): Promise<{ ok: true; texto: string; usage: Uso } | { ok: false; error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 300,

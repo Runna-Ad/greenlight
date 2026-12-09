@@ -61,11 +61,14 @@ type Extra = {
 
 export async function cargarTableroProduccion(
   clienteSlug: string,
-  yo: { role: string; rama: string | null; memberId: string | null },
+  yo: { role: string; rama: string | null; memberId: string | null; soloLectura?: boolean },
 ): Promise<DatosProduccion | null> {
   const db = supabaseAdmin();
   const hoy = diaLocal(new Date().toISOString());
-  const manda = mandaEnProduccion(yo);
+  // `veTodas`: qué tarjetas ve (Admin Jr = todas, como admin). `manda`: si puede asignar y
+  // mover; Admin Jr (0113) no.
+  const veTodas = mandaEnProduccion(yo);
+  const manda = veTodas && !yo.soloLectura;
   const vacio: DatosProduccion = { tareas: [], miembros: manda ? [] : null, manda, hoy, marcaColor: null };
 
   const { data: client } = await db
@@ -116,7 +119,7 @@ export async function cargarTableroProduccion(
     if (!x || !esRealParaProduccion(t.track, x.naming_kind)) continue;
     const equipo = (equipos.get(t.id) ?? []).sort((a, b) => Number(b.es_lead) - Number(a.es_lead));
     // Especialista de Producción: sólo lo que su lead le asignó (Pedro, 2026-12-01).
-    if (!manda && !(deProduccion && yo.memberId && equipo.some((p) => p.id === yo.memberId))) continue;
+    if (!veTodas && !(deProduccion && yo.memberId && equipo.some((p) => p.id === yo.memberId))) continue;
     const columna = columnaProduccion({ status: t.status, produccion_etapa: x.produccion_etapa, filmacion_fecha: x.filmacion_fecha }, hoy);
     if (columna === "handover" && !handoverReciente(x.produccion_etapa_at, x.delivered_at)) continue;
     tareas.push({

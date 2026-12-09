@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { esSoloLectura, MSG_SOLO_LECTURA } from "./solo-lectura";
 
 /**
  * Envío de email vía Gmail SMTP (mismo patrón que "Brooklyn" en SnapTrack): se
@@ -30,6 +31,8 @@ export async function sendEmail(args: {
   if (!user || !pass) {
     return { ok: false, error: "Faltan GMAIL_USER / GMAIL_APP_PASSWORD en el entorno." };
   }
+  // Un Admin Jr (sólo lectura) no manda correos.
+  if (await esSoloLectura()) return { ok: false, error: MSG_SOLO_LECTURA };
 
   // Transporte fresco por envío y se cierra al final (como SnapTrack) — evita
   // conexiones colgadas en serverless.

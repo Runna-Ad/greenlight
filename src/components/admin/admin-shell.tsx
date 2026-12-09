@@ -14,6 +14,7 @@ import {
   Brain,
   Trash2,
   Bell,
+  Lock,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -89,6 +90,7 @@ export function AdminShell({
   invitaciones,
   clientesUsuarios,
   esMaster,
+  soloLectura = false,
   initialTab,
   filtroCliente,
 }: {
@@ -104,6 +106,9 @@ export function AdminShell({
   clientesUsuarios: ClienteUsuarioRow[];
   /** El H.Ü.E HUB es master-only; sólo entonces se muestra su pestaña. */
   esMaster: boolean;
+  /** Admin Jr (0113): ve toda la configuración con los controles apagados. El candado de
+   *  verdad está en el servidor (lib/solo-lectura.ts); esto evita botones que fallan. */
+  soloLectura?: boolean;
   /** Pestaña inicial (de ?tab= en la URL); cae a 'equipo' si no es válida. */
   initialTab?: TabKey;
   /** ?cliente=<id> desde los Ajustes de un cliente: Biblioteca y HÜE Hub enseñan sólo lo suyo. */
@@ -159,8 +164,16 @@ export function AdminShell({
           })}
         </nav>
 
-        {/* Panel */}
+        {/* Panel. Admin Jr: todos los controles apagados de un golpe; Actividad sólo se lee,
+            así que conserva sus filtros. */}
         <div className="min-w-0">
+          {soloLectura && (
+            <p className="mb-4 flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground">
+              <Lock className="size-3.5 shrink-0" />
+              Sólo lectura: Admin Jr ve la configuración, pero no la cambia.
+            </p>
+          )}
+          <fieldset disabled={soloLectura && tab !== "actividad"} className="contents">
           {tab === "perfil" && <PerfilTab soy={soy} />}
           {tab === "equipo" && <EquipoTab inicial={equipoInicial} esMaster={esMaster} />}
           {tab === "invitaciones" && (
@@ -180,6 +193,7 @@ export function AdminShell({
           {tab === "biblioteca" && <BibliotecaTab snippets={biblioteca.snippets} marcas={biblioteca.marcas} filtro={filtro} />}
           {tab === "hue" && esMaster && <HueHubTab filtro={filtro} />}
           {tab === "papelera" && esMaster && <PapeleraTab />}
+          </fieldset>
         </div>
       </div>
     </div>

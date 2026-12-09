@@ -1,6 +1,7 @@
 "use server";
 
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
@@ -234,7 +235,7 @@ export async function validarCambios(
     "Cambios pedidos:\n";
 
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 4000,

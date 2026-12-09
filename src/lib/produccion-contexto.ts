@@ -18,6 +18,8 @@ export type ContextoProduccion = {
   ideaId: string;
   memberId: string | null;
   manda: boolean;
+  /** Admin Jr (0113): ve la tarjeta y su plan, pero `manda` queda apagado y no edita. */
+  soloLectura: boolean;
   asignado: boolean;
   columna: ColumnaProduccion;
   etapa: EtapaProduccion | null;
@@ -70,9 +72,10 @@ export async function contextoProduccion(ideaId: string): Promise<{ ok: true; c:
       .maybeSingle();
     asignado = !!a;
   }
-  const manda = mandaEnProduccion(yo);
+  // Admin Jr ve como admin (entra), pero no manda: ni asigna, ni mueve, ni borra.
+  const manda = mandaEnProduccion(yo) && !u.soloLectura;
   // Un especialista sólo trabaja lo que su lead le asignó (lo mismo que ve).
-  if (!manda && !asignado) return { ok: false, error: "No estás asignado a esta tarea." };
+  if (!mandaEnProduccion(yo) && !asignado) return { ok: false, error: "No estás asignado a esta tarea." };
 
   return {
     ok: true,
@@ -80,6 +83,7 @@ export async function contextoProduccion(ideaId: string): Promise<{ ok: true; c:
       ideaId,
       memberId,
       manda,
+      soloLectura: u.soloLectura,
       asignado,
       columna: columnaProduccion(i, diaLocal(new Date().toISOString())),
       etapa: i.produccion_etapa,

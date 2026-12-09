@@ -15,7 +15,7 @@ import { sendEmail, hasEmail } from "@/lib/email";
 import { htmlFor, textFor } from "@/lib/email-template";
 import { MAX_BYTES, EXT_POR_MIME, sniffImageMime } from "@/lib/referencia";
 import { TIPOGRAFIAS_BUCKET, TIPOGRAFIA_MAX_BYTES, TIPOGRAFIAS_POR_CLIENTE_MAX, archivoVisible, faltaTablaTipografias, leerTipografia, rutaTipografia } from "@/lib/prisma/formatos/tipografias";
-import { esRama, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
+import { esRama, esRolGlobal, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
 import { esSlackUserId } from "@/lib/slack-routing";
 
 const SLACK_ID_INVALIDO = "Ese Slack member ID no es válido: empieza con U y viene en el perfil de Slack ▸ Copy member ID.";
@@ -188,14 +188,14 @@ export async function guardarMiembro(
   if ("role" in limpio) limpio.es_lead = esLeadDeRol(limpio.role);
   // Bajar a alguien de Lead apaga su Pool de Talentos (0103): si después un admin lo vuelve
   // a subir, el acceso a teléfonos y caras no regresa solo; lo decide otra vez el Master.
-  if ("role" in limpio && !["lead", "admin", "master"].includes(String(limpio.role))) limpio.talentos_acceso = false;
+  if ("role" in limpio && !["lead", "admin", "admin_jr", "master"].includes(String(limpio.role))) limpio.talentos_acceso = false;
 
   // Invariante track ↔ rol (Pedro 2026-08-21): admin/master son GLOBALES → sin
   // track; lead/creative SÍ tienen track. Se fuerza aquí, sea cual sea la UI:
   //  - si el rol EFECTIVO es global → track = null (ignora cualquier track del patch).
   //  - si pasa de global a doer y quedaría sin track → default 'normal'.
   const rolEfectivo = ("role" in limpio ? limpio.role : actual.role) as string;
-  const esGlobal = rolEfectivo === "admin" || rolEfectivo === "master";
+  const esGlobal = esRolGlobal(rolEfectivo);
   if (esGlobal) {
     limpio.track = null;
   } else if (limpio.track == null && actual.track == null) {
@@ -362,7 +362,7 @@ export async function crearMiembro(data: {
   // admin/master son GLOBALES → sin track (aunque la UI mande uno). lead/creative
   // conservan el suyo. (Pedro 2026-08-21.)
   const rolNuevo = data.role ?? "creative";
-  const esGlobal = rolNuevo === "admin" || rolNuevo === "master";
+  const esGlobal = esRolGlobal(rolNuevo);
   const tracks = Array.isArray(data.tracks)
     ? [...new Set(data.tracks.filter((x): x is "real" | "normal" => TRACKS_VALIDOS.has(x)))]
     : [];
