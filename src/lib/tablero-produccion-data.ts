@@ -4,6 +4,7 @@ import { diaLocal } from "./paquetes";
 import { paquetesDeTareas } from "./paquetes-data";
 import { resumenPlanes } from "./plan-rodaje-data";
 import type { Task } from "@/components/board/board";
+import type { GrupoArea } from "./equipo-por-area";
 import {
   columnaProduccion,
   esDeProduccion,
@@ -173,6 +174,8 @@ export type MiTarjetaProduccion = {
   columna: ColumnaProduccion;
   filmacion_fecha: string | null;
   filmacion_hora: string | null;
+  /** Todos los de la tarea por área (lo pone Mi trabajo con `equipoPorArea`). */
+  equipo?: GrupoArea[];
 };
 
 /** «Mi trabajo»: las tarjetas de Producción asignadas a esta persona (las que sigue moviendo:

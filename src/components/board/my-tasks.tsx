@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { STATUS_TOKEN, type AssetStatus } from "@/lib/brand";
 import { actionsFor, waitingLabel, type TaskAction } from "@/lib/task-actions";
 import type { ViewRole } from "@/lib/roles";
+import type { GrupoArea } from "@/lib/equipo-por-area";
 import { EJECUTA_VERBO, TOAST_VERBO } from "@/components/board/verbos";
 import { Button } from "@/components/ui/button";
 
@@ -39,6 +40,8 @@ export type MyTask = {
   paquete?: { id: string; nombre: string } | null;
   briefLabel?: string | null;
   briefDeGrupo?: string | null;
+  /** Todos los de la tarea por área (Pedro 2026-12-09): Creativo · Diseño · Producción. */
+  equipo?: GrupoArea[];
 };
 
 /**
