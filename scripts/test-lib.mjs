@@ -2706,6 +2706,19 @@ console.log("\n▶ F3 ajustes del cliente — reglas puras");
   eq("pendientes: cliente vacío → 7 cosas", AC.pendientes({ marcasActivas: 0, prefijo: null, tipos: [], tamanos: 0, plataformas: 0, formula: null, leads: 0 }).length, 7);
   ok("pendientes: tipo sin video/imagen se pide", AC.pendientes({ ...listo, tipos: [{ activo: true, media: null }] })[0].includes("video o imagen"));
   eq("pendientes: un tipo desactivado sin media no cuenta", AC.pendientes({ ...listo, tipos: [listo.tipos[0], { activo: false, media: null }] }).length, 0);
+  const otros = [
+    { id: "1", set: "tipo", code: "RPVIDEO", label: "RP Video", media: "video" },
+    { id: "2", set: "tipo", code: "RPVIDEO", label: "RP Video", media: "video" },
+    { id: "3", set: "tipo", code: "IMAGES", label: "Images", media: "static" },
+    { id: "4", set: "tipo", code: "VIDEO", label: "Vídeo", media: "video" },
+    { id: "5", set: "plataforma", code: "FB", label: "FB · Facebook", media: null },
+  ];
+  const propios = [{ set: "tipo", code: "VIDEO2", label: "video" }, { set: "plataforma", code: "FB", label: "Facebook" }];
+  eq("sugerencias: sin repetidos entre clientes", AC.sugerenciasPara([], otros, "tipo").map((x) => x.code).join(","), "RPVIDEO,IMAGES,VIDEO");
+  eq("sugerencias: fuera lo que ya tiene por texto (sin acentos)", AC.sugerenciasPara(propios, otros, "tipo").map((x) => x.code).join(","), "RPVIDEO,IMAGES");
+  eq("sugerencias: fuera lo que ya tiene por código", AC.sugerenciasPara(propios, otros, "plataforma").length, 0);
+  eq("sugerencias: sólo de esa lista", AC.sugerenciasPara([], otros, "tamano").length, 0);
+  eq("sugerencias: conservan video/imagen", AC.sugerenciasPara([], otros, "tipo")[1].media, "static");
   ok("código de plataforma: FB vale", AC.codigoPlataformaValido("FB"));
   ok("código de plataforma: FACEBOOKX no (más de 6)", !AC.codigoPlataformaValido("FACEBOOKX"));
   ok("código de plataforma: vacío no", !AC.codigoPlataformaValido(""));

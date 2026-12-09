@@ -250,6 +250,59 @@ export async function agregarTerminos(
   return { ok: true, agregados: insertar.length };
 }
 
+/**
+ * Agrega con un clic lo que otro cliente ya usa: copia texto, código y (Tipo de Asset)
+ * video/imagen, para que los nombres de archivo salgan iguales entre clientes. Se vuelve a
+ * leer cada origen en la base (no se confía en lo que manda el navegador).
+ */
+export async function agregarSugeridos(
+  clientId: string,
+  set: string,
+  divisionId: string | null,
+  ids: string[],
+): Promise<Resultado & { agregados?: number }> {
+  const c = await abrir(clientId);
+  if (fallo(c)) return c;
+  if (typeof set !== "string" || !esIdONulo(divisionId) || !esListaIds(ids) || !ids.length) return MAL;
+  if (!esLista(set)) return { ok: false, error: "Esa lista no existe." };
+  const db = supabaseAdmin();
+  if (divisionId) {
+    const { data: d } = await db.from("divisiones").select("id").eq("id", divisionId).eq("client_id", c.id).maybeSingle();
+    if (!d) return { ok: false, error: "Esa división no es de este cliente." };
+  }
+  const [{ data: origen, error: e1 }, { data: hay, error: e2 }] = await Promise.all([
+    db.from("vocab_terms").select("id, code, label_es, meta")
+      .in("id", ids).eq("set", set).eq("active", true)
+      .not("client_id", "is", null).neq("client_id", c.id),
+    db.from("vocab_terms").select("code, label_es, sort_order").eq("client_id", c.id).eq("set", set),
+  ]);
+  if (e1 ?? e2) return { ok: false, error: (e1 ?? e2)!.message };
+  const filas = (hay ?? []) as { code: string; label_es: string; sort_order: number | null }[];
+  const codigos = new Set(filas.map((f) => f.code));
+  const textos = new Set(filas.map((f) => fold(f.label_es)));
+  let orden = Math.max(0, ...filas.map((f) => f.sort_order ?? 0));
+  // En el orden en que se pidieron; sin repetir código ni texto.
+  const porId = new Map(((origen ?? []) as { id: string; code: string; label_es: string; meta: Record<string, unknown> | null }[]).map((o) => [o.id, o]));
+  const insertar: Record<string, unknown>[] = [];
+  for (const id of ids) {
+    const o = porId.get(id);
+    if (!o || codigos.has(o.code) || textos.has(fold(o.label_es))) continue;
+    const media = o.meta?.media;
+    if (set === "tipo" && media !== "video" && media !== "static") continue;
+    codigos.add(o.code);
+    textos.add(fold(o.label_es));
+    insertar.push({
+      client_id: c.id, set, code: o.code, label_es: o.label_es, sort_order: ++orden, track: "both",
+      division_id: divisionId, meta: set === "tipo" ? { media } : {},
+    });
+  }
+  if (!insertar.length) return { ok: false, error: "Ya estaban en la lista." };
+  const { error } = await db.from("vocab_terms").insert(insertar);
+  if (error) return { ok: false, error: traducir(error) };
+  refrescar(c);
+  return { ok: true, agregados: insertar.length };
+}
+
 export async function editarTermino(
   clientId: string,
   terminoId: string,

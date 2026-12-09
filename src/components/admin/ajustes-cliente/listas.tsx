@@ -5,7 +5,7 @@ import { ChevronRight, Plus } from "lucide-react";
 
 import type { AjustesCliente, TerminoAjuste } from "@/lib/ajustes-cliente-db";
 import { LISTAS, NOMBRE_LISTA, codigoPlataformaValido, type Lista, type Media } from "@/lib/ajustes-cliente";
-import { agregarTerminos, editarTermino, ordenarTerminos } from "@/app/(app)/admin/ajustes-cliente-actions";
+import { agregarSugeridos, agregarTerminos, editarTermino, ordenarTerminos } from "@/app/(app)/admin/ajustes-cliente-actions";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { CAMPO, Flechas, Seccion, mover, useAccion } from "./comun";
@@ -149,8 +149,36 @@ function Agregar({ d, set }: { d: AjustesCliente; set: Lista }) {
   const divisiones = d.divisiones.filter((x) => x.activa);
   const esPlat = set === "plataforma";
   const falta = !texto.trim() || (set === "tipo" && !media) || (esPlat && !codigoPlataformaValido(codigo));
+  const sugeridas = d.sugerencias[set];
+  const sugerir = (ids: string[]) =>
+    correr(() => agregarSugeridos(d.cliente.id, set, division || null, ids), ids.length > 1 ? "Agregadas." : "Agregado.");
   return (
-    <div className="mt-2 flex flex-wrap items-start gap-2">
+    <div className="mt-2 space-y-2">
+      {sugeridas.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Sugerencias para ${NOMBRE_LISTA[set]}`}>
+          <span className="text-xs font-medium text-muted-foreground">Sugerencias:</span>
+          {sugeridas.map((x) => (
+            <Button
+              key={x.id}
+              size="xs"
+              variant="outline"
+              disabled={pendiente}
+              onClick={() => sugerir([x.id])}
+              title={`Código ${x.code}${x.media ? ` · ${x.media === "video" ? "video" : "imagen"}` : ""}`}
+              aria-label={`Agregar ${x.label}`}
+            >
+              <Plus /> {x.label}
+              {x.media && <span className="text-muted-foreground">· {x.media === "video" ? "video" : "imagen"}</span>}
+            </Button>
+          ))}
+          {sugeridas.length > 1 && (
+            <Button size="xs" variant="ghost" disabled={pendiente} onClick={() => sugerir(sugeridas.map((x) => x.id))}>
+              Agregar todas ({sugeridas.length})
+            </Button>
+          )}
+        </div>
+      )}
+    <div className="flex flex-wrap items-start gap-2">
       {esPlat && (
         <input
           value={codigo}
@@ -196,6 +224,7 @@ function Agregar({ d, set }: { d: AjustesCliente; set: Lista }) {
       >
         <Plus /> Agregar
       </Button>
+    </div>
     </div>
   );
 }

@@ -67,6 +67,32 @@ export function lineas(texto: string): string[] {
   return fuera;
 }
 
+/** Un elemento que ya existe en OTRO cliente y se le ofrece a éste con un clic (mismo código = nombres de archivo parejos). */
+export type Sugerencia = { id: string; set: Lista; code: string; label: string; media: Media | null };
+
+/**
+ * Las sugerencias de una lista para un cliente: lo que otros clientes ya usan (activo) y
+ * éste todavía no tiene. Fuera lo que choca por código o por texto (sin acentos ni
+ * mayúsculas) con lo suyo, activo o desactivado; sin repetidos entre clientes.
+ */
+export function sugerenciasPara(
+  propios: { set: string; code: string; label: string }[],
+  otros: Sugerencia[],
+  set: Lista,
+): Sugerencia[] {
+  const mios = propios.filter((t) => t.set === set);
+  const codigos = new Set(mios.map((t) => t.code));
+  const textos = new Set(mios.map((t) => fold(t.label)));
+  const fuera: Sugerencia[] = [];
+  for (const o of otros) {
+    if (o.set !== set || codigos.has(o.code) || textos.has(fold(o.label))) continue;
+    codigos.add(o.code);
+    textos.add(fold(o.label));
+    fuera.push(o);
+  }
+  return fuera;
+}
+
 /** Código de una plataforma (va en el nombre de archivo): FB, TT, GG, YT. */
 export const codigoPlataformaValido = (c: string): boolean => /^[A-Z0-9]{1,6}$/.test(c);
 

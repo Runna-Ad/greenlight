@@ -4,6 +4,8 @@ import type { supabaseAdmin } from "@/lib/supabase-admin";
 import {
   LISTAS,
   limpiarFormula,
+  sugerenciasPara,
+  type Sugerencia,
   type Lista,
   type Media,
   type Pieza,
@@ -55,6 +57,8 @@ export type AjustesCliente = {
   candidatos: Candidato[];
   reglasHue: number;
   legales: number;
+  /** Por lista: lo que otros clientes ya usan y éste no tiene (un clic para agregarlo). */
+  sugerencias: Record<Lista, Sugerencia[]>;
 };
 
 const esMedia = (v: unknown): v is Media => v === "video" || v === "static";
@@ -67,7 +71,7 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
   if (!c) return null;
   const cliente = c as { id: string; name: string; slug: string };
 
-  const [aj, divs, voc, mar, tam, eq, gente] = await Promise.all([
+  const [aj, divs, voc, mar, tam, eq, gente, ajenos] = await Promise.all([
     db.from("cliente_ajustes")
       .select("prefijo_brief, zona_horaria, usa_hoja, ejemplos, formula_nombre, plataformas_con_regla")
       .eq("client_id", cliente.id).maybeSingle(),
@@ -84,8 +88,14 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     // Quién puede entrar a un equipo de cliente: activo, lead o creativo, no de la rama Producción
     // (misma regla que puedeSerLead/puedeSerEspecialista en roles.ts).
     db.from("track_members").select("id, name, role, rama, active").eq("active", true).in("role", ["lead", "creative"]).order("name"),
+    // Lo que ya usan los OTROS clientes: las sugerencias (Pedro 2026-12-09, opción 1).
+    db.from("vocab_terms")
+      .select("id, set, code, label_es, meta")
+      .not("client_id", "is", null).neq("client_id", cliente.id)
+      .eq("active", true).in("set", [...LISTAS])
+      .order("sort_order", { nullsFirst: false }).order("code"),
   ]);
-  const error = aj.error ?? divs.error ?? voc.error ?? mar.error ?? tam.error ?? eq.error ?? gente.error;
+  const error = aj.error ?? divs.error ?? voc.error ?? mar.error ?? tam.error ?? eq.error ?? gente.error ?? ajenos.error;
   if (error) throw new Error(`No se pudieron leer los ajustes del cliente: ${error.message}`);
 
   const marcas = (mar.data ?? []) as { id: string; name: string; active: boolean }[];
@@ -140,6 +150,16 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     .map((e) => ({ id: e.id, memberId: e.member_id, nombre: nombre.get(e.member_id) ?? "Persona borrada", divisionId: e.division_id, esLead: e.es_lead }))
     .sort((x, y) => Number(y.esLead) - Number(x.esLead) || x.nombre.localeCompare(y.nombre, "es"));
 
+  const otros: Sugerencia[] = ((ajenos.data ?? []) as {
+    id: string; set: string; code: string; label_es: string; meta: Record<string, unknown> | null;
+  }[]).map((t) => ({
+    id: t.id, set: t.set as Lista, code: t.code, label: t.label_es,
+    media: t.set === "tipo" && esMedia(t.meta?.media) ? t.meta!.media as Media : null,
+  }));
+  const sugerencias = Object.fromEntries(
+    LISTAS.map((set) => [set, sugerenciasPara(terminos, otros, set)]),
+  ) as Record<Lista, Sugerencia[]>;
+
   return {
     cliente,
     esDidi: divisiones.some((d) => d.legacy),
@@ -157,5 +177,6 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     candidatos: personas.map((p) => ({ id: p.id, nombre: p.name, esLeadDeRol: p.role === "lead" })),
     reglasHue: hue.count ?? 0,
     legales: leg.count ?? 0,
+    sugerencias,
   };
 }
