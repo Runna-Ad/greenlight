@@ -2335,6 +2335,28 @@ console.log("\n▶ Revisor del cliente (0099): quién lo pone, cuándo y a quié
 }
 
 // ── 0103: Pool de Talentos ──
+console.log("\n▶ Círculo de cada persona (lib/persona-avatar, 0115)");
+{
+  const A = await import("../src/lib/persona-avatar.ts");
+  eq("iniciales: dos primeras palabras", A.inicialesDe("Enrique Díaz Montes Naves"), "ED");
+  eq("iniciales: Claudia Quezadas", A.inicialesDe("Claudia Quezadas"), "CQ");
+  eq("iniciales: una palabra = una letra", A.inicialesDe("Nils"), "N");
+  eq("iniciales: acento en mayúscula", A.inicialesDe("ángel éxito"), "ÁÉ");
+  eq("iniciales: espacios de más", A.inicialesDe("  pedro   de velasco "), "PD");
+  eq("iniciales: salta lo que no es letra", A.inicialesDe("(Nils) 2 Rojas"), "NR");
+  eq("iniciales: vacío", A.inicialesDe(""), "·");
+  eq("iniciales: null", A.inicialesDe(null), "·");
+  const id = "11111111-2222-4333-8444-555555555555";
+  const otro = "99999999-2222-4333-8444-555555555555";
+  const v = "0b8f2a3e-1c4d-4e5f-8a9b-0c1d2e3f4a5b";
+  eq("ruta: carpeta de la persona", A.rutaFotoEquipo(id, v), `equipo/${id}/${v}.jpg`);
+  eq("url: de su propia ruta", A.urlFotoEquipo(id, `equipo/${id}/${v}.jpg`), `/api/equipo/foto/${id}?v=${v}`);
+  eq("url: sin foto", A.urlFotoEquipo(id, null), null);
+  eq("url: ruta de otra persona = nada", A.urlFotoEquipo(id, `equipo/${otro}/${v}.jpg`), null);
+  eq("url: ruta rara = nada", A.urlFotoEquipo(id, `equipo/${id}/../x.jpg`), null);
+  eq("url: id que no es uuid = nada", A.urlFotoEquipo("x", `equipo/x/${v}.jpg`), null);
+}
+
 console.log("\n▶ Pool de Talentos (lib/talentos)");
 {
   const T = await import("../src/lib/talentos.ts");

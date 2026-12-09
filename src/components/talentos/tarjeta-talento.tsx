@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { guardarTalento, eliminarTalento } from "@/app/(app)/talentos/actions";
+import { achicarFoto } from "@/lib/achicar-foto";
 import {
   GENEROS,
   GENERO_LABEL,
@@ -21,23 +22,6 @@ import {
   type TalentoEntrada,
 } from "@/lib/talentos";
 
-/** Achica la foto en el navegador (lado mayor 800 px, JPEG): sube ~150 KB en vez de varios MB. */
-async function achicarFoto(f: File): Promise<Blob> {
-  const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
-  const escala = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
-  const w = Math.max(1, Math.round(bmp.width * escala));
-  const h = Math.max(1, Math.round(bmp.height * escala));
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("sin canvas");
-  ctx.fillStyle = "#ffffff"; // un PNG transparente no queda negro al pasar a JPEG
-  ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(bmp, 0, 0, w, h);
-  bmp.close();
-  return await new Promise<Blob>((ok, mal) => canvas.toBlob((b) => (b ? ok(b) : mal(new Error("sin blob"))), "image/jpeg", 0.85));
-}
 
 const vacia = (): TalentoEntrada => ({
   nombres: "",

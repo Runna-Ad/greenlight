@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Crown, GaugeCircle, ChevronDown } from "lucide-react";
 import { Pill, type PillStatus } from "@/components/ui/pill";
-import { chipTextColor } from "@/lib/vocab";
+import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AssetStatus } from "@/lib/brand";
 import type { CargaTarea } from "@/lib/workload";
@@ -84,12 +84,7 @@ function MemberRow({ m, maxTotal }: { m: WorkloadMember; maxTotal: number }) {
   return (
     <div className="gl-card p-3">
       <div className="flex items-center gap-3">
-        <span
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-          style={{ backgroundColor: m.color, color: chipTextColor(m.color) }}
-        >
-          {m.name.slice(0, 2).toUpperCase()}
-        </span>
+        <PersonaAvatar id={m.id} name={m.name} color={m.color} size="md" />
 
         <div className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-foreground">

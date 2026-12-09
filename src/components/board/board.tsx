@@ -45,6 +45,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Pill, type PillStatus } from "@/components/ui/pill";
 import { RevisorClientePill } from "@/components/revisor-cliente-pill";
+import { PersonaAvatares, nombresParaLector } from "@/components/ui/persona-avatar";
 import { equipoPuedeCambiar, faltaRevisor, type PersonaCliente } from "@/lib/revisor-cliente";
 
 /** Revisor del cliente (0099): las opciones del selector viajan una vez por tablero, no por
@@ -141,21 +142,6 @@ function esGreenlitReciente(t: Task): boolean {
 // render, que rompería el React.memo de <Column>.
 const EMPTY_TASKS: Task[] = [];
 const EMPTY_PERSONAS: PersonaCliente[] = [];
-
-/**
- * The sheet's people colours are NOT all pastel — Sebas is #666666, Mony a
- * mid purple. Used as a text background they failed contrast badly (2.3:1 and
- * 3.7:1), and for the mid tones no text colour fixes it: neither white nor
- * dark navy clears 4.5:1 on #8e7cc3.
- *
- * So the colour identifies, it doesn't carry the text: a light tint behind
- * normal foreground text, plus a solid dot in the true colour. Stays legible
- * whatever colour someone picks later in admin.
- */
-const chipStyle = (color: string) => ({
-  backgroundColor: `color-mix(in srgb, ${color} 26%, var(--card))`,
-  borderColor: `color-mix(in srgb, ${color} 55%, var(--card))`,
-});
 
 export function Board({
   cliente,
@@ -844,7 +830,7 @@ const CardBody = memo(function CardBody({
         {members && onAssign ? (
           <AssignPicker task={task} members={members} onAssign={onAssign} />
         ) : (
-          <PeopleChips members={task.members} />
+          <PeopleChips task={task} />
         )}
 
         {/* Aviso "Sin lead": tiene especialistas pero NADIE marcado como lead. Toda
@@ -922,32 +908,16 @@ const CardBody = memo(function CardBody({
   );
 });
 
-export function MemberChip({ name, color, lead }: { name: string; color: string; lead?: boolean }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium text-foreground"
-      style={chipStyle(color)}
-    >
-      {lead ? (
-        <Crown className="size-2 shrink-0" style={{ color }} />
-      ) : (
-        <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-      )}
-      {name}
-    </span>
-  );
+function PeopleChips({ task }: { task: Task }) {
+  if (!task.members.length)
+    return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
+  return <PersonaAvatares personas={personasDeTarea(task)} />;
 }
 
-function PeopleChips({ members }: { members: { id: string; name: string; color: string }[] }) {
-  if (!members.length)
-    return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {members.map((m) => (
-        <MemberChip key={m.id} name={m.name} color={m.color} />
-      ))}
-    </div>
-  );
+/** Leads primero (con corona) y luego el equipo, sin repetir a nadie. */
+function personasDeTarea(task: Task) {
+  const leads = task.leads.map((m) => ({ ...m, lead: true }));
+  return [...leads, ...task.members.filter((m) => !task.leads.some((l) => l.id === m.id))];
 }
 
 /**
@@ -990,17 +960,11 @@ function AssignPicker({
       <PopoverTrigger asChild>
         <button
           className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary"
-          aria-label="Asignar personas"
+          // El aria-label tapa lo de adentro: tiene que decir quién está asignado.
+          aria-label={task.members.length ? `Asignar personas. Asignados: ${nombresParaLector(personasDeTarea(task))}` : "Asignar personas"}
         >
           {task.members.length ? (
-            <span className="flex flex-wrap gap-1">
-              {task.leads.map((m) => (
-                <MemberChip key={m.id} name={m.name} color={m.color} lead />
-              ))}
-              {task.team.map((m) => (
-                <MemberChip key={m.id} name={m.name} color={m.color} />
-              ))}
-            </span>
+            <PersonaAvatares personas={personasDeTarea(task)} />
           ) : (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Plus className="size-3" /> Asignar

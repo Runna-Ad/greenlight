@@ -1,12 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { UserRound } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { Camera, Loader2, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PersonaAvatar, useFotosEquipo } from "@/components/ui/persona-avatar";
 import { Switch } from "@/components/ui/switch";
-import { chipTextColor } from "@/lib/vocab";
+import { achicarFoto } from "@/lib/achicar-foto";
+import { MAX_FOTO_EQUIPO_BYTES } from "@/lib/persona-avatar";
 import { cn } from "@/lib/utils";
+import { guardarMiFoto, quitarMiFoto } from "@/app/(app)/mi-perfil/actions";
 import {
   guardarMiPerfil,
   guardarPrefEvento,
@@ -52,6 +56,11 @@ export function PerfilTab({
   const [scope, setScope] = useState<NotifScope>(notif?.scope ?? "my_track");
   const [watchAll, setWatchAll] = useState(notif?.watchAll ?? false);
   const [pending, start] = useTransition();
+  // Foto (0115): undefined = la del layout (contexto); string/null = la que acabas de poner o quitar.
+  const fotos = useFotosEquipo();
+  const [foto, setFoto] = useState<string | null | undefined>(undefined);
+  const [subiendo, startFoto] = useTransition();
+  const inputFoto = useRef<HTMLInputElement>(null);
 
   if (!soy) {
     return (
@@ -78,6 +87,43 @@ export function PerfilTab({
       } else {
         toast.success("Perfil actualizado");
       }
+    });
+
+  const tieneFoto = foto !== undefined ? !!foto : !!fotos[soy.id];
+
+  const subirFoto = (f: File) =>
+    startFoto(async () => {
+      let archivo: Blob = f;
+      try {
+        archivo = await achicarFoto(f, 800);
+      } catch {
+        // Si el navegador no puede leerla, va tal cual y el servidor decide… si cabe.
+      }
+      if (archivo.size > MAX_FOTO_EQUIPO_BYTES) {
+        toast.error("La foto pesa demasiado (máximo 4 MB). Prueba con una más chica o en JPG.");
+        return;
+      }
+      const form = new FormData();
+      form.set("foto", archivo, "foto.jpg");
+      // Una caída de red o un deploy a media subida rechaza la acción: también avisa.
+      const res = await guardarMiFoto(form).catch(() => ({ ok: false as const, error: "No se pudo subir la foto. Revisa tu conexión e intenta de nuevo." }));
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setFoto(res.url);
+      toast.success("Foto actualizada");
+    });
+
+  const borrarFoto = () =>
+    startFoto(async () => {
+      const res = await quitarMiFoto().catch(() => ({ ok: false as const, error: "No se pudo quitar la foto. Revisa tu conexión e intenta de nuevo." }));
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setFoto(null);
+      toast.success("Foto quitada: se ven tus iniciales");
     });
 
   const guardarNombre = () => {
@@ -133,18 +179,38 @@ export function PerfilTab({
   return (
     <div className="gl-card max-w-lg rounded-xl border border-border bg-card p-5">
       <div className="flex items-center gap-3">
-        <span
-          className="flex size-11 items-center justify-center rounded-full text-sm font-semibold"
-          style={{ backgroundColor: soy.color, color: chipTextColor(soy.color) }}
-        >
-          {(nombre || soy.name).slice(0, 2).toUpperCase()}
-        </span>
+        <PersonaAvatar id={soy.id} name={nombre || soy.name} color={soy.color} size="xl" fotoUrl={foto} />
         <div>
           <p className="text-lg font-semibold text-foreground">{soy.name}</p>
           <p className="text-xs text-muted-foreground">
             {soy.track ? `Equipo ${soy.track === "real" ? "Real" : "Normal"}` : "Vista global"}
           </p>
         </div>
+      </div>
+
+      {/* Tu foto (0115): sale en tu círculo en toda la app. Sin foto, tus iniciales. */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <input
+          ref={inputFoto}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = ""; // elegir la misma foto otra vez vuelve a disparar
+            if (f) subirFoto(f);
+          }}
+        />
+        <Button type="button" variant="outline" size="sm" disabled={subiendo} onClick={() => inputFoto.current?.click()}>
+          {subiendo ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}
+          {tieneFoto ? "Cambiar foto" : "Subir foto"}
+        </Button>
+        {tieneFoto && (
+          <Button type="button" variant="ghost" size="sm" disabled={subiendo} onClick={borrarFoto}>
+            Quitar foto
+          </Button>
+        )}
+        <span className="text-[11px] text-muted-foreground">JPG, PNG o WEBP. Se recorta en círculo.</span>
       </div>
 
       <label className="mt-5 block">

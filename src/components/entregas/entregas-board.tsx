@@ -7,7 +7,7 @@ import { CampoDrive } from "@/components/paquetes/campo-drive";
 import type { TonoEntrega } from "@/lib/paquetes";
 import { toast } from "sonner";
 import { Pill } from "@/components/ui/pill";
-import { chipTextColor } from "@/lib/vocab";
+import { PersonaAvatares } from "@/components/ui/persona-avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { estrellarTopPerformer, quitarTopPerformer } from "@/app/(app)/entregas/actions";
@@ -24,7 +24,7 @@ export type TareaArchivada = {
   /** De qué pestaña es: el card junta Real y Normal del mismo día (fase 2). */
   track: "Real" | "Normal" | null;
   greenlitEl: string | null; // fecha ya formateada por el server
-  asignados: { name: string; color: string }[];
+  asignados: { id: string; name: string; color: string }[];
   /** ¿Estrellada como top performer? (Biblioteca de Ganadores de H.Ü.E) */
   starred: boolean;
 };
@@ -227,18 +227,7 @@ function GrupoFila({
                   </span>
                 )}
                 {t.asignados.length > 0 && (
-                  <div className="flex -space-x-1.5">
-                    {t.asignados.slice(0, 3).map((a, i) => (
-                      <span
-                        key={i}
-                        title={a.name}
-                        className="grid size-5 place-items-center rounded-full border-2 border-card text-[8px] font-semibold"
-                        style={{ backgroundColor: a.color, color: chipTextColor(a.color) }}
-                      >
-                        {a.name.slice(0, 2).toUpperCase()}
-                      </span>
-                    ))}
-                  </div>
+                  <PersonaAvatares personas={t.asignados} max={3} />
                 )}
                 {t.greenlitEl && (
                   <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" title="Fecha de Greenlit">

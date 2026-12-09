@@ -75,15 +75,14 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
   const memberById = new Map(
     ((miembros ?? []) as { id: string; name: string; color: string }[]).map((m) => [m.id, m]),
   );
-  const asigsByIdea = new Map<string, { name: string; color: string }[]>();
+  const asigsByIdea = new Map<string, { id: string; name: string; color: string }[]>();
   for (const a of (asigs ?? []) as { member_id: string | null; idea_id: string }[]) {
     if (!a.member_id) continue;
     const m = memberById.get(a.member_id);
     if (!m) continue;
-    (asigsByIdea.get(a.idea_id) ?? asigsByIdea.set(a.idea_id, []).get(a.idea_id)!).push({
-      name: m.name,
-      color: m.color,
-    });
+    const lista = asigsByIdea.get(a.idea_id) ?? asigsByIdea.set(a.idea_id, []).get(a.idea_id)!;
+    // La misma persona una sola vez (su círculo se llavea por id).
+    if (!lista.some((x) => x.id === m.id)) lista.push({ id: m.id, name: m.name, color: m.color });
   }
 
   // Un card por brief JUNTO (Real + Normal del mismo día) y, adentro, por paquete (fase 2).

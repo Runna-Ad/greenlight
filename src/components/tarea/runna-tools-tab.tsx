@@ -11,7 +11,7 @@ import { CampoIntake } from "./campo-intake";
 import { NombresFinales } from "./nombres-finales";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { Pill } from "@/components/ui/pill";
+import { PersonaAvatar } from "@/components/ui/persona-avatar";
 
 export type Persona = { id: string; name: string; color: string; es_lead: boolean };
 export type PoolPersona = { id: string; name: string; color: string };
@@ -151,12 +151,13 @@ export function RunnaToolsTab({
   );
 }
 
+/** En la tarea hay espacio: su círculo y su nombre (en las tarjetas sólo el círculo). */
 function ChipPersona({ persona }: { persona: Persona }) {
   return (
-    <Pill color={persona.color} dot={!persona.es_lead}>
-      {persona.es_lead && <Crown className="size-2.5" style={{ color: persona.color }} />}
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+      <PersonaAvatar id={persona.id} name={persona.name} color={persona.color} lead={persona.es_lead} size="sm" decorativo />
       {persona.name}
-    </Pill>
+    </span>
   );
 }
 

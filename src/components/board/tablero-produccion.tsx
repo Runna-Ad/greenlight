@@ -19,7 +19,8 @@ import type { DatosProduccion, MiembroPicker, TareaProduccion } from "@/lib/tabl
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
-import { MemberChip, Radio } from "./board";
+import { PersonaAvatares, nombresParaLector } from "@/components/ui/persona-avatar";
+import { Radio } from "./board";
 
 const TODOS = "__todos__";
 
@@ -293,13 +294,9 @@ function Tarjeta({
 
 function Equipo({ t }: { t: TareaProduccion }) {
   if (!t.equipo.length) return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
-  return (
-    <span className="flex flex-wrap gap-1">
-      {t.equipo.map((p) => (
-        <MemberChip key={p.id} name={p.name} color={p.color} lead={p.es_lead} />
-      ))}
-    </span>
-  );
+  // Lead primero, como en el tablero de Creativo.
+  const personas = t.equipo.map((p) => ({ ...p, lead: p.es_lead }));
+  return <PersonaAvatares personas={[...personas.filter((p) => p.lead), ...personas.filter((p) => !p.lead)]} />;
 }
 
 /** Mismo dibujo que el picker de Creativo: un Lead (radio) y varios especialistas (casillas).
@@ -339,20 +336,17 @@ function PickerProduccion({
     onAsignar(t, leadId, nuevosEsp);
   };
   const seleccion = [...(leadId ? [{ id: leadId, lead: true }] : []), ...esp.map((id) => ({ id, lead: false }))];
+  const personasSel = seleccion.map(({ id, lead }) => ({ id, lead, name: nombre.get(id)?.name ?? "—", color: nombre.get(id)?.color ?? null }));
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary"
-          aria-label="Asignar personas de Producción"
+          aria-label={personasSel.length ? `Asignar personas de Producción. Asignados: ${nombresParaLector(personasSel)}` : "Asignar personas de Producción"}
         >
           {seleccion.length ? (
-            <span className="flex flex-wrap gap-1">
-              {seleccion.map(({ id, lead }) => (
-                <MemberChip key={id} name={nombre.get(id)?.name ?? "—"} color={nombre.get(id)?.color ?? "#999999"} lead={lead} />
-              ))}
-            </span>
+            <PersonaAvatares personas={personasSel} />
           ) : (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Plus className="size-3" /> Asignar

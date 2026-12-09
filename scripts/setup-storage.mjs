@@ -41,6 +41,9 @@ const BUCKETS = [
   // Fotos del Pool de Talentos (0103): PRIVADO (son caras de personas reales). El navegador las achica antes de
   // subirlas (una foto de 800 px pesa ~150 KB); sube el servidor y se leen por URL firmada.
   { name: "greenlight-talentos", public: false, fileSizeLimit: "2MB", allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"] },
+  // Fotos del equipo para su círculo (0115): PRIVADO. Sube el servidor (JPEG 256 px, sin metadatos) y las sirve
+  // /api/equipo/foto/<id> sólo con sesión del equipo.
+  { name: "greenlight-equipo", public: false, fileSizeLimit: "1MB", allowedMimeTypes: ["image/jpeg"] },
 ];
 
 // Cargar .env.local sin dependencias (los scripts de este repo no usan dotenv).

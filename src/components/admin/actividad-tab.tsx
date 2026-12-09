@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { STATUS_LABEL, type AssetStatus } from "@/lib/brand";
 import type { ActividadRow, ConteosActividad, LineaActividad, PanelActividad, PersonaActividad, ProyectoActividad } from "@/lib/admin-tipos";
 import { RANGOS_ACTIVIDAD, dineroActividad, fraseActividad, type RangoActividad } from "@/lib/prisma/formatos/actividad";
-import { chipTextColor } from "@/lib/vocab";
+import { PersonaAvatar } from "@/components/ui/persona-avatar";
 
 const label = (s: string | null) => (s ? STATUS_LABEL[s as AssetStatus] ?? s : "—");
 const COLOR_NEUTRO = "#6b6885";
@@ -136,7 +136,7 @@ function PorPersona({ filas, total }: { filas: PersonaActividad[]; total: Conteo
             <TableRow key={f.personaId ?? "sin-persona"}>
               <TableHead scope="row" className={`font-normal ${FIJA}`}>
                 <span className="flex items-center gap-2">
-                  <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-full" style={{ backgroundColor: f.color ?? COLOR_NEUTRO }} />
+                  <PersonaAvatar id={f.personaId} name={f.persona} color={f.color ?? COLOR_NEUTRO} size="sm" decorativo />
                   <span className="max-w-52 truncate font-medium" title={f.persona}>{f.persona}</span>
                 </span>
               </TableHead>
@@ -195,14 +195,7 @@ function LineaTiempo({ filas }: { filas: LineaActividad[] }) {
       <ul className="divide-y divide-border">
         {filas.map((r) => (
           <li key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <span
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-              style={{ backgroundColor: r.color ?? COLOR_NEUTRO, color: chipTextColor(r.color ?? COLOR_NEUTRO) }}
-              title={r.persona}
-              aria-hidden
-            >
-              {r.persona.slice(0, 2).toUpperCase()}
-            </span>
+            <PersonaAvatar id={r.personaId} name={r.persona} color={r.color ?? COLOR_NEUTRO} size="md" decorativo />
             <div className="min-w-0 flex-1">
               <p className="truncate">
                 <span className="font-medium text-foreground">{r.persona}</span>{" "}
@@ -236,7 +229,7 @@ function LineaTiempo({ filas }: { filas: LineaActividad[] }) {
 /** Sin la 0091 aplicada sigue a la vista lo de antes: quién movió qué. */
 const lineaDeMovimientos = (rows: ActividadRow[]): LineaActividad[] =>
   rows.map((r) => ({
-    id: r.id, tipo: "movimiento", persona: r.actor ?? "Alguien", color: r.actorColor, cliente: "", tipoElemento: "tarea", elemento: r.ideaCode ?? r.ideaNaming ?? "una tarea",
+    id: r.id, tipo: "movimiento", personaId: null, persona: r.actor ?? "Alguien", color: r.actorColor, cliente: "", tipoElemento: "tarea", elemento: r.ideaCode ?? r.ideaNaming ?? "una tarea",
     usd: null, ruta: null, de: r.from, a: r.to, override: r.override, detalle: null, createdAt: r.createdAt,
   }));
 

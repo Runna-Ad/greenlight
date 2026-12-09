@@ -9,6 +9,8 @@ import { getCurrentUser } from "@/lib/identity";
 import { liveTopic } from "@/lib/live";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { cargarAvisosCliente } from "@/lib/avisos-cliente";
+import { cargarFotosEquipo } from "@/lib/fotos-equipo";
+import { FotosEquipoProvider } from "@/components/ui/persona-avatar";
 
 export default async function AppLayout({
   children,
@@ -20,9 +22,14 @@ export default async function AppLayout({
   // menu before it narrows.
   const [role, soy, avisos, user] = await Promise.all([getViewAs(), getSoy(), countSinLeer(), getCurrentUser()]);
   // Los números rojos del menú del cliente (0101): sólo para un cliente de verdad.
-  const avisosCliente = await cargarAvisosCliente(user);
+  // Las fotos del equipo para los círculos (0115); el cliente no ve círculos del equipo.
+  const [avisosCliente, fotos] = await Promise.all([
+    cargarAvisosCliente(user),
+    role === "client" || !user ? Promise.resolve({}) : cargarFotosEquipo(),
+  ]);
 
   return (
+    <FotosEquipoProvider fotos={fotos}>
     <div className="flex min-h-screen w-full bg-background">
       {/* Live refresh (0062): la página se re-lee sola cuando cambia un estado o una
           asignación. Sin sesión (login apagado en local) no se suscribe a nada. */}
@@ -59,5 +66,6 @@ export default async function AppLayout({
         <main id="main" className="flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>
+    </FotosEquipoProvider>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { User, UserRound, LogOut, KeyRound } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -69,17 +70,15 @@ export function Topbar({
               aria-label="Menú de cuenta"
               className="rounded-full outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Avatar className="size-8">
-                <AvatarFallback
-                  className="text-xs font-semibold"
-                  style={{
-                    background: soy ? "var(--primary)" : "var(--secondary)",
-                    color: soy ? "var(--primary-foreground)" : "var(--muted-foreground)",
-                  }}
-                >
-                  {soy ? inicialesDe(soy.name) : <User className="size-4" aria-hidden />}
-                </AvatarFallback>
-              </Avatar>
+              {soy ? (
+                <PersonaAvatar id={soy.id} name={soy.name} color={soy.color} size="md" className="rounded-full ring-1 ring-white/40" />
+              ) : (
+                <Avatar className="size-8">
+                  <AvatarFallback style={{ background: "var(--secondary)", color: "var(--muted-foreground)" }}>
+                    <User className="size-4" aria-hidden />
+                  </AvatarFallback>
+                </Avatar>
+              )}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
@@ -118,11 +117,4 @@ export function Topbar({
       </div>
     </header>
   );
-}
-
-/** Iniciales de un nombre: primeras letras de hasta 2 palabras. */
-function inicialesDe(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "·";
-  return parts.slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 }
