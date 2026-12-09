@@ -39,6 +39,7 @@ import {
   type ClienteScope,
 } from "@/app/(app)/admin/hue-actions";
 import type { HueInstruction, HueKbDocument, HueScope } from "@/lib/database.types";
+import type { FiltroCliente } from "@/lib/admin-tipos";
 import type { Winner, AdaptacionRow, EdicionesResumen, EdicionTarea } from "@/lib/hue-data";
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
@@ -111,7 +112,7 @@ type TrainingData = {
   clientes: ClienteScope[];
 };
 
-export function HueTraining() {
+export function HueTraining({ filtro }: { filtro?: FiltroCliente } = {}) {
   const [data, setData] = useState<TrainingData | null>(null);
   const [winners, setWinners] = useState<Winner[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -143,7 +144,7 @@ export function HueTraining() {
     <div className="space-y-6">
       <AutoLearn autoLearn={data.autoLearn} onReload={recargar} />
       <AprendizajeEdiciones autoLearnEdits={data.autoLearnEdits} onReload={recargar} />
-      <Cerebro instrucciones={data.instrucciones} clientes={data.clientes} onReload={recargar} />
+      <Cerebro instrucciones={data.instrucciones} clientes={data.clientes} onReload={recargar} filtro={filtro} />
       <Ganadores winners={winners} />
       <KBDocs docs={data.kb} clientes={data.clientes} onReload={recargar} />
       <Auditoria filas={data.adaptaciones} />
@@ -321,10 +322,21 @@ function AutoLearn({ autoLearn, onReload }: { autoLearn: boolean; onReload: () =
 }
 
 // ── El Cerebro (hue_instructions) ────────────────────────────
-function Cerebro({ instrucciones, clientes, onReload }: { instrucciones: HueInstruction[]; clientes: ClienteScope[]; onReload: () => void }) {
+function Cerebro({ instrucciones: todas, clientes, onReload, filtro }: { instrucciones: HueInstruction[]; clientes: ClienteScope[]; onReload: () => void; filtro?: FiltroCliente }) {
   const [creando, setCreando] = useState(false);
+  // Desde los Ajustes de un cliente: sólo sus lecciones (del cliente o de sus marcas), con «Ver todo».
+  const [soloCliente, setSoloCliente] = useState(Boolean(filtro));
+  const instrucciones = soloCliente && filtro
+    ? todas.filter((i) => i.client_id === filtro.clientId || (i.marca_id !== null && filtro.marcaIds.includes(i.marca_id)))
+    : todas;
   return (
     <section className="space-y-3">
+      {soloCliente && filtro && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          <span>Sólo las lecciones de <strong>{filtro.nombre}</strong> y sus marcas.</span>
+          <Button type="button" size="xs" variant="outline" onClick={() => setSoloCliente(false)}>Ver todo</Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Brain className="size-4 text-primary" />

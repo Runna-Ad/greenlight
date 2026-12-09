@@ -21,6 +21,7 @@ import { claveDePaquete, fechaDeDateSort, diaLocal, fechaDelBrief, entregaDePaqu
 import { classifyTab, mapHeader } from "../src/lib/sheet-sync.ts";
 import { claveDeMarca, raizDeMarca, motivoClaveInvalida, azarSeguro, CLAVE_MIN } from "../src/lib/auth/clave-marca.ts";
 import { canCrearLogins } from "../src/lib/roles.ts";
+import * as AC from "../src/lib/ajustes-cliente.ts";
 
 let pass = 0,
   fail = 0;
@@ -2661,6 +2662,51 @@ console.log("\n▶ Plan de Rodaje (lib/plan-rodaje, 0105)");
   ok("otra marca del mismo cliente no", !P.aprobadoPara(t, "c1", "m2", cuentas));
   ok("tarea sin marca: cualquiera del cliente", P.aprobadoPara(t, "c1", null, cuentas));
   ok("cliente sin marcas: por cliente", P.aprobadoPara(t, "c2", null, cuentas));
+}
+
+
+console.log("\n▶ F3 ajustes del cliente — reglas puras");
+{
+  eq("código: 16:9 → 16X9", AC.codigoDesdeEtiqueta("16:9"), "16X9");
+  eq("código: 2736 x 1260 → 2736X1260 (igual que DiDi)", AC.codigoDesdeEtiqueta("2736 x 1260"), "2736X1260");
+  eq("código: 15-30s → 15-30S (igual que DiDi)", AC.codigoDesdeEtiqueta("15-30s"), "15-30S");
+  eq("código: 1.91:1 → 1.91X1 (igual que DiDi)", AC.codigoDesdeEtiqueta("1.91:1"), "1.91X1");
+  eq("código: acentos fuera", AC.codigoDesdeEtiqueta("Niño Pequeño"), "NINOPEQUENO");
+  eq("código: si choca lleva 2", AC.codigoDesdeEtiqueta("Mujer", ["MUJER"]), "MUJER2");
+  eq("código: si choca dos veces lleva 3", AC.codigoDesdeEtiqueta("Mujer", ["MUJER", "MUJER2"]), "MUJER3");
+  eq("código: sólo símbolos → OTRO", AC.codigoDesdeEtiqueta("★★"), "OTRO");
+  ok("código: siempre cabe en la regla de la base", /^[A-Z0-9.-]+$/.test(AC.codigoDesdeEtiqueta(" -.é:/ ")));
+  eq("slug: nombre normal", AC.slugDivision("Surf Ropa"), "surf-ropa");
+  eq("slug: repetido lleva -2", AC.slugDivision("Real", ["real"]), "real-2");
+  eq("slug: vacío → division", AC.slugDivision("!!!"), "division");
+  ok("slug: cumple la regla de la base", /^[a-z0-9]+(-[a-z0-9]+)*$/.test(AC.slugDivision("  Ñandú   Ópera  Muy larga de verdad para el límite  ")));
+  eq("líneas: recorta, quita vacías y repetidas", AC.lineas(" Mujer \n\nmujer\nHombre\r\n  N/A ").join("|"), "Mujer|Hombre|N/A");
+  ok("prefijo: DIDI vale", AC.prefijoValido("DIDI"));
+  ok("prefijo: minúsculas no", !AC.prefijoValido("didi"));
+  ok("prefijo: 1 letra no", !AC.prefijoValido("Q"));
+  ok("prefijo: 9 letras no", !AC.prefijoValido("QUIKSILVE"));
+  ok("zona: Ciudad de México vale", AC.zonaValida("America/Mexico_City"));
+  ok("zona: inventada no", !AC.zonaValida("Mars/Olympus"));
+  ok("zona: todas las ofrecidas valen", AC.ZONAS.every((z) => AC.zonaValida(z.id)));
+  eq("fórmula de DiDi = la de 0109", AC.FORMULA_DIDI.join(","), "naming,tamano,duracion,genero,formato,media,idea,plataforma,version,mes,firma");
+  eq("ejemplo de DiDi", AC.ejemploNombre(AC.FORMULA_DIDI), "NOMBRE_9X16_15-30S_WOMAN_REAL_VIDEO_IDEAA1_FB_V1_AUG26_RN");
+  eq("fórmula: quita desconocidas y repetidas", AC.limpiarFormula(["naming", "x", "mes", "naming", 3]).join(","), "naming,mes");
+  eq("fórmula: no-lista → vacía", AC.limpiarFormula("naming").length, 0);
+  const tabla = AC.normalizarTabla(
+    { video: { "9:16": ["FB", "TT", "XX"], "7:7": ["FB"], "1:1": [] }, static: { "1:1": ["GG", "GG"] }, otra: {} },
+    ["9:16", "1:1"], ["FB", "TT", "GG"],
+  );
+  eq("tabla: quita plataforma inexistente", tabla.video["9:16"].join(","), "FB,TT");
+  ok("tabla: quita tamaño inexistente", !("7:7" in tabla.video));
+  eq("tabla: tamaño sin plataformas se queda vacío", tabla.video["1:1"].length, 0);
+  eq("tabla: sin repetidos", tabla.static["1:1"].join(","), "GG");
+  eq("tabla: basura → vacía", JSON.stringify(AC.normalizarTabla(null, [], [])), '{"video":{},"static":{}}');
+  const listo = { marcasActivas: 1, prefijo: "QS", tipos: [{ activo: true, media: "video" }], tamanos: 1, plataformas: 1, formula: ["naming"], leads: 1 };
+  eq("pendientes: todo listo → nada", AC.pendientes(listo).length, 0);
+  eq("pendientes: cliente vacío → 7 cosas", AC.pendientes({ marcasActivas: 0, prefijo: null, tipos: [], tamanos: 0, plataformas: 0, formula: null, leads: 0 }).length, 7);
+  ok("pendientes: tipo sin video/imagen se pide", AC.pendientes({ ...listo, tipos: [{ activo: true, media: null }] })[0].includes("video o imagen"));
+  eq("pendientes: un tipo desactivado sin media no cuenta", AC.pendientes({ ...listo, tipos: [listo.tipos[0], { activo: false, media: null }] }).length, 0);
+  ok("pendientes: fórmula vacía se pide", AC.pendientes({ ...listo, formula: [] }).some((t) => t.includes("fórmula")));
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

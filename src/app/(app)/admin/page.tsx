@@ -24,10 +24,10 @@ export const maxDuration = 60;
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; cliente?: string }>;
 }) {
   const role = await getViewAs();
-  const { tab } = await searchParams;
+  const { tab, cliente } = await searchParams;
   const TABS_VALIDAS = new Set([
     "perfil", "equipo", "invitaciones", "clientes", "marcas",
     "actividad", "notificaciones", "integraciones", "biblioteca", "hue", "papelera",
@@ -71,6 +71,7 @@ export default async function AdminPage({
       clientesUsuarios={clientesUsuarios}
       esMaster={role === "master"}
       initialTab={initialTab}
+      filtroCliente={cliente}
     />
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Mail, ShieldOff, ShieldCheck, Plus, Building2, ChevronRight, KeyRound, Copy, Dices, UserPlus } from "lucide-react";
+import { Mail, ShieldOff, ShieldCheck, Plus, Building2, ChevronRight, KeyRound, Copy, Dices, UserPlus, Settings2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
@@ -42,7 +44,7 @@ export function ClientesTab({
         <h2 className="text-lg font-semibold text-foreground">Empresas cliente</h2>
         <p className="mb-4 mt-0.5 text-sm text-muted-foreground">
           Cada empresa es un tenant con su propio portal y URL (/su-identificador/…). Sus marcas se
-          administran en «Marcas».
+          administran en «Marcas»; sus listas, divisiones y equipo, en «Ajustes».
         </p>
         {empresas.length > 0 && (
           <ul className="mb-3 divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -53,6 +55,12 @@ export function ClientesTab({
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{c.name}</span>
                 <span className="shrink-0 font-mono text-[11px] text-muted-foreground">/{c.slug}</span>
+                <Link
+                  href={`/admin/clientes/${c.slug}`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-muted"
+                >
+                  <Settings2 className="size-3.5" aria-hidden /> Ajustes
+                </Link>
               </li>
             ))}
           </ul>
@@ -293,6 +301,7 @@ function NuevoLogin({
 
 /** Alta de una empresa cliente (nombre → slug automático + color de marca). */
 function NuevaEmpresa({ onCreada }: { onCreada: (e: EmpresaCliente) => void }) {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [color, setColor] = useState("#775cbf");
   const [pending, start] = useTransition();
@@ -307,7 +316,9 @@ function NuevaEmpresa({ onCreada }: { onCreada: (e: EmpresaCliente) => void }) {
       onCreada(res.empresa);
       setName("");
       setColor("#775cbf");
-      toast.success(`Cliente ${res.empresa.name} creado (/${res.empresa.slug}).`);
+      toast.success(`Cliente ${res.empresa.name} creado (/${res.empresa.slug}). Ahora contesta su onboarding.`);
+      // El onboarding sigue en su página de ajustes (fase 3).
+      router.push(`/admin/clientes/${res.empresa.slug}`);
     });
 
   return (

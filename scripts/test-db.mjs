@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4205,9 +4205,12 @@ console.log("\n▶ 0110 — Nuevo brief por cliente");
   ok("división de otro cliente se rechaza (23503)", (await falla({ division_id: DQS })).startsWith("23503|"));
   ok("brief sin track se rechaza (antes caía en 'real' = Producción)",
     /todavía no puede crear briefs/.test(await falla({ track: null })));
+  // Desde 0111 Real/Normal no se desactivan; para probar el RPC se apaga esa regla un momento.
+  await db.query(`alter table produccion.divisiones disable trigger divisiones_llave_fija`);
   await db.query(`update produccion.divisiones set activa=false where id=$1`, [NORMAL]);
   ok("una división desactivada se rechaza", (await falla({ track: "normal", division_id: NORMAL, code: "DIDI-X-NORMAL" })).startsWith("23503|"));
   await db.query(`update produccion.divisiones set activa=true where id=$1`, [NORMAL]);
+  await db.query(`alter table produccion.divisiones enable trigger divisiones_llave_fija`);
   // Si otro cliente llegara a tener Real/Normal, el relleno truena en vez de escribirle textos de DiDi.
   await db.query(`insert into produccion.divisiones (client_id, nombre, slug, legacy_track) values ($1,'Real QS','real-qs','real')`, [QS]);
   let trono = false;
@@ -4225,6 +4228,71 @@ console.log("\n▶ 0110 — Nuevo brief por cliente");
     await db.query(`delete from produccion.briefs where id=$1`, [b]);
   }
   await db.query(`delete from produccion.clients where id=$1 or slug='ejemplos-0110'`, [QS]);
+}
+
+
+// ── 0111: ajustes del cliente (onboarding) ──
+console.log("\n▶ 0111 — Ajustes del cliente");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const { namingKindForTipo } = await import("../src/lib/filename.ts");
+  await db.query(`select produccion._rellenar_didi_0111()`);
+  await db.query(`select produccion._rellenar_didi_0111()`); // idempotente
+  const tipos = await q(`select id, label_es, meta->>'media' as media from produccion.vocab_terms where client_id=$1 and set='tipo'`, [DIDI]);
+  ok("DiDi tiene tipos de asset", tipos.length > 0);
+  for (const t of tipos) {
+    eq(`media de «${t.label_es}» = namingKindForTipo`, t.media, namingKindForTipo(t.label_es) === "static" ? "static" : "video");
+  }
+  const T0 = tipos[0];
+  await db.query(`update produccion.vocab_terms set meta = meta || '{"media":"static"}' where id=$1`, [T0.id]);
+  await db.query(`select produccion._rellenar_didi_0111()`);
+  eq("el relleno no pisa un video/imagen editado", await scalar(`select meta->>'media' from produccion.vocab_terms where id=$1`, [T0.id]), "static");
+  await db.query(`update produccion.vocab_terms set meta = meta || jsonb_build_object('media', $2::text) where id=$1`, [T0.id, T0.media]);
+
+  const code = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.code ?? "error"; } };
+  const [REAL, NORMAL] = (await q(`select id from produccion.divisiones where client_id=$1 order by orden`, [DIDI])).map((r) => r.id);
+  eq("slug de una división no cambia", await code(`update produccion.divisiones set slug='otro' where id=$1`, [REAL]), "23514");
+  eq("Real de DiDi no se desactiva", await code(`update produccion.divisiones set activa=false where id=$1`, [REAL]), "23514");
+  eq("Real de DiDi no cambia «entra a Producción»", await code(`update produccion.divisiones set entra_produccion=false where id=$1`, [REAL]), "23514");
+  eq("legacy_track no cambia", await code(`update produccion.divisiones set legacy_track='normal' where id=$1`, [REAL]), "23514");
+  const nombreAntes = await scalar(`select nombre from produccion.divisiones where id=$1`, [REAL]);
+  eq("nombre y descripción de Real sí se editan", await code(`update produccion.divisiones set nombre='Real P', descripcion='x' where id=$1`, [REAL]), null);
+  await db.query(`update produccion.divisiones set nombre=$2, descripcion='Real Person · equipo in-house / UGC' where id=$1`, [REAL, nombreAntes]);
+
+  const QS = await scalar(`insert into produccion.clients (name, slug) values ('Prueba 0111','prueba-0111') returning id`);
+  const D1 = await scalar(`insert into produccion.divisiones (client_id, nombre, slug, orden) values ($1,'Surf','surf',1) returning id`, [QS]);
+  const D2 = await scalar(`insert into produccion.divisiones (client_id, nombre, slug, orden) values ($1,'Ropa','ropa',2) returning id`, [QS]);
+  eq("una división normal sí se desactiva", await code(`update produccion.divisiones set activa=false, entra_produccion=true where id=$1`, [D1]), null);
+  eq("una división no cambia de cliente", await code(`update produccion.divisiones set client_id=$2 where id=$1`, [D1, DIDI]), "23514");
+
+  const ins = async (codeT, label, div = null, set = "genero") =>
+    scalar(`insert into produccion.vocab_terms (client_id, set, code, label_es, sort_order, track, division_id) values ($1,$2,$3,$4,0,'both',$5) returning id`, [QS, set, codeT, label, div]);
+  const G1 = await ins("MUJER", "Mujer");
+  const G2 = await ins("HOMBRE", "Hombre");
+  const G3 = await ins("NA", "N/A", D1);
+  eq("código de un término no cambia", await code(`update produccion.vocab_terms set code='OTRO' where id=$1`, [G1]), "23514");
+  eq("lista de un término no cambia", await code(`update produccion.vocab_terms set set='tamano' where id=$1`, [G1]), "23514");
+  eq("un término no cambia de división", await code(`update produccion.vocab_terms set division_id=$2 where id=$1`, [G3, D2]), "23514");
+  eq("un término no cambia de cliente", await code(`update produccion.vocab_terms set client_id=$2 where id=$1`, [G1, DIDI]), "23514");
+  eq("de «todas» a una división sí (relleno de 0109)", await code(`update produccion.vocab_terms set division_id=$2 where id=$1`, [G2, D2]), null);
+  await db.query(`update produccion.vocab_terms set label_es='Mujeres', active=false, sort_order=9, meta='{"x":1}' where id=$1`, [G1]);
+  eq("etiqueta, activo, orden y meta sí se editan", await scalar(`select label_es from produccion.vocab_terms where id=$1`, [G1]), "Mujeres");
+
+  await db.query(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, [G3, G1, G2]]);
+  eq("ordenar guarda 1..N", (await q(`select id from produccion.vocab_terms where client_id=$1 and set='genero' order by sort_order`, [QS])).map((r) => r.id).join(","), [G3, G1, G2].join(","));
+  const didiTipo = T0.id;
+  eq("ordenar rechaza un término de otro cliente", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, [G1, didiTipo]]), "22023");
+  eq("ordenar rechaza otra lista", await code(`select produccion.rpc_ordenar_vocab($1,'tamano',$2::uuid[])`, [QS, [G1]]), "22023");
+  eq("ordenar rechaza repetidos", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, [G1, G1]]), "22023");
+  eq("ordenar rechaza lista vacía", await code(`select produccion.rpc_ordenar_vocab($1,'genero',$2::uuid[])`, [QS, []]), "22023");
+  eq("un rechazo no movió nada", (await q(`select id from produccion.vocab_terms where client_id=$1 and set='genero' order by sort_order`, [QS])).map((r) => r.id).join(","), [G3, G1, G2].join(","));
+
+  await db.query(`select produccion.rpc_ordenar_divisiones($1,$2::uuid[])`, [QS, [D2, D1]]);
+  eq("ordenar divisiones guarda 1..N", (await q(`select slug from produccion.divisiones where client_id=$1 order by orden`, [QS])).map((r) => r.slug).join(","), "ropa,surf");
+  eq("ordenar divisiones rechaza una de otro cliente", await code(`select produccion.rpc_ordenar_divisiones($1,$2::uuid[])`, [QS, [D1, REAL]]), "22023");
+  eq("Real y Normal de DiDi siguen en su orden", (await q(`select id from produccion.divisiones where client_id=$1 order by orden`, [DIDI])).map((r) => r.id).join(","), [REAL, NORMAL].join(","));
+
+  await db.query(`delete from produccion.clients where id=$1`, [QS]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

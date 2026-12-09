@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BarChart3, GraduationCap, Sparkles, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { FiltroCliente } from "@/lib/admin-tipos";
 import { HueIntelligence } from "./hue-intelligence";
 import { HueTraining } from "./hue-training";
 import { PrismaHub } from "./prisma-hub";
@@ -13,9 +14,9 @@ import { PrismaHub } from "./prisma-hub";
  * loop de auto-aprendizaje) + Prisma (el conocimiento vivo por herramienta: notas y reglas). Se auto-carga vía server actions gateadas por canHue —
  * el admin-shell sólo monta esta pestaña si el usuario es master.
  */
-export function HueHubTab() {
+export function HueHubTab({ filtro }: { filtro?: FiltroCliente } = {}) {
   // ?hub=prisma abre directo en Prisma (el botón del correo del vigía). Esta pestaña sólo corre en el cliente.
-  const [sub, setSub] = useState<"intel" | "entrenar" | "prisma">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hub") === "prisma" ? "prisma" : "intel"));
+  const [sub, setSub] = useState<"intel" | "entrenar" | "prisma">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hub") === "prisma" ? "prisma" : filtro ? "entrenar" : "intel"));
   return (
     <div className="space-y-4">
       <div>
@@ -31,7 +32,7 @@ export function HueHubTab() {
         <SubTab active={sub === "prisma"} onClick={() => setSub("prisma")} icon={Sparkles} label="Prisma" />
       </div>
 
-      {sub === "intel" ? <HueIntelligence /> : sub === "entrenar" ? <HueTraining /> : <PrismaHub />}
+      {sub === "intel" ? <HueIntelligence /> : sub === "entrenar" ? <HueTraining filtro={filtro} /> : <PrismaHub />}
     </div>
   );
 }

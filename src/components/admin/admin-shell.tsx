@@ -90,6 +90,7 @@ export function AdminShell({
   clientesUsuarios,
   esMaster,
   initialTab,
+  filtroCliente,
 }: {
   equipoInicial: MiembroRow[];
   soy: Soy;
@@ -105,8 +106,14 @@ export function AdminShell({
   esMaster: boolean;
   /** Pestaña inicial (de ?tab= en la URL); cae a 'equipo' si no es válida. */
   initialTab?: TabKey;
+  /** ?cliente=<id> desde los Ajustes de un cliente: Biblioteca y HÜE Hub enseñan sólo lo suyo. */
+  filtroCliente?: string;
 }) {
   const [tab, setTab] = useState<TabKey>(initialTab ?? "equipo");
+  const clienteFiltro = marcas.find((c) => c.id === filtroCliente);
+  const filtro = clienteFiltro
+    ? { clientId: clienteFiltro.id, nombre: clienteFiltro.name, marcaIds: clienteFiltro.marcas.map((m) => m.id) }
+    : undefined;
   // El HUB sólo aparece para el master (además el gate real está en cada action = canHue).
   // Papelera: sólo Master Builder, igual que el HUB — restaurar/vaciar es suyo
   // (borrar sí lo puede hacer un admin). El gate REAL vive en papelera-actions
@@ -170,8 +177,8 @@ export function AdminShell({
           {tab === "actividad" && <ActividadTab rows={actividad} />}
           {tab === "notificaciones" && <NotificacionesTab />}
           {tab === "integraciones" && <IntegracionesTab estado={integraciones} />}
-          {tab === "biblioteca" && <BibliotecaTab snippets={biblioteca.snippets} marcas={biblioteca.marcas} />}
-          {tab === "hue" && esMaster && <HueHubTab />}
+          {tab === "biblioteca" && <BibliotecaTab snippets={biblioteca.snippets} marcas={biblioteca.marcas} filtro={filtro} />}
+          {tab === "hue" && esMaster && <HueHubTab filtro={filtro} />}
           {tab === "papelera" && esMaster && <PapeleraTab />}
         </div>
       </div>

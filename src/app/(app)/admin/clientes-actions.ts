@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
-import { canAdmin, canCrearLogins } from "@/lib/roles";
+import { soloAdmin } from "./gate";
+import { canCrearLogins } from "@/lib/roles";
 import { motivoClaveInvalida } from "@/lib/auth/clave-marca";
 import { sinComodines } from "@/lib/auth/provision";
 import { slugify } from "@/lib/slug";
@@ -42,11 +43,14 @@ export type AccionResult = { ok: true } | { ok: false; error: string };
 /** `correo: false` = se aprobó pero el correo al cliente no salió (para avisar al admin). */
 export type AprobarResult = { ok: true; correo: boolean } | { ok: false; error: string };
 
-async function gate(): Promise<{ userId: string } | null> {
-  const u = await getCurrentUser();
-  if (!u || !canAdmin(u.role)) return null;
-  return { userId: u.userId };
-}
+// Misma puerta que los ajustes de cada cliente (gate.ts): una sola copia.
+const gate = soloAdmin;
+
+// Carpetas de primer nivel de src/app y src/app/(app): un cliente con ese slug quedaría tapado.
+const SLUGS_RESERVADOS = new Set([
+  "admin", "clientes", "entregas", "mi-perfil", "mi-trabajo", "performance", "prisma",
+  "talentos", "workload", "api", "auth", "login", "portal", "slack",
+]);
 
 /** Solicitudes pendientes + las opciones de cliente/marca para aprobarlas. */
 export async function listarInvitaciones(): Promise<{ pendientes: InvitacionRow[]; clientes: ClienteOpt[] }> {
@@ -456,6 +460,10 @@ export async function crearCliente(input: {
   if (!name) return { ok: false, error: "Escribe el nombre del cliente." };
   const slug = slugify(name);
   if (!slug) return { ok: false, error: "Ese nombre no genera un identificador de URL válido." };
+  // El slug es la raíz de sus URLs (/{slug}/…): no puede ser una página de la app.
+  if (SLUGS_RESERVADOS.has(slug)) {
+    return { ok: false, error: `"${slug}" es una página de Greenlight. Usa otro nombre (por ejemplo, con la ciudad o el país).` };
+  }
 
   const tagline = input.tagline?.trim() || null;
   // brand_color: hex #rgb/#rrggbb; si no viene o no valida, cae al default del esquema.

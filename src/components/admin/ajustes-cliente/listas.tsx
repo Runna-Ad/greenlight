@@ -1,0 +1,176 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronRight, Plus } from "lucide-react";
+
+import type { AjustesCliente, TerminoAjuste } from "@/lib/ajustes-cliente-db";
+import { LISTAS, NOMBRE_LISTA, type Lista, type Media } from "@/lib/ajustes-cliente";
+import { agregarTerminos, editarTermino, ordenarTerminos } from "@/app/(app)/admin/ajustes-cliente-actions";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { CAMPO, Flechas, Seccion, mover, useAccion } from "./comun";
+
+const AYUDA: Partial<Record<Lista, string>> = {
+  tipo: "Cada tipo dice si es video o imagen: decide qué tamaños y plataformas aplican.",
+  tamano: "Un tamaño no se renombra (lo usa la tabla de tamaños): desactívalo y agrega otro.",
+  plataforma: "El código corto (GG, FB, TT) va en el nombre de archivo.",
+};
+
+export function Listas({ d }: { d: AjustesCliente }) {
+  return (
+    <Seccion
+      id="listas"
+      titulo="Listas del brief"
+      ayuda="Las opciones que el Nuevo brief ofrece. Lo que ya usan tareas no se borra: se desactiva y deja de ofrecerse."
+    >
+      <div className="space-y-6">
+        {LISTAS.map((set) => (
+          <UnaLista key={set} d={d} set={set} />
+        ))}
+      </div>
+    </Seccion>
+  );
+}
+
+function UnaLista({ d, set }: { d: AjustesCliente; set: Lista }) {
+  const todos = d.terminos.filter((t) => t.set === set);
+  const activos = todos.filter((t) => t.activo);
+  const inactivos = todos.filter((t) => !t.activo);
+  const { pendiente, correr } = useAccion();
+  const ordenar = (id: string, paso: -1 | 1) => {
+    // Sube o baja entre los ACTIVOS; los desactivados se quedan al final del orden.
+    const nuevo = mover(activos.map((t) => t.id), id, paso);
+    return nuevo ? () => correr(() => ordenarTerminos(d.cliente.id, set, [...nuevo, ...inactivos.map((t) => t.id)])) : null;
+  };
+  const divNombre = new Map(d.divisiones.map((x) => [x.id, x.nombre]));
+
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-foreground">
+        {NOMBRE_LISTA[set]} <span className="font-normal text-muted-foreground">({activos.length})</span>
+      </h3>
+      {AYUDA[set] && <p className="text-xs text-muted-foreground">{AYUDA[set]}</p>}
+      {activos.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Vacía.</p>}
+      <ul className="mt-2 divide-y divide-border/60 rounded-lg border border-border/70">
+        {activos.map((t) => (
+          <FilaTermino
+            key={t.id}
+            t={t}
+            clientId={d.cliente.id}
+            division={t.divisionId ? divNombre.get(t.divisionId) ?? "?" : null}
+            arriba={ordenar(t.id, -1)}
+            abajo={ordenar(t.id, 1)}
+            ocupado={pendiente}
+          />
+        ))}
+      </ul>
+      {inactivos.length > 0 && (
+        <details className="group mt-2">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-3 transition-transform group-open:rotate-90" aria-hidden /> Desactivados ({inactivos.length})
+          </summary>
+          <ul className="mt-1 divide-y divide-border/60 rounded-lg border border-border/70 opacity-70">
+            {inactivos.map((t) => (
+              <FilaTermino key={t.id} t={t} clientId={d.cliente.id} division={t.divisionId ? divNombre.get(t.divisionId) ?? "?" : null} arriba={null} abajo={null} ocupado={pendiente} />
+            ))}
+          </ul>
+        </details>
+      )}
+      <Agregar d={d} set={set} />
+    </div>
+  );
+}
+
+function FilaTermino({
+  t, clientId, division, arriba, abajo, ocupado,
+}: { t: TerminoAjuste; clientId: string; division: string | null; arriba: (() => void) | null; abajo: (() => void) | null; ocupado: boolean }) {
+  const [label, setLabel] = useState(t.label);
+  const { pendiente, correr } = useAccion();
+  const cambiado = label.trim() !== t.label;
+  return (
+    <li className="flex flex-wrap items-center gap-2 px-2 py-1.5">
+      {t.activo && <Flechas nombre={t.label} arriba={arriba} abajo={abajo} disabled={ocupado || pendiente} />}
+      {t.set === "tamano" ? (
+        <span className="min-w-32 flex-1 px-1 text-sm text-foreground">{t.label}</span>
+      ) : (
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} aria-label={`Texto de ${t.label}`} className={`${CAMPO} h-8 min-w-32 flex-1`} />
+      )}
+      {cambiado && (
+        <Button size="sm" disabled={pendiente || !label.trim()} onClick={() => correr(() => editarTermino(clientId, t.id, { label }), "Guardado.")}>
+          Guardar
+        </Button>
+      )}
+      <span className="font-mono text-[11px] text-muted-foreground" title="El código que guardan las tareas; no cambia">{t.code}</span>
+      {division && <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-secondary-foreground">Sólo {division}</span>}
+      {t.set === "tipo" && (
+        <select
+          value={t.media ?? ""}
+          disabled={pendiente}
+          onChange={(e) => correr(() => editarTermino(clientId, t.id, { media: e.target.value as Media }))}
+          aria-label={`${t.label}: video o imagen`}
+          className={`${CAMPO} h-8 w-28 ${t.media ? "" : "border-amber-400"}`}
+        >
+          {!t.media && <option value="">¿Video o imagen?</option>}
+          <option value="video">Video</option>
+          <option value="static">Imagen</option>
+        </select>
+      )}
+      <Switch
+        size="sm"
+        checked={t.activo}
+        disabled={pendiente}
+        onCheckedChange={(v) => correr(() => editarTermino(clientId, t.id, { activo: v }), v ? "Activado." : "Desactivado: ya no se ofrece.")}
+        aria-label={`${t.label} activo`}
+      />
+    </li>
+  );
+}
+
+function Agregar({ d, set }: { d: AjustesCliente; set: Lista }) {
+  const [texto, setTexto] = useState("");
+  const [division, setDivision] = useState("");
+  const [media, setMedia] = useState<Media | "">("");
+  const { pendiente, correr } = useAccion();
+  const divisiones = d.divisiones.filter((x) => x.activa);
+  const falta = !texto.trim() || (set === "tipo" && !media);
+  return (
+    <div className="mt-2 flex flex-wrap items-start gap-2">
+      <textarea
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        rows={Math.min(5, Math.max(1, texto.split("\n").length))}
+        placeholder={`Agregar a ${NOMBRE_LISTA[set]}: uno por renglón`}
+        aria-label={`Agregar a ${NOMBRE_LISTA[set]}, uno por renglón`}
+        className={`${CAMPO} h-auto min-w-56 flex-1 py-1.5`}
+      />
+      {divisiones.length > 0 && (
+        <select value={division} onChange={(e) => setDivision(e.target.value)} aria-label="Para qué división" className={`${CAMPO} w-44`}>
+          <option value="">Todas las divisiones</option>
+          {divisiones.map((x) => <option key={x.id} value={x.id}>Sólo {x.nombre}</option>)}
+        </select>
+      )}
+      {set === "tipo" && (
+        <select value={media} onChange={(e) => setMedia(e.target.value as Media)} aria-label="Video o imagen" className={`${CAMPO} w-36`}>
+          <option value="">¿Video o imagen?</option>
+          <option value="video">Video</option>
+          <option value="static">Imagen</option>
+        </select>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-9"
+        disabled={pendiente || falta}
+        onClick={() =>
+          correr(
+            () => agregarTerminos(d.cliente.id, set, division || null, texto, set === "tipo" ? (media as Media) : null),
+            "Agregado.",
+            () => setTexto(""),
+          )
+        }
+      >
+        <Plus /> Agregar
+      </Button>
+    </div>
+  );
+}

@@ -69,6 +69,9 @@ export const SNIPPET_KIND_LABEL: Record<string, string> = {
 
 export type MarcaOpt = { id: string; name: string };
 
+/** ?cliente=<id> desde los Ajustes de un cliente: el cliente y sus marcas (Biblioteca, HÜE Hub). */
+export type FiltroCliente = { clientId: string; nombre: string; marcaIds: string[] };
+
 /** Una marca (sub-marca) con su logo y su preset de HÜE Prisma, para el panel de Marcas. */
 export type MarcaLogo = { id: string; name: string; slug: string; logo_url: string | null; prisma_preset: PresetGuardado };
 

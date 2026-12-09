@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   SNIPPET_KINDS,
   SNIPPET_KIND_LABEL,
+  type FiltroCliente,
   type MarcaOpt,
   type SnippetKind,
   type SnippetRow,
@@ -36,11 +37,18 @@ type Edicion =
 export function BibliotecaTab({
   snippets: inicial,
   marcas,
+  filtro,
 }: {
   snippets: SnippetRow[];
   marcas: MarcaOpt[];
+  /** Desde los Ajustes de un cliente: sólo los textos de sus marcas, con «Ver todo». */
+  filtro?: FiltroCliente;
 }) {
   const [snippets, setSnippets] = useState<SnippetRow[]>(inicial);
+  const [soloCliente, setSoloCliente] = useState(Boolean(filtro));
+  const visibles = soloCliente && filtro
+    ? snippets.filter((s) => s.marca_id !== null && filtro.marcaIds.includes(s.marca_id))
+    : snippets;
   const [edicion, setEdicion] = useState<Edicion>(null);
   const [confirmarId, setConfirmarId] = useState<string | null>(null);
 
@@ -68,8 +76,14 @@ export function BibliotecaTab({
 
   return (
     <div className="space-y-6">
+      {soloCliente && filtro && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          <span>Sólo los textos de las marcas de <strong>{filtro.nombre}</strong>.</span>
+          <Button type="button" size="xs" variant="outline" onClick={() => setSoloCliente(false)}>Ver todo</Button>
+        </div>
+      )}
       {SNIPPET_KINDS.map((kind) => {
-        const delKind = snippets.filter((s) => s.kind === kind);
+        const delKind = visibles.filter((s) => s.kind === kind);
         return (
           <section key={kind}>
             <div className="mb-2 flex items-center justify-between">
