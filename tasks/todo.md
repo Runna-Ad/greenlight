@@ -1,5 +1,19 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-09 — Rol Admin Jr: ve todo como admin, no cambia nada (rama `feat/admin-jr`, worktree ../greenlight-admin-jr, sale de main 741b007, CON migración 0113)
+Decisiones de Pedro (2026-12-09): opción 1 (un candado en la puerta, no botón por botón); sí entra a Admin (sólo ver); NO corre la IA (HÜE, Prisma, Gemini); SÍ exporta PDF; lo nombra un admin O el Master.
+- [x] 0113: valor `admin_jr` en produccion.app_role (sólo nace el valor; NO aplicada)
+- [x] Candado en el fetch de supabaseAdmin() (src/lib/solo-lectura.ts + solo-lectura-reglas.ts): toda escritura de Admin Jr → 403 con mensaje; marca del proxy + identidad
+- [x] Candado propio en IA (lib/ia.ts, los 16 `new Anthropic(`), Gemini, Slack, correo; alta del login con el único cliente sin candado
+- [x] Pantallas: identidad = admin para ver + `soloLectura`; tarea, tablero Creativo y Producción, plan de rodaje, briefs, portal, Entregas, Clientes, Sync, Admin y Ajustes del cliente sin botones de cambiar; aviso arriba en toda la app
+- [x] Equipo: «Admin Jr» en el selector; lo pone un admin (no está en ROLES_SOLO_MASTER); global sin track
+- [x] Pruebas: npm test exit 0 (lib 1293/0, db 1148/0 con 0113, prisma 990/0, formatos 797/0); tsc 0; eslint 0; next build exit 0
+- [ ] Revisión de seguridad (Opus)
+- [ ] OK de Pedro para aplicar 0113 a la base en vivo (sin ella, Equipo no puede guardar «Admin Jr»)
+- [ ] Probar en la preview con una cuenta de prueba como Admin Jr (no puede ser la del Master)
+- [ ] Rebase sobre main (main ya va en 19cbf53 con 0112) y «ship it»
+- Sin hacer a propósito: Pool de Talentos sin esconder botones (sólo entra si el Master le prende el acceso; el servidor rechaza); Admin Jr no recibe los avisos de admins (la base los manda a admin/lead)
+
 ## 🔨 2026-12-07 — Clientes a medida: cada cliente con sus divisiones, equipo, listas, fórmula de nombre y reglas (rama `feat/clientes-a-medida`, worktree ../greenlight-clientes, sale de main ae4e3a1)
 Next Step: D-F2c PASÓ en la preview 2026-12-09 como Master (Runna Advertising): /didi/briefs/nuevo da el mismo texto, los mismos 11 ejemplos y, con Real+Card+GG/FB/TT+5 tamaños+15-30s+WOMAN+RP Video, los mismos 8 nombres de archivo que en vivo (Normal también igual); /quiksilver/briefs/nuevo muestra el aviso; consola sin errores. No se guardó ningún brief. → «ship it» de Pedro para main.
 
