@@ -3745,3 +3745,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Por qué: pedidos de Pedro del 2026-12-04. «Ship it» de Pedro; deploy dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7. Para volver: dpl_pgy4yWhvzCeRoNNwfA6oQTnQvFrj (main cdecbff).
 - Pruebas: test-lib 1202/0, tsc 0, eslint 0; preview como Master (aviso en A1 cancelado, cabecera medida a 1280/1440 con 1 y 6 talentos). Sin probar: el Slack de un borrado real.
 - Pick up next: Pedro decide si borrar un BRIEF con tareas del cliente lleva el mismo aviso. Detalle en la rama feat/borrar-aviso-cliente (tasks/). Este commit de notas no se empujó para no disparar otro deploy.
+
+## 2026-12-09 Session: Clientes a medida F2 (Nuevo brief por cliente) en vivo
+- 0110 aplicada en la base en vivo y comprobada (columnas, duraciones 10-15s…50-60s, 1.91 oculto, descripciones, 8 ejemplos DiDi / 0 Quiksilver).
+- Preview revisada como Master: el Nuevo brief de DiDi es idéntico al de vivo (texto, ejemplos, 8 nombres de archivo); Quiksilver muestra el aviso de configuración. Ningún brief guardado.
+- main 29faf40 empujado con el «ship it» de Pedro; rollback: dpl_6VgjjdN8YzGG4Gn7WVM4Af192oyi. Deploy dpl_9iEQFt7xaZu23xPmgv1f4pKYxXxw estaba construyendo al cerrar esta nota.
+- Siguiente: F3 onboarding en Admin › Clientes (bloquear cambio de slug de una división con briefs). La rama fix/anio-del-mes (otra sesión) toca el mismo código de nombres de archivo: mezclar con cuidado.
