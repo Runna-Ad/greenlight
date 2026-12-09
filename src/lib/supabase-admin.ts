@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { fetchConCandado } from "./solo-lectura";
 
 /**
  * Service-role client, scoped to the `produccion` schema.
@@ -14,6 +15,19 @@ import { createClient } from "@supabase/supabase-js";
  * added, user-facing reads move to an anon client and RLS starts doing its job.
  */
 export function supabaseAdmin() {
+  return crear(true);
+}
+
+/**
+ * El mismo cliente SIN el candado de Admin Jr (lib/solo-lectura.ts). Sólo para el alta en
+ * el login (lib/auth/provision.ts): cada entrada guarda el perfil, y con candado un Admin
+ * Jr no podría entrar. Nada más debe usarlo; test-lib falla si otro archivo lo importa.
+ */
+export function supabaseAdminSinCandado() {
+  return crear(false);
+}
+
+function crear(conCandado: boolean) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
@@ -24,6 +38,8 @@ export function supabaseAdmin() {
   return createClient(url, key, {
     db: { schema: "produccion" },
     auth: { persistSession: false, autoRefreshToken: false },
+    // Toda escritura de la app pasa por aquí: un Admin Jr sólo lee.
+    ...(conCandado ? { global: { fetch: fetchConCandado() } } : {}),
   });
 }
 

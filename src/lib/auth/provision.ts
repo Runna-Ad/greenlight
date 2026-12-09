@@ -1,7 +1,8 @@
 import "server-only";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { supabaseAdminSinCandado } from "@/lib/supabase-admin";
 import { agencyRoleForEmail } from "./allowlist";
 import type { Track } from "@/lib/vocab";
+import { esRolGlobal } from "@/lib/equipo";
 
 /**
  * `.ilike()` trata `_` y `%` como COMODINES. Aquí el patrón es el correo que ENTRA:
@@ -20,7 +21,7 @@ export function sinComodines(email: string): string {
 const DEFAULT_TRACK: Track = "normal";
 
 export type ProvisionResult =
-  | { ok: true; role: "master" | "admin" | "lead" | "creative" | "delivery"; memberId: string | null }
+  | { ok: true; role: "master" | "admin" | "admin_jr" | "lead" | "creative" | "delivery"; memberId: string | null }
   | { ok: false; reason: "not-allowed" };
 
 /**
@@ -45,7 +46,8 @@ export async function provisionAgencyLogin(params: {
   const agency = agencyRoleForEmail(email);
   if (!agency) return { ok: false, reason: "not-allowed" };
 
-  const admin = supabaseAdmin();
+  // Sin candado: el alta de cada login guarda el perfil, también el de un Admin Jr.
+  const admin = supabaseAdminSinCandado();
   const name = (fullName?.trim() || email.split("@")[0]) ?? "Sin nombre";
 
   // ── profiles: keep an existing (possibly promoted) role; force master for the
@@ -72,7 +74,7 @@ export async function provisionAgencyLogin(params: {
 
   const finalRole = (
     agency === "master" ? "master" : (existing?.role ?? designado ?? "creative")
-  ) as "master" | "admin" | "lead" | "creative" | "delivery";
+  ) as "master" | "admin" | "admin_jr" | "lead" | "creative" | "delivery";
 
   await admin
     .from("profiles")
@@ -89,7 +91,7 @@ export async function provisionAgencyLogin(params: {
 }
 
 async function bindOrCreateMember(
-  admin: ReturnType<typeof supabaseAdmin>,
+  admin: ReturnType<typeof supabaseAdminSinCandado>,
   m: { userId: string; email: string; name: string; role: string },
 ): Promise<string | null> {
   // 1) already bound to this account?
@@ -124,7 +126,7 @@ async function bindOrCreateMember(
   const appRole = m.role === "client" ? "creative" : m.role; // clients never reach here
   // admin/master are GLOBAL roles → no track (they see every team). Only doers
   // (lead/creative) land in a track. (Pedro 2026-08-21.)
-  const track: Track | null = appRole === "admin" || appRole === "master" ? null : DEFAULT_TRACK;
+  const track: Track | null = esRolGlobal(appRole) ? null : DEFAULT_TRACK;
   const attempt = async (name: string) =>
     admin
       .from("track_members")

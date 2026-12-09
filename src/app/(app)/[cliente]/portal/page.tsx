@@ -117,7 +117,11 @@ export default async function PortalPage({
     : { data: null };
   const clientIdPortal = cliRow?.id ?? null;
   const modoRevisor: RevisorPortalValor["modo"] =
-    role === "client" && puedeActuar ? "cliente" : role === "master" || role === "admin" ? "equipo" : "lectura";
+    role === "client" && puedeActuar
+      ? "cliente"
+      : (role === "master" || role === "admin") && !user?.soloLectura // Admin Jr (0113) sólo ve
+        ? "equipo"
+        : "lectura";
   const idsPortal = [...cargado.briefs.flatMap((b) => b.tasks.map((t) => t.id)), ...cargado.produccion.map((p) => p.id)];
   const [revisores, revisorOpciones] = await Promise.all([
     revisoresDe(idsPortal, clientIdPortal),

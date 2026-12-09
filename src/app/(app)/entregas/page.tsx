@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canSee, canSeeEn, canAdmin, tracksVisibles } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
@@ -168,7 +168,8 @@ export default async function EntregasPage() {
 
   // Scope por track: un lead ve sólo su(s) equipo(s); admin/master (null) ven todo. (reap S4)
   const briefs = await cargarArchivo(tracksVisibles(role, soy?.tracks ?? null));
-  const puedeEstrellar = canAdmin(role);
+  // Admin Jr (0113) ve Entregas sin marcar ganadores ni pegar la carpeta de Drive.
+  const puedeEstrellar = canAdmin(role) && !(await esCuentaSoloLectura());
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
       <header className="mb-5">

@@ -1,3 +1,4 @@
+import { Eye } from "lucide-react";
 import { Sidebar } from "@/components/shell/sidebar";
 import { tieneAccesoPrisma, tieneAccesoTalentos } from "@/lib/roles";
 import { Topbar } from "@/components/shell/topbar";
@@ -43,6 +44,15 @@ export default async function AppLayout({
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar role={role} soy={soy} avisos={avisos} avisosCliente={avisosCliente} />
+        {/* Admin Jr (0113): que nunca dude por qué no hay botones de cambiar. */}
+        {user?.soloLectura && (
+          <div role="status" className="flex items-center gap-2 border-b border-border bg-secondary/60 px-4 py-1.5 text-xs text-muted-foreground md:px-6">
+            <Eye className="size-3.5 shrink-0" aria-hidden />
+            <span>
+              <span className="font-semibold text-foreground">Admin Jr · sólo lectura.</span> Puedes ver todo, pero no cambiar nada.
+            </span>
+          </div>
+        )}
         {/* Sin overflow-y-auto: con la altura sin tope, main no hace scroll (lo
             hace la ventana), y un overflow≠visible aquí ROMPERÍA position:sticky
             de los menús internos. */}

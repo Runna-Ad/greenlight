@@ -23,6 +23,7 @@
 // siendo `client` a propósito, para no tocar el enum ni las policies de la base —
 // sólo cambia la etiqueta de cara al usuario.
 import type { Track } from "./vocab";
+import { esRolGlobal } from "./equipo.ts";
 
 export type ViewRole = "master" | "admin" | "lead" | "creative" | "client";
 
@@ -253,7 +254,7 @@ export type MiembroAsignable = {
 
 /** La rama Producción no trabaja tareas de Creativo (0104). Admin/master son globales. */
 const esDeProduccionRol = (m: { role: string | null; rama: string | null }): boolean =>
-  m.role !== "admin" && m.role !== "master" && m.rama === "produccion";
+  !esRolGlobal(m.role) && m.rama === "produccion";
 
 /**
  * ¿Puede esta persona trabajar una tarea de `trackTarea` en ALGÚN papel (lead o

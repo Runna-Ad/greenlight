@@ -167,8 +167,11 @@ export function Board({
   marcaColor = null,
   paqueteInicial = null,
   revisorOpciones = EMPTY_PERSONAS,
+  soloLectura = false,
 }: {
   cliente: string;
+  /** Admin Jr (0113): ve el tablero de admin, sin arrastrar, mover, asignar ni cambiar revisor. */
+  soloLectura?: boolean;
   /** Usuarios activos de la empresa (sólo llegan a admin/master). */
   revisorOpciones?: PersonaCliente[];
   /** `?paquete=<id>` (fase 3): el filtro arranca en ese paquete si tiene tarjetas aquí. */
@@ -184,11 +187,11 @@ export function Board({
   marcaColor?: string | null;
 }) {
   const router = useRouter();
-  const mayMove = canMoveStatus(role);
-  const mayOverride = canOverrideStatus(role);
-  const mayAssign = canAssign(role);
+  const mayMove = !soloLectura && canMoveStatus(role);
+  const mayOverride = !soloLectura && canOverrideStatus(role);
+  const mayAssign = !soloLectura && canAssign(role);
   // Revisor del cliente: sólo admin/master lo cambian desde el tablero (y lo ven brillar).
-  const esAdmin = role === "master" || role === "admin";
+  const esAdmin = !soloLectura && (role === "master" || role === "admin");
   const revisorCtx = useMemo(() => ({ opciones: revisorOpciones, editable: esAdmin, role }), [revisorOpciones, esAdmin, role]);
 
   const [tasks, setTasks] = useState(initialTasks);

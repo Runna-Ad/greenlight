@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Lock } from "lucide-react";
 
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { ROLE_LABEL, canAdmin } from "@/lib/roles";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { leerAjustesCliente } from "@/lib/ajustes-cliente-db";
@@ -39,5 +39,13 @@ export default async function AjustesClientePage({ params }: { params: Promise<{
   }
   if (!datos) notFound();
 
+  // Admin Jr (0113) ve los ajustes con los controles apagados; el servidor ya los rechaza.
+  if (await esCuentaSoloLectura()) {
+    return (
+      <fieldset disabled className="contents">
+        <AjustesClienteVista datos={datos} esMaster={false} />
+      </fieldset>
+    );
+  }
   return <AjustesClienteVista datos={datos} esMaster={role === "master"} />;
 }

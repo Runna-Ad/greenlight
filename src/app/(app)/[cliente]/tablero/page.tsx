@@ -2,7 +2,7 @@ import Link from "next/link";
 import { RefreshCw, Lock, LayoutGrid } from "lucide-react";
 import { ROLE_LABEL, canSee, canAssign, type ViewRole } from "@/lib/roles";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { ideasConCambiosDelCliente, ideasEnRondaDelCliente } from "@/lib/cambios-pendientes";
 import { getSoy, type Soy } from "@/lib/soy";
 import { paquetesDeTareas } from "@/lib/paquetes-data";
@@ -165,7 +165,7 @@ export default async function TableroPage({
   const { cliente } = await params;
   // `?paquete=<id>` (fase 3): el buscador abre el tablero ya filtrado a ese paquete.
   const { paquete, vista } = await searchParams;
-  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
+  const [role, soy, soloLectura] = await Promise.all([getViewAs(), getSoy(), esCuentaSoloLectura()]);
 
   // Quitar la entrada del menú no basta: la URL sigue siendo tecleable, y una
   // vista previa que se salta escribiendo la ruta no prueba nada.
@@ -190,7 +190,7 @@ export default async function TableroPage({
   const produccion = esDeProduccion({ role, rama }) || (conInterruptor && vista === "produccion");
 
   if (produccion) {
-    const datos = hasSupabase() ? await cargarTableroProduccion(cliente, { role, rama, memberId: soy?.id ?? null }) : null;
+    const datos = hasSupabase() ? await cargarTableroProduccion(cliente, { role, rama, memberId: soy?.id ?? null, soloLectura }) : null;
     return (
       <div>
         <Encabezado cliente={cliente} titulo="Producción" interruptor={conInterruptor} activo="produccion">
@@ -251,6 +251,7 @@ export default async function TableroPage({
           soyId={soy?.id ?? null}
           marcaColor={data?.marcaColor ?? null}
           revisorOpciones={data?.revisorOpciones ?? []}
+          soloLectura={soloLectura}
         />
       )}
     </div>

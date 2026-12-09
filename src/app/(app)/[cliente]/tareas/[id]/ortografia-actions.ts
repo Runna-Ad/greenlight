@@ -1,6 +1,7 @@
 "use server";
 
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import { after } from "next/server";
 import { agregaTildeASolo } from "@/lib/ortografia-reglas";
 import { revisarMarca, marcaConReglas, seccionReglas, cifrasDe, cifrasNoVigentes, type MarcaSlug, type CifrasOtraMarca } from "@/lib/reglas-marca";
@@ -260,7 +261,7 @@ export async function revisarOrtografia(
     "Campos:\n" + bloques;
 
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 8000,

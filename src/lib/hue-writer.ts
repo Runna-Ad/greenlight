@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { cargarWinners } from "@/lib/hue-data";
 import { legalSugerido, type LegalLite } from "@/lib/legal-sugerido";
@@ -417,7 +418,7 @@ async function generarUnGuion(
     additionalProperties: false,
   };
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 16000,
@@ -516,7 +517,7 @@ export async function escribirCopy(ctx: ContextoWriter): Promise<{ ok: true; est
     additionalProperties: false,
   };
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 2000,

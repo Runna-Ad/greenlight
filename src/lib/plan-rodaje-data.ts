@@ -154,6 +154,8 @@ export type DatosPlan = {
   puedeFechar: boolean;
   /** Lead de Producción, admin o master: sólo ellos cambian el link de una locación ya puesta. */
   manda: boolean;
+  /** Admin Jr (0113): el plan se ve y se exporta, pero no se edita. */
+  soloLectura: boolean;
   locaciones: Locacion[];
   /** Sólo los que ya están en el plan; los demás se piden al abrir el selector. */
   talentos: TalentoPlan[];
@@ -175,6 +177,7 @@ export async function cargarDatosPlan(c: ContextoProduccion, marcaId: string | n
     aprobada: c.aprobada,
     puedeFechar: c.columna !== "handover" && c.etapa !== "handover",
     manda: c.manda,
+    soloLectura: c.soloLectura,
     locaciones,
     talentos,
     pendientes: difs.length,
