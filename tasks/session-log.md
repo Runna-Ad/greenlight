@@ -3768,3 +3768,4 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 **Por qué:** Pedro pidió un admin de sólo lectura; eligió la opción 1 (un candado en la puerta) y que otros admins también puedan nombrarlo.
 **Pruebas:** npm test exit 0 (lib 1293/0, db 1148/0 con 0113); tsc 0; eslint 0; next build exit 0. Commit 2d110ab.
 **Pick up next:** resultado de la revisión de seguridad (Opus) → OK de Pedro para aplicar 0113 → probar en la preview con una cuenta de prueba como Admin Jr → rebase sobre main (19cbf53, trae 0112) → «ship it».
+- (cont.) Revisión Opus sin bloqueantes; opcionales hechos (3a390b5), rebase sobre main 19cbf53, npm test exit 0 (lib 1312/0, db 1166/0), build exit 0. 0113 APLICADA en vivo con el «Yes, add it» de Pedro (la base lista admin_jr, 0 personas con el rol). Rama empujada para la preview. Siguiente: Pedro nombra una cuenta de prueba (no la del Master) → probar como Admin Jr en la preview → «ship it».
