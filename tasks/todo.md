@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 🔨 2026-12-07 — Clientes a medida: cada cliente con sus divisiones, equipo, listas, fórmula de nombre y reglas (rama `feat/clientes-a-medida`, worktree ../greenlight-clientes, sale de main ae4e3a1)
-Next Step: 0110 APLICADA en vivo 2026-12-09 (comprobada: columnas, duraciones 10-15s…50-60s, 1.91 oculto, descripciones, 8 ejemplos DiDi / 0 Quiksilver) y rama empujada (906734a) → revisar la preview como Master (D-F2c): /didi/briefs/nuevo igual que en vivo, /quiksilver/briefs/nuevo muestra el aviso → «ship it» para main.
+Next Step: D-F2c PASÓ en la preview 2026-12-09 como Master (Runna Advertising): /didi/briefs/nuevo da el mismo texto, los mismos 11 ejemplos y, con Real+Card+GG/FB/TT+5 tamaños+15-30s+WOMAN+RP Video, los mismos 8 nombres de archivo que en vivo (Normal también igual); /quiksilver/briefs/nuevo muestra el aviso; consola sin errores. No se guardó ningún brief. → «ship it» de Pedro para main.
 
 **Decisiones de Pedro (2026-12-07):** ajustes por cliente EN LA BASE; las listas (marcas, plataformas, tamaños…) se preguntan en el onboarding de cliente nuevo; lo contesta un admin/Master de Rünna en Admin › Clientes y se puede editar después; Real/Normal es sólo de DiDi: cada cliente define sus propias divisiones (0, 1, 2 o más); equipo elegido por cliente; la fórmula del nombre de archivo se pregunta en el onboarding; briefs entran por «Nuevo brief», con la opción de conectar un Google Sheet por cliente; zona horaria México por defecto; reglas de marca y legales también en el onboarding. «No todos los clientes son iguales» (PEDRO_OVERRIDE en lessons.md).
 
