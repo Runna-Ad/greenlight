@@ -8,10 +8,11 @@ Decisiones de Pedro (2026-12-09): opción 1 (un candado en la puerta, no botón 
 - [x] Pantallas: identidad = admin para ver + `soloLectura`; tarea, tablero Creativo y Producción, plan de rodaje, briefs, portal, Entregas, Clientes, Sync, Admin y Ajustes del cliente sin botones de cambiar; aviso arriba en toda la app
 - [x] Equipo: «Admin Jr» en el selector; lo pone un admin (no está en ROLES_SOLO_MASTER); global sin track
 - [x] Pruebas: npm test exit 0 (lib 1293/0, db 1148/0 con 0113, prisma 990/0, formatos 797/0); tsc 0; eslint 0; next build exit 0
-- [ ] Revisión de seguridad (Opus)
+- [x] Revisión de seguridad (Opus): sin bloqueantes; sus opcionales hechos en 3a390b5 (prueba del candado entero, lista de RPC de lectura revisada sola contra las `stable`, ligas sólo POST en buckets greenlight-, una respuesta por request). npm test exit 0 (lib 1312/0, db 1166/0), tsc 0, build exit 0
 - [ ] OK de Pedro para aplicar 0113 a la base en vivo (sin ella, Equipo no puede guardar «Admin Jr»)
 - [ ] Probar en la preview con una cuenta de prueba como Admin Jr (no puede ser la del Master)
-- [ ] Rebase sobre main (main ya va en 19cbf53 con 0112) y «ship it»
+- [x] Rebase sobre main 19cbf53 (trae 0112; terminos_en_uso en la lista de lectura)
+- [ ] «ship it»
 - Sin hacer a propósito: Pool de Talentos sin esconder botones (sólo entra si el Master le prende el acceso; el servidor rechaza); Admin Jr no recibe los avisos de admins (la base los manda a admin/lead)
 
 ## 🔨 2026-12-07 — Clientes a medida: cada cliente con sus divisiones, equipo, listas, fórmula de nombre y reglas (rama `feat/clientes-a-medida`, worktree ../greenlight-clientes, sale de main ae4e3a1)
