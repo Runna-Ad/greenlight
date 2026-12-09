@@ -5,6 +5,7 @@
 // Lo llena `leerFormularioCliente` (formulario-cliente-db.ts) desde la base.
 
 import type { Track } from "./vocab.ts";
+import { ORDEN_DIDI } from "./filename.ts";
 
 /** Tabla de un cliente: para cada media, qué plataformas lleva cada tamaño. */
 export type TablaTamanos = Record<"video" | "static", Record<string, string[]>>;
@@ -41,7 +42,14 @@ export type FormularioCliente = {
   listas: EntradaLista[];
   reglas: ReglasTamano;
   ejemplos: Partial<Record<CampoEjemplo, string>>;
+  /** Su fórmula de nombre de archivo (Ajustes); null = la de DiDi. */
+  formula: string[] | null;
 };
+
+/** La fórmula con la que se arman sus nombres: la suya, o la de DiDi si no tiene (igual que la base, 0114). */
+export function formulaDe(f: Pick<FormularioCliente, "formula">): readonly string[] {
+  return f.formula?.length ? f.formula : ORDEN_DIDI;
+}
 
 export type CampoEjemplo =
   | "brief_name" | "mes" | "naming" | "version"

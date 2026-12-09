@@ -12,16 +12,18 @@ import type { Track } from "@/lib/vocab";
 import { sendEmail, hasEmail } from "@/lib/email";
 import { htmlFor, textFor } from "@/lib/email-template";
 import {
+  ajustarPorFormula,
   construirTarea,
   faltantesDraft,
   fold,
   idsIdeaRepetida,
+  idsNombreRepetido,
   type CrearBriefInput,
   type TaskPayload,
 } from "@/lib/intake-crear";
 import type { SheetColumn } from "@/lib/sheet-sync";
 import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
-import { codigoBrief, divisionesConBrief } from "@/lib/formulario-cliente";
+import { codigoBrief, divisionesConBrief, formulaDe } from "@/lib/formulario-cliente";
 
 export type CrearBriefResult = {
   ok: boolean;
@@ -72,13 +74,13 @@ export async function crearBrief(
     return res;
   }
 
-  const { header, tasks } = input;
+  const { header, tasks: tareasRecibidas } = input;
 
   if (!header.title.trim()) {
     res.errors.push("El brief necesita un título.");
     return res;
   }
-  if (!tasks.length) {
+  if (!tareasRecibidas.length) {
     res.errors.push("Agrega al menos una tarea.");
     return res;
   }
@@ -100,6 +102,10 @@ export async function crearBrief(
     res.errors.push(e instanceof Error ? e.message : "No se pudieron leer los ajustes del cliente.");
     return res;
   }
+  // Lo que la fórmula del cliente deja fuera no se pide (# Idea A1, A2…; Versión V1).
+  // Se repite aquí: el formulario ya lo hace, pero el servidor no confía en lo que llega.
+  const formula = formulaDe(form);
+  const tasks = ajustarPorFormula(tareasRecibidas, formula);
   const conBrief = divisionesConBrief(form);
   // Hasta la fase 5 el alcance (quién ve, quién recibe) lee Real/Normal: un cliente con
   // divisiones propias todavía no crea briefs; uno sin divisiones usa Normal (SIN_DIVISION).
@@ -198,6 +204,7 @@ export async function crearBrief(
 
   // ── Gate por tarea + validación de identidad, ANTES de crear nada ──
   const repetidas = idsIdeaRepetida(tasks);
+  const nombreRepetido = idsNombreRepetido(tasks, header.mes, form.reglas, formula);
   const payloadTasks: TaskPayload[] = [];
   for (const t of tasks) {
     const missing: SheetColumn[] = faltantesDraft(t);
@@ -210,6 +217,7 @@ export async function crearBrief(
 
     const problemas: string[] = [...missing];
     if (repetidas.has(t.id)) problemas.push("# Idea repetido");
+    if (nombreRepetido.has(t.id)) problemas.push("Nombre de archivo repetido");
 
     if (problemas.length) {
       res.blocked.push({

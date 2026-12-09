@@ -26,26 +26,46 @@ export type FilenameTokens = {
   mes: string | null | undefined;
 };
 
-export function buildFilename(t: FilenameTokens): string {
-  const parts: string[] = [];
-  parts.push(normToken(t.base));
-  parts.push(normToken(t.tamano));
+/**
+ * Las piezas de una fórmula de nombre, en el orden de DiDi (la de siempre). Cada cliente
+ * guarda la suya en `cliente_ajustes.formula_nombre` (Admin › Clientes › Ajustes); los
+ * nombres y textos para la pantalla viven en `ajustes-cliente.ts` (PIEZAS).
+ */
+export const ORDEN_DIDI = [
+  "naming", "tamano", "duracion", "genero", "formato", "media",
+  "idea", "plataforma", "version", "mes", "firma",
+] as const;
+export type PiezaNombre = (typeof ORDEN_DIDI)[number];
 
-  if (t.kind !== "static") parts.push(normToken(t.duracion));
-
+/**
+ * Espejo EXACTO de produccion.build_filename_formula() (0114): las mismas piezas que
+ * siempre, en el orden de la fórmula. Una pieza desconocida se ignora.
+ */
+export function buildFilenameFormula(formula: readonly string[], t: FilenameTokens): string {
   const g = normToken(t.genero);
-  if (g !== "" && g !== "NA") parts.push(g);
+  const pieza = (p: string): string => {
+    switch (p) {
+      case "naming": return normToken(t.base);
+      case "tamano": return normToken(t.tamano);
+      case "duracion": return t.kind !== "static" ? normToken(t.duracion) : ""; // un estático no dura
+      case "genero": return g !== "NA" ? g : ""; // «N/A» no se escribe
+      case "formato": return t.kind === "real" ? "REAL" : normToken(t.formato);
+      case "media": return t.kind === "static" ? "STATIC" : "VIDEO";
+      case "idea": return "IDEA" + normToken(t.idea);
+      case "plataforma": return normToken(t.plataforma);
+      case "version": return "V" + (t.version ?? 1).toString();
+      case "mes": return normToken(t.mes);
+      case "firma": return "RN"; // firma fija de Rünna
+      default: return "";
+    }
+  };
+  // Nunca un token vacío: un campo que falta no deja «A__B».
+  return formula.map(pieza).filter((p) => p !== "").join("_");
+}
 
-  parts.push(t.kind === "real" ? "REAL" : normToken(t.formato));
-  parts.push(t.kind === "static" ? "STATIC" : "VIDEO");
-  parts.push("IDEA" + normToken(t.idea));
-  parts.push(normToken(t.plataforma));
-  parts.push("V" + (t.version ?? 1).toString());
-  parts.push(normToken(t.mes));
-  parts.push("RN"); // fixed Rünna signature
-
-  // Never emit empty tokens — a missing field must not produce "A__B".
-  return parts.filter((p) => p !== "").join("_");
+/** El nombre de DiDi (la fórmula de siempre). Espejo de produccion.build_filename(). */
+export function buildFilename(t: FilenameTokens): string {
+  return buildFilenameFormula(ORDEN_DIDI, t);
 }
 
 // Validate a manual override against the general token shape (matches the DB CHECK).

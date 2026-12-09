@@ -113,6 +113,14 @@ Next Step: D-F2c PASÓ en la preview 2026-12-09 como Master (Runna Advertising):
   - EN VIVO 2026-12-09 con «Ship it»: 0112 aplicada, main 19cbf53, deploy dpl_nQEtE8quJccxik15fwHT6PXEvTGh (creado a mano, el push no lo armó). Visto en vivo: 14 botes en Quiksilver, 0 en DiDi; ninguno usado. Para volver: dpl_EpU5LkjZMu8AwnJgNaGT5u9qY5if.
   Next Step: Pedro termina el onboarding de Quiksilver → plan de F5 recortada (quién ve qué por cliente) con opciones.
 - [ ] F4 Fórmula de nombre por cliente: build_filename lee la fórmula del cliente (la de DiDi = la de hoy, letra por letra); espejo en filename.ts + prueba de contrato.
+  - **Pedido de Pedro (2026-12-09, «build f4»):** quitó # Idea y Versión de la fórmula de Quiksilver y el brief los seguía pidiendo.
+  - D1 Migración 0114: `build_filename_formula(formula text[], …)` arma el nombre pieza por pieza; `set_asset_filename` (partiendo de la versión EN VIVO) usa la fórmula del cliente del brief; sin fórmula guardada = `build_filename` de siempre. DiDi NO cambia: ensayo en vivo con RAISE que recalcula TODOS los nombres de DiDi con su fórmula y cuenta 0 diferencias.
+  - D2 `filename.ts`: `buildFilenameFormula` espejo exacto; prueba de contrato TS = SQL con la fórmula de DiDi y con la de Quiksilver.
+  - D3 Nuevo brief: lee la fórmula; sin «idea» → # Idea se oculta y se numera solo por orden de tarjeta (A1, A2…), también en el servidor; sin «version» → Versión se oculta y queda V1. Vista previa de nombres con la fórmula.
+  - D4 Nombre de archivo repetido dentro del brief se bloquea (sin # Idea dos tarjetas podían dar el mismo nombre; la base no lo impide).
+  - D5 La fórmula de DiDi queda fija en Ajustes (sus nombres los lee su hoja).
+  - No hago: tipo → video/imagen por `meta.media` para clientes nuevos (hoy sale de la etiqueta: «Images»/«Copies» = imagen); Quiksilver coincide. Anotado para F6/F7.
+  - Next Step: construir D1–D5 → npm test → ensayo en vivo → preview → «ship it».
 - [ ] F5 Equipo y permisos por cliente/división: alcance de leads y especialistas, asignación, fan-out de avisos, respuestas de cambio, Workload, búsqueda, Mi trabajo, Entregas, Performance, alta de cuentas (DEFAULT_TRACK). Prueba: para cada persona de DiDi, el alcance viejo = el nuevo. ANTES de que cliente_equipo mande: quitar el trigger track_members_equipo_didi (un lead puede escribir track_members por PostgREST) y editar el equipo sólo por el servidor.
 - [ ] F6 Pantallas: el nombre de la división del cliente en lugar de «Real/Normal» (tablero, Briefs, portal, Entregas, Performance, Mi trabajo, Workload, encabezado de tarea, Slack, Admin › Equipo); Producción por `entra_produccion`.
 - [ ] F7 H.Ü.E, ortografía y legales por cliente (sin «DiDi» fijo en los prompts; lo de crédito/MSI sólo con las reglas de DiDi); Notion y legales acotados a DiDi; quitar `?? "didi"`; zona horaria del cliente.

@@ -408,6 +408,7 @@ export async function quitarTablaMarca(clientId: string, marcaId: string): Promi
 export async function guardarFormula(clientId: string, piezas: string[]): Promise<Resultado> {
   const c = await abrir(clientId);
   if (fallo(c)) return c;
+  if (c.esDidi) return { ok: false, error: "La fórmula de DiDi no se cambia: su Google Sheet y sus entregas usan esos nombres tal cual." };
   if (!Array.isArray(piezas) || piezas.length > 20) return MAL;
   const limpia = limpiarFormula(piezas);
   if (!limpia.length) return { ok: false, error: "La fórmula necesita al menos una pieza." };

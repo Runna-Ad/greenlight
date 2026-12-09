@@ -1,15 +1,15 @@
 // Pure-logic tests for the intake libs (no DB). Run: node scripts/test-lib.mjs
 // Node 24 strips TS types on import; the `import type` in filename.ts is erased.
-import { buildFilename, isValidOverride, normToken } from "../src/lib/filename.ts";
+import { buildFilename, buildFilenameFormula, ORDEN_DIDI, isValidOverride, normToken } from "../src/lib/filename.ts";
 import { missingRequired, requiredFor, tipoGroup, generatesFiles } from "../src/lib/required.ts";
 import { actionsFor, waitingLabel, transicionRequiereLead } from "../src/lib/task-actions.ts";
 import { filtroBundle, greenlitDeBundle, bundleEnCurso, esGreenlitReciente, MS_VENTANA_GREENLIT } from "../src/lib/bundle.ts";
 import { bucketPortal, ESTADOS_PORTAL, estadoBriefPanel, DIAS_COMPLETADO_EN_PANEL } from "../src/lib/portal-bucket.ts";
 import { encabezadoPlano } from "../src/lib/plantilla.ts";
 import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
-import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
+import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, idsNombreRepetido, ajustarPorFormula, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
 import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
-import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, SIN_DIVISION, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
+import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, SIN_DIVISION, EJEMPLOS_NEUTROS, formulaDe } from "../src/lib/formulario-cliente.ts";
 import { evaluarEquipo, atribuirAutor } from "../src/lib/evaluacion.ts";
 import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo } from "../src/lib/roles.ts";
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
@@ -779,6 +779,39 @@ const nombres = nombresDeTarjeta(videoDur, "AUG", REGLAS_DIDI);
 eq("fan-out → 8 nombres", nombres.length, 8);
 ok("un nombre lleva el token 40S", nombres.some((n) => n.includes("_40S_")));
 ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")));
+
+// ── F4: el nombre sigue la fórmula de CADA cliente (Pedro 2026-12-09) ──
+{
+  const FQS = ["naming", "tamano", "duracion", "formato", "media", "plataforma", "mes", "firma"]; // la de Quiksilver en vivo
+  const tok = { kind: "normal", base: "surf day", tamano: "9:16", duracion: "15-30s", genero: "WOMAN", formato: "STOCK", idea: "A1", plataforma: "TT", version: 2, mes: "DEC26" };
+  eq("fórmula de DiDi = el nombre de siempre", buildFilenameFormula(ORDEN_DIDI, tok), buildFilename(tok));
+  eq("fórmula de Quiksilver: sin género, idea ni versión", buildFilenameFormula(FQS, tok), "SURFDAY_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
+  eq("el orden de la fórmula manda", buildFilenameFormula(["plataforma", "naming"], tok), "TT_SURFDAY");
+  eq("estático: sin duración aunque la fórmula la pida", buildFilenameFormula(FQS, { ...tok, kind: "static" }), "SURFDAY_9X16_STOCK_STATIC_TT_DEC26_RN");
+  eq("pieza desconocida se ignora", buildFilenameFormula(["naming", "otra", "firma"], tok), "SURFDAY_RN");
+  eq("las piezas de Ajustes son las del nombre (mismo orden)", AC.FORMULA_DIDI.join(","), ORDEN_DIDI.join(","));
+  eq("cliente sin fórmula → la de DiDi", formulaDe({ formula: null }).join(","), ORDEN_DIDI.join(","));
+  eq("fórmula vacía → la de DiDi (igual que la base)", formulaDe({ formula: [] }).join(","), ORDEN_DIDI.join(","));
+
+  const a = draft({ id: "a", numIdea: "", version: "", naming: "OLA" });
+  const b = draft({ id: "b", numIdea: "", version: "V3", naming: "OLA2" });
+  const aj = ajustarPorFormula([a, b], FQS);
+  eq("sin «idea»: # Idea se numera por orden", aj.map((t) => t.numIdea).join(","), "A1,A2");
+  eq("sin «version»: todas V1", aj.map((t) => t.version).join(","), "V1,V1");
+  ok("con la fórmula de DiDi no se toca nada", ajustarPorFormula([a, b], ORDEN_DIDI)[0] === a);
+  eq("ya numeradas, no faltan # Idea", aj.every((t) => !faltantesDraft(t).includes("# Idea")), true);
+
+  const base = { tipoAsset: ["Normal Video"], tamano: ["9:16"], plataforma: ["TT"], duracion: ["15-30s"], formato: ["Stock"] };
+  const c1 = draft({ ...base, id: "c1", naming: "OLA" });
+  const c2 = draft({ ...base, id: "c2", naming: "OLA" });
+  const c3 = draft({ ...base, id: "c3", naming: "MAR" });
+  const sinRegla = { porMarca: {}, base: null, conRegla: [] };
+  const rep = idsNombreRepetido(ajustarPorFormula([c1, c2, c3], FQS), "DEC", sinRegla, FQS);
+  eq("mismo Naming sin # Idea → nombre repetido en las dos", [...rep].sort().join(","), "c1,c2");
+  eq("con # Idea en la fórmula ya no chocan", idsNombreRepetido(ajustarPorFormula([c1, c2], ORDEN_DIDI).map((t, i) => ({ ...t, numIdea: `A${i + 1}` })), "DEC", sinRegla, ORDEN_DIDI).size, 0);
+  const n = nombresDeTarjeta(ajustarPorFormula([c3], FQS)[0], "DEC", sinRegla, FQS);
+  eq("vista previa con la fórmula de Quiksilver", n.join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
+}
 
 // faltantesDraft — mismo gate que el import
 ok("draft en blanco falta obligatorios", faltantesDraft(draft()).length > 0);
