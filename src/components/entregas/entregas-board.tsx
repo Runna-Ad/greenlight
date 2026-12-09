@@ -7,7 +7,8 @@ import { CampoDrive } from "@/components/paquetes/campo-drive";
 import type { TonoEntrega } from "@/lib/paquetes";
 import { toast } from "sonner";
 import { Pill } from "@/components/ui/pill";
-import { PersonaAvatares } from "@/components/ui/persona-avatar";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
+import type { GrupoArea } from "@/lib/equipo-por-area";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { estrellarTopPerformer, quitarTopPerformer } from "@/app/(app)/entregas/actions";
@@ -24,7 +25,8 @@ export type TareaArchivada = {
   /** De qué pestaña es: el card junta Real y Normal del mismo día (fase 2). */
   track: "Real" | "Normal" | null;
   greenlitEl: string | null; // fecha ya formateada por el server
-  asignados: { id: string; name: string; color: string }[];
+  /** Todos los de la tarea por área (Pedro 2026-12-09). */
+  equipo: GrupoArea[];
   /** ¿Estrellada como top performer? (Biblioteca de Ganadores de H.Ü.E) */
   starred: boolean;
 };
@@ -226,9 +228,7 @@ function GrupoFila({
                     {t.track}
                   </span>
                 )}
-                {t.asignados.length > 0 && (
-                  <PersonaAvatares personas={t.asignados} max={3} />
-                )}
+                {t.equipo.length > 0 && <EquipoPorArea grupos={t.equipo} vacio={null} className="shrink-0" />}
                 {t.greenlitEl && (
                   <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" title="Fecha de Greenlit">
                     Greenlit {t.greenlitEl}

@@ -46,6 +46,9 @@ import { Button } from "@/components/ui/button";
 import { Pill, type PillStatus } from "@/components/ui/pill";
 import { RevisorClientePill } from "@/components/revisor-cliente-pill";
 import { PersonaAvatares, nombresParaLector } from "@/components/ui/persona-avatar";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
+import { gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
+import { esRama } from "@/lib/equipo";
 import { equipoPuedeCambiar, faltaRevisor, type PersonaCliente } from "@/lib/revisor-cliente";
 
 /** Revisor del cliente (0099): las opciones del selector viajan una vez por tablero, no por
@@ -107,6 +110,9 @@ export type Task = {
   paquete?: { id: string; nombre: string } | null;
   /** Revisor del cliente (0099), ya validado al leer. null/undefined = sin revisor. */
   revisorCliente?: PersonaCliente | null;
+  /** Las dos listas de gente (Creativo y Producción), para enseñar a todos por área (Pedro
+   *  2026-12-09). Lo pone el loader; asignar aquí sólo reescribe la de Creativo. */
+  filasArea?: FilasTarea;
 };
 
 export type BriefOption = { id: string; title: string | null; tab: string | null; brief_date: string | null; track: string | null };
@@ -332,7 +338,7 @@ export function Board({
   // validaba nada y metía a todos como Especialista (es_lead=false). (Pedro)
   const applyAssignees = useCallback(
     (task: Task, leadId: string | null, especialistaIds: string[]) => {
-      const before = { members: task.members, leads: task.leads, team: task.team };
+      const before = { members: task.members, leads: task.leads, team: task.team, filasArea: task.filasArea };
       const chip = (id: string) => {
         const m = members.find((x) => x.id === id);
         return m ? { id: m.id, name: m.name, color: m.color } : null;
@@ -342,9 +348,22 @@ export function Board({
       const nextLeads = leadChip ? [leadChip] : [];
       const nextMembers = [...nextLeads, ...teamChips];
 
+      // La lista de Creativo nueva, con la rama de cada quien, para redibujar los grupos al
+      // instante; la de Producción no se toca desde aquí.
+      const fila = (id: string, es_lead: boolean): FilaAsignacion | null => {
+        const i = members.findIndex((x) => x.id === id);
+        const m = members[i];
+        return m ? { member_id: m.id, es_lead, name: m.name, color: m.color, role: m.role, rama: esRama(m.rama) ? m.rama : "creativo", sort_order: i } : null;
+      };
+      const nextCreativo = [
+        ...(leadId ? [fila(leadId, true)] : []),
+        ...especialistaIds.map((id) => fila(id, false)),
+      ].filter((f): f is FilaAsignacion => !!f);
+      const nextFilas: FilasTarea = { creativo: nextCreativo, produccion: task.filasArea?.produccion ?? [] };
+
       setTasks((prev) =>
         prev.map((t) =>
-          t.id === task.id ? { ...t, members: nextMembers, leads: nextLeads, team: teamChips } : t,
+          t.id === task.id ? { ...t, members: nextMembers, leads: nextLeads, team: teamChips, filasArea: nextFilas } : t,
         ),
       );
 
@@ -909,9 +928,19 @@ const CardBody = memo(function CardBody({
 });
 
 function PeopleChips({ task }: { task: Task }) {
+  // Todos los de la tarea por área (Pedro 2026-12-09). Sin las dos listas (otro loader),
+  // como antes: sólo los de Creativo.
+  if (task.filasArea) return <EquipoPorArea grupos={gruposDe(task.filasArea)} />;
   if (!task.members.length)
     return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
   return <PersonaAvatares personas={personasDeTarea(task)} />;
+}
+
+/** Lo que pinta la tarjeta: todos por área si hay las dos listas; si no, los de Creativo. */
+function personasDeTarjeta(task: Task) {
+  return task.filasArea
+    ? personasDeGrupos(gruposDe(task.filasArea)).map((p) => ({ ...p, lead: p.es_lead }))
+    : personasDeTarea(task);
 }
 
 /** Leads primero (con corona) y luego el equipo, sin repetir a nadie. */
@@ -961,9 +990,11 @@ function AssignPicker({
         <button
           className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary"
           // El aria-label tapa lo de adentro: tiene que decir quién está asignado.
-          aria-label={task.members.length ? `Asignar personas. Asignados: ${nombresParaLector(personasDeTarea(task))}` : "Asignar personas"}
+          aria-label={personasDeTarjeta(task).length ? `Asignar personas de Creativo. Asignados: ${nombresParaLector(personasDeTarjeta(task))}` : "Asignar personas de Creativo"}
         >
-          {task.members.length ? (
+          {task.filasArea && personasDeTarjeta(task).length ? (
+            <EquipoPorArea grupos={gruposDe(task.filasArea)} />
+          ) : task.members.length ? (
             <PersonaAvatares personas={personasDeTarea(task)} />
           ) : (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">

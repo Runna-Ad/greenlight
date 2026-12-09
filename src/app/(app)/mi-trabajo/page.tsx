@@ -13,6 +13,7 @@ import { gruposMiTrabajo } from "@/lib/mi-trabajo-grupos";
 import { misTarjetasProduccion, type MiTarjetaProduccion } from "@/lib/tablero-produccion-data";
 import { COLUMNAS_PRODUCCION, esDeProduccion } from "@/lib/produccion";
 import { equipoPorArea } from "@/lib/equipo-por-area-data";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 
 export const dynamic = "force-dynamic";
 
@@ -224,6 +225,7 @@ function SeccionProduccion({ tarjetas }: { tarjetas: MiTarjetaProduccion[] }) {
                     {t.client_slug ?? ""}
                     {t.filmacion_fecha ? ` · Filmación ${t.filmacion_fecha}${t.filmacion_hora ? ` ${t.filmacion_hora}` : ""}` : ""}
                   </span>
+                  {t.equipo && t.equipo.length > 0 && <EquipoPorArea grupos={t.equipo} vacio={null} className="mt-1" />}
                 </span>
                 {col && (
                   <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: col.accent, background: `color-mix(in srgb, ${col.accent} 12%, transparent)` }}>

@@ -19,7 +19,9 @@ import type { DatosProduccion, MiembroPicker, TareaProduccion } from "@/lib/tabl
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
-import { PersonaAvatares, nombresParaLector } from "@/components/ui/persona-avatar";
+import { nombresParaLector } from "@/components/ui/persona-avatar";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
+import { agruparPorArea, gruposDe, personasDeGrupos, type FilaAsignacion } from "@/lib/equipo-por-area";
 import { Radio } from "./board";
 
 const TODOS = "__todos__";
@@ -240,7 +242,7 @@ function Tarjeta({
       )}
 
       {/* En WiP Creativo también se asigna: así un especialista puede empezar su plan antes (P6). */}
-      {(!enCreativo || datos.manda || t.equipo.length > 0) && (
+      {(!enCreativo || datos.manda || t.equipo.length > 0 || t.filasArea.creativo.length > 0) && (
         <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5">
           {datos.manda && datos.miembros ? (
             <PickerProduccion
@@ -292,11 +294,9 @@ function Tarjeta({
   );
 }
 
+/** Todos los de la tarea por área (Pedro 2026-12-09): Creativo, Diseño y Producción. */
 function Equipo({ t }: { t: TareaProduccion }) {
-  if (!t.equipo.length) return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
-  // Lead primero, como en el tablero de Creativo.
-  const personas = t.equipo.map((p) => ({ ...p, lead: p.es_lead }));
-  return <PersonaAvatares personas={[...personas.filter((p) => p.lead), ...personas.filter((p) => !p.lead)]} />;
+  return <EquipoPorArea grupos={gruposDe(t.filasArea)} />;
 }
 
 /** Mismo dibujo que el picker de Creativo: un Lead (radio) y varios especialistas (casillas).
@@ -336,7 +336,18 @@ function PickerProduccion({
     onAsignar(t, leadId, nuevosEsp);
   };
   const seleccion = [...(leadId ? [{ id: leadId, lead: true }] : []), ...esp.map((id) => ({ id, lead: false }))];
-  const personasSel = seleccion.map(({ id, lead }) => ({ id, lead, name: nombre.get(id)?.name ?? "—", color: nombre.get(id)?.color ?? null }));
+  // Lo elegido aquí es el grupo Producción; los de Creativo y Diseño se enseñan tal como están.
+  const filasSel: FilaAsignacion[] = seleccion.map(({ id, lead }, i) => ({
+    member_id: id,
+    es_lead: lead,
+    name: nombre.get(id)?.name ?? "—",
+    color: nombre.get(id)?.color ?? "#999999",
+    role: "lead",
+    rama: "produccion",
+    sort_order: i,
+  }));
+  const grupos = agruparPorArea(t.filasArea.creativo, filasSel);
+  const personasSel = personasDeGrupos(grupos).map((p) => ({ ...p, lead: p.es_lead }));
 
   return (
     <Popover>
@@ -345,8 +356,8 @@ function PickerProduccion({
           className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary"
           aria-label={personasSel.length ? `Asignar personas de Producción. Asignados: ${nombresParaLector(personasSel)}` : "Asignar personas de Producción"}
         >
-          {seleccion.length ? (
-            <PersonaAvatares personas={personasSel} />
+          {grupos.length ? (
+            <EquipoPorArea grupos={grupos} />
           ) : (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Plus className="size-3" /> Asignar

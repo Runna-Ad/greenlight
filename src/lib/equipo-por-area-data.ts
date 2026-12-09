@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase-admin";
 import { esRama } from "./equipo";
-import { agruparPorArea, type FilaAsignacion, type GrupoArea } from "./equipo-por-area";
+import { agruparPorArea, type FilaAsignacion, type FilasTarea, type GrupoArea } from "./equipo-por-area";
 
 // Lee las dos listas de gente (Creativo: idea_assignments; Producción: asignaciones_produccion)
 // de varias tareas a la vez y las devuelve por área. Una sola lectura para todas las pantallas
@@ -28,10 +28,10 @@ const aFila = (f: Fila): FilaAsignacion | null => {
   };
 };
 
-/** Gente por área de cada tarea. Una tarea sin nadie no sale en el mapa (léelo con `?? []`). */
-export async function equipoPorArea(ideaIds: string[]): Promise<Map<string, GrupoArea[]>> {
+/** Las dos listas crudas de cada tarea (las tareas sin nadie no salen: léelo con `?? SIN_FILAS`). */
+export async function filasDeTareas(ideaIds: string[]): Promise<Map<string, FilasTarea>> {
   const ids = [...new Set(ideaIds)];
-  const out = new Map<string, GrupoArea[]>();
+  const out = new Map<string, FilasTarea>();
   if (!ids.length) return out;
   const db = supabaseAdmin();
   const lotes = Array.from({ length: Math.ceil(ids.length / LOTE) }, (_, i) => ids.slice(i * LOTE, i * LOTE + LOTE));
@@ -45,22 +45,33 @@ export async function equipoPorArea(ideaIds: string[]): Promise<Map<string, Grup
   const error = res.find((r) => r.error)?.error;
   if (error) throw new Error(`No se pudo leer quién tiene cada tarea: ${error.message}`);
 
-  const creativo = new Map<string, FilaAsignacion[]>();
-  const produccion = new Map<string, FilaAsignacion[]>();
   res.forEach((r, i) => {
-    const destino = i % 2 === 0 ? creativo : produccion;
+    const lista: keyof FilasTarea = i % 2 === 0 ? "creativo" : "produccion";
     for (const f of r.data ?? []) {
       const fila = aFila(f);
       if (!fila) continue;
-      const lista = destino.get(f.idea_id) ?? [];
-      lista.push(fila);
-      destino.set(f.idea_id, lista);
+      const t = out.get(f.idea_id) ?? { creativo: [], produccion: [] };
+      t[lista].push(fila);
+      out.set(f.idea_id, t);
     }
   });
-
-  for (const id of ids) {
-    const grupos = agruparPorArea(creativo.get(id) ?? [], produccion.get(id) ?? []);
-    if (grupos.length) out.set(id, grupos);
-  }
   return out;
+}
+
+/** Gente por área de cada tarea, ya agrupada (pantallas sin selector: tarea, Entregas, Mi trabajo).
+ *  Nunca tumba la pantalla: si la lectura falla, sale sin gente y queda en el log. */
+export async function equipoPorArea(ideaIds: string[]): Promise<Map<string, GrupoArea[]>> {
+  const filas = await filasDeTareasOVacio(ideaIds);
+  return new Map([...(filas ?? [])].map(([id, f]) => [id, agruparPorArea(f.creativo, f.produccion)]));
+}
+
+/** Como `filasDeTareas`, pero un error queda en el log y devuelve null: el tablero de Creativo
+ *  entonces pinta a su gente como antes (board_tasks) en vez de caerse. */
+export async function filasDeTareasOVacio(ideaIds: string[]): Promise<Map<string, FilasTarea> | null> {
+  try {
+    return await filasDeTareas(ideaIds);
+  } catch (e) {
+    console.error("[equipo-por-area]", e instanceof Error ? e.message : e);
+    return null;
+  }
 }

@@ -47,6 +47,7 @@ import { RevisorClientePill } from "@/components/revisor-cliente-pill";
 import { estadoDeTimestamps, bloqueoEnvioPieza, motivoBloqueoEnvio, type Correccion, type RespuestaCorreccion } from "@/lib/correcciones";
 import type { RefVista } from "@/components/tarea/referencias-plano";
 import { COLS_PLANO, type EstaticoVista, type PlanoVista } from "@/lib/vista-tipos";
+import { equipoPorArea } from "@/lib/equipo-por-area-data";
 
 export const dynamic = "force-dynamic";
 // Las acciones de H.Ü.E de esta ruta (crearGuion escribe un guión completo, extraerGuion,
@@ -516,6 +517,11 @@ export default async function TareaPage({
   const soloLectura = soloVer || (cerrada && !canOverrideStatus(role));
   const esEstatico = plantilla === "estatico";
   const esEquipo = role !== "client";
+  // Todos los de la tarea por área (Pedro 2026-12-09), en la cabecera. Sólo para el equipo: el
+  // cliente no ve nombres del equipo (ni en el payload). Si la lectura falla, la cabecera sale sin ellos.
+  const equipoTarea = esEquipo
+    ? (await equipoPorArea([idea.id])).get(idea.id) ?? []
+    : undefined;
   // Referencias (0064): qué pudo leer H.Ü.E de cada liga del Trend — SÓLO la caché (la
   // página nunca sale a internet; la lectura corre al guardar y al generar). Sólo equipo.
   // Para el cliente queda `undefined` → el badge ni se construye. Nunca tumba la página.
@@ -713,6 +719,7 @@ export default async function TareaPage({
             briefLabel={briefLabel}
             paqueteNombre={paqueteNombre}
             revisorSlot={revisorSlot}
+            equipo={esEquipo ? equipoTarea : undefined}
             naming={idea.naming_base}
             status={idea.status}
             notaGuion={idea.nota_guion}

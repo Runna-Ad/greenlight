@@ -28,6 +28,13 @@ export type FilaAsignacion = {
 
 export type GrupoArea = { area: Rama; label: string; personas: PersonaArea[] };
 
+/** Las dos listas de una tarea tal como vienen de la base. Viajan crudas a los tableros para que
+ *  asignar desde la tarjeta redibuje los grupos al instante (sin esperar al servidor). */
+export type FilasTarea = { creativo: FilaAsignacion[]; produccion: FilaAsignacion[] };
+export const SIN_FILAS: FilasTarea = { creativo: [], produccion: [] };
+export const gruposDe = (f: FilasTarea | null | undefined): GrupoArea[] =>
+  f ? agruparPorArea(f.creativo, f.produccion) : [];
+
 const areaDeCreativo = (f: FilaAsignacion): Rama => {
   const r = ramaDe({ role: f.role, rama: f.rama });
   return r === "diseno" || r === "produccion" ? r : "creativo";
