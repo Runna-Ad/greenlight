@@ -9,7 +9,7 @@ import { encabezadoPlano } from "../src/lib/plantilla.ts";
 import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
 import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
 import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
-import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
+import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, SIN_DIVISION, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
 import { evaluarEquipo, atribuirAutor } from "../src/lib/evaluacion.ts";
 import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo } from "../src/lib/roles.ts";
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
@@ -858,6 +858,14 @@ const reglasBaseDiDi = {
   eq("sin ejemplo propio → neutro (nada de DiDi)", ejemplo(form, "selling_points"), EJEMPLOS_NEUTROS.selling_points);
   ok("los ejemplos neutros no mencionan DiDi ni cashback", !/didi|cashback|spap/i.test(Object.values(EJEMPLOS_NEUTROS).join(" ")));
   eq("sólo las divisiones con Real/Normal capturan briefs (hasta F5)", divisionesConBrief(form).map((d) => d.id).join(","), "R,N");
+  // «Quick unlock» (Pedro 2026-12-09): sin divisiones → una sola, sin id, con el equipo Normal.
+  const sinDiv = divisionesConBrief({ divisiones: [] });
+  eq("cliente sin divisiones: captura con una división puente", sinDiv.length, 1);
+  eq("la división puente usa el equipo Normal", sinDiv[0].track, "normal");
+  eq("la división puente no es una fila (id vacío → division_id null)", sinDiv[0].id, "");
+  eq("divisiones propias sin Real/Normal: todavía no capturan", divisionesConBrief({ divisiones: [{ id: "X", nombre: "Surf", slug: "surf", descripcion: null, track: null }] }).length, 0);
+  eq("código con la división puente = sin división (sin guion al final)", codigoBrief("QS", "quiksilver", "DEC", SIN_DIVISION), "QS-DEC");
+  eq("cliente sin división: las listas de todas", opciones(form, "tipo", SIN_DIVISION.id).join(","), "Images");
   eq("unirConO 2", unirConO(["Real", "Normal"]), "Real o Normal");
   eq("unirConO 3", unirConO(["A", "B", "C"]), "A, B o C");
   eq("unirConO 1", unirConO(["Solo"]), "Solo");
@@ -2701,9 +2709,11 @@ console.log("\n▶ F3 ajustes del cliente — reglas puras");
   eq("tabla: tamaño sin plataformas se queda vacío", tabla.video["1:1"].length, 0);
   eq("tabla: sin repetidos", tabla.static["1:1"].join(","), "GG");
   eq("tabla: basura → vacía", JSON.stringify(AC.normalizarTabla(null, [], [])), '{"video":{},"static":{}}');
-  const listo = { marcasActivas: 1, prefijo: "QS", tipos: [{ activo: true, media: "video" }], tamanos: 1, plataformas: 1, formula: ["naming"], leads: 1 };
+  const listo = { marcasActivas: 1, prefijo: "QS", tipos: [{ activo: true, media: "video" }], tamanos: 1, plataformas: 1, formula: ["naming"], leads: 1, divisionesActivas: 0, divisionesConEquipo: 0 };
   eq("pendientes: todo listo → nada", AC.pendientes(listo).length, 0);
-  eq("pendientes: cliente vacío → 7 cosas", AC.pendientes({ marcasActivas: 0, prefijo: null, tipos: [], tamanos: 0, plataformas: 0, formula: null, leads: 0 }).length, 7);
+  eq("pendientes: cliente vacío → 7 cosas", AC.pendientes({ marcasActivas: 0, prefijo: null, tipos: [], tamanos: 0, plataformas: 0, formula: null, leads: 0, divisionesActivas: 0, divisionesConEquipo: 0 }).length, 7);
+  ok("pendientes: divisiones propias sin Real/Normal se piden desactivar (misma puerta que el brief)", AC.pendientes({ ...listo, divisionesActivas: 2, divisionesConEquipo: 0 }).some((t) => t.includes("Desactivar sus divisiones")));
+  eq("pendientes: DiDi (divisiones con Real/Normal) no pide nada más", AC.pendientes({ ...listo, divisionesActivas: 2, divisionesConEquipo: 2 }).length, 0);
   ok("pendientes: tipo sin video/imagen se pide", AC.pendientes({ ...listo, tipos: [{ activo: true, media: null }] })[0].includes("video o imagen"));
   eq("pendientes: un tipo desactivado sin media no cuenta", AC.pendientes({ ...listo, tipos: [listo.tipos[0], { activo: false, media: null }] }).length, 0);
   const otros = [

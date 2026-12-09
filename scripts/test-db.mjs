@@ -4219,10 +4219,20 @@ console.log("\n▶ 0110 — Nuevo brief por cliente");
   ok("con dos clientes con Real/Normal el relleno se niega", trono);
   eq("y no tocó los ejemplos del otro cliente", JSON.stringify(await scalar(`select ejemplos from produccion.cliente_ajustes where client_id=$1`, [QS])), "{}");
   await db.query(`delete from produccion.divisiones where client_id=$1 and slug='real-qs'`, [QS]);
+  // «Quick unlock» (Pedro 2026-12-09): un cliente SIN divisiones manda division_id null y
+  // track 'normal' (SIN_DIVISION). El brief se crea; el puente no le pone una división de DiDi.
+  const sinDivisiones = await crear({ client_id: CE, code: "EJ-DEC", track: "normal", division_id: null });
+  eq("cliente sin divisiones: el brief se crea sin división (ni la Normal de DiDi)", await divsDe(sinDivisiones.brief_id), "∅");
+  eq("cliente sin divisiones: brief, idea y asset con el equipo Normal",
+    await scalar(`select string_agg(distinct t::text, ',') from (
+       select track t from produccion.briefs where id=$1
+       union all select track from produccion.ideas where brief_id=$1
+       union all select track from produccion.assets where brief_id=$1) x`, [sinDivisiones.brief_id]), "normal");
+  eq("cliente sin divisiones: queda en su cliente", await scalar(`select client_id from produccion.briefs where id=$1`, [sinDivisiones.brief_id]), CE);
   eq("los rechazos no dejan brief a medias",
     await scalar(`select count(*)::int from produccion.briefs where client_id=$1 and title='Div 0110'`, [DIDI]), 3);
 
-  for (const b of [conDiv.brief_id, sinDiv.brief_id, norm.brief_id]) {
+  for (const b of [conDiv.brief_id, sinDiv.brief_id, norm.brief_id, sinDivisiones.brief_id]) {
     await db.query(`delete from produccion.assets where brief_id=$1`, [b]);
     await db.query(`delete from produccion.ideas where brief_id=$1`, [b]);
     await db.query(`delete from produccion.idea_families where brief_id=$1`, [b]);

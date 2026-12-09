@@ -185,6 +185,9 @@ export type EstadoOnboarding = {
   plataformas: number;
   formula: Pieza[] | null;
   leads: number;
+  /** Divisiones activas, y de ellas las que tienen Real/Normal (sólo DiDi). */
+  divisionesActivas: number;
+  divisionesConEquipo: number;
 };
 
 /** Lo que falta para que el cliente pueda recibir briefs; vacío = listo. */
@@ -199,5 +202,9 @@ export function pendientes(e: EstadoOnboarding): string[] {
   if (e.plataformas === 0) falta.push("Al menos una Plataforma");
   if (!e.formula || e.formula.length === 0) falta.push("La fórmula del nombre de archivo");
   if (e.leads === 0) falta.push("Al menos un lead en el equipo");
+  // Misma puerta que el Nuevo brief (divisionesConBrief) hasta la fase 5.
+  if (e.divisionesActivas > 0 && e.divisionesConEquipo === 0) {
+    falta.push("Desactivar sus divisiones: por ahora un cliente con divisiones propias no captura briefs (sin divisiones, sus briefs usan el equipo Normal)");
+  }
   return falta;
 }

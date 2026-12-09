@@ -101,13 +101,14 @@ export async function crearBrief(
     return res;
   }
   const conBrief = divisionesConBrief(form);
-  // Hasta la fase 5 el alcance (quién ve, quién recibe) lee Real/Normal: un cliente
-  // sin eso todavía no crea briefs (la página ya lo dice; esto es la puerta de verdad).
+  // Hasta la fase 5 el alcance (quién ve, quién recibe) lee Real/Normal: un cliente con
+  // divisiones propias todavía no crea briefs; uno sin divisiones usa Normal (SIN_DIVISION).
+  // La página ya lo dice; esto es la puerta de verdad.
   if (!conBrief.length) {
     res.errors.push("Todavía no se pueden capturar briefs de este cliente: falta terminar su configuración.");
     return res;
   }
-  const division = conBrief.find((d) => d.id === header.divisionId);
+  const division = conBrief.find((d) => d.id === (header.divisionId ?? ""));
   if (!division) {
     res.errors.push("Elige la división del brief.");
     return res;
@@ -231,7 +232,7 @@ export async function crearBrief(
     title: header.title.trim(),
     brief_name: header.briefName.trim() || null,
     track,
-    division_id: division.id,
+    division_id: division.id || null, // SIN_DIVISION: el cliente no tiene divisiones
     mes_code: mesToken,
     created_by: u.userId,
     tasks: payloadTasks,

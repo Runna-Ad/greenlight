@@ -47,13 +47,19 @@ export default async function NuevoBriefPage({
     return <Aviso titulo="No se pudieron leer los ajustes del cliente." detalle="Recarga la página; si sigue igual, avísale a un admin." />;
   }
 
-  // Hasta la fase 5 quién ve y quién recibe una tarea sale de Real/Normal: un cliente
-  // sin eso (o sin listas todavía) no captura briefs. Se dice qué falta, sin formulario.
-  if (!divisionesConBrief(form).length || !form.marcas.length) {
+  // Hasta la fase 5 quién ve y quién recibe una tarea sale de Real/Normal: un cliente con
+  // divisiones propias (o sin marca) no captura briefs. Se dice qué falta, sin formulario.
+  // La misma lista está en Admin › Clientes › Ajustes (`pendientes`).
+  const faltaMarca = !form.marcas.length;
+  if (faltaMarca || !divisionesConBrief(form).length) {
     return (
       <Aviso
         titulo={`Todavía no se pueden capturar briefs de ${client.name}.`}
-        detalle="Falta terminar su configuración: sus listas (marcas, tipos, tamaños…) y su equipo. Eso se llena en el onboarding de Admin › Clientes, que es lo siguiente que se construye."
+        detalle={
+          faltaMarca
+            ? "Falta al menos una marca activa. Se agrega en Admin › Clientes › Ajustes."
+            : "Sus divisiones todavía no pueden recibir briefs: por ahora las tareas usan el equipo Real o Normal. Desactiva sus divisiones en Admin › Clientes › Ajustes y sus briefs usarán el equipo Normal."
+        }
       />
     );
   }

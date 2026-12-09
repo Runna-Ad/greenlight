@@ -31,6 +31,8 @@ export function AjustesClienteVista({ datos, esMaster }: { datos: AjustesCliente
     plataformas: d.terminos.filter((t) => t.set === "plataforma" && t.activo).length,
     formula: d.formula,
     leads: d.equipo.filter((e) => e.esLead).length,
+    divisionesActivas: d.divisiones.filter((x) => x.activa).length,
+    divisionesConEquipo: d.divisiones.filter((x) => x.activa && x.legacy).length,
   });
 
   return (
@@ -189,7 +191,11 @@ function Divisiones({ d }: { d: AjustesCliente }) {
       titulo="Divisiones"
       ayuda="Grupos dentro del cliente que se trabajan aparte (DiDi: Real y Normal). Puede tener ninguna, una o varias. Con 0 o 1 no se pregunta en el Nuevo brief."
     >
-      {d.divisiones.length === 0 && <p className="mb-3 text-sm text-muted-foreground">Sin divisiones: todos sus briefs van juntos.</p>}
+      {d.divisiones.length === 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Sin divisiones: todos sus briefs van juntos. Por ahora sus tareas las ve y recibe el equipo Normal (lead y especialistas de Normal), hasta que el equipo de cada cliente mande.
+        </p>
+      )}
       <ul className="divide-y divide-border/60">
         {d.divisiones.map((x) => (
           <FilaDivision

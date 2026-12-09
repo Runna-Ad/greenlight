@@ -91,8 +91,20 @@ export function opciones(
   return [...new Set(entradas(f, set, divisionId).map((e) => e.label))];
 }
 
-/** Las divisiones con las que hoy se puede capturar un brief (las que tienen Real/Normal). */
+/**
+ * Puente hasta la fase 5 (Pedro 2026-12-09, «Quick unlock»): un cliente SIN divisiones
+ * (Quiksilver) captura sus briefs con el equipo Normal por debajo. No es una fila de la
+ * base: `id` vacío = el brief se guarda con division_id null y track 'normal'.
+ */
+export const SIN_DIVISION: DivisionForm = { id: "", nombre: "", slug: "", descripcion: null, track: "normal" };
+
+/**
+ * Las divisiones con las que hoy se puede capturar un brief: las que tienen Real/Normal,
+ * o `SIN_DIVISION` si el cliente no tiene ninguna. Un cliente con divisiones propias
+ * (sin Real/Normal) todavía no captura: eso espera a la fase 5.
+ */
 export function divisionesConBrief(f: Pick<FormularioCliente, "divisiones">): DivisionForm[] {
+  if (f.divisiones.length === 0) return [SIN_DIVISION];
   return f.divisiones.filter((d) => d.track !== null);
 }
 
@@ -111,6 +123,6 @@ export function codigoBrief(
 ): string {
   const pre = prefijo || clienteSlug.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "BRIEF";
   const partes = [pre, (mes.trim() || "BRIEF").toUpperCase()];
-  if (division) partes.push(division.slug.toUpperCase());
+  if (division?.slug) partes.push(division.slug.toUpperCase());
   return partes.join("-");
 }
