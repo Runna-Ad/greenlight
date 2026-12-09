@@ -800,7 +800,7 @@ ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")
   eq("ya trae año: se respeta", mesToken("AUG26", ene27), "AUG26");
   eq("vacío → vacío", mesToken("  ", dic26), "");
   eq("desconocido lleva el año de hoy", mesToken("Q1", ene27), "Q127");
-  ok("nombresDeTarjeta usa el token", nombresDeTarjeta(videoDur, "aug").every((n) => /_AUG\d\d_RN$/.test(n)));
+  ok("nombresDeTarjeta usa el token", nombresDeTarjeta(videoDur, "aug", REGLAS_DIDI).every((n) => /_AUG\d\d_RN$/.test(n)));
 }
 
 // faltantesDraft — mismo gate que el import
