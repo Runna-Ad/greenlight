@@ -3759,3 +3759,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - (cont.) 0111 aplicada en vivo con el «Ship it»; preview revisada como Master y guardado probado de punta a punta en un cliente de prueba, ya borrado. Nuevo brief pone sola la marca cuando el cliente tiene una. Pedro definió Quiksilver (sólo Normal, Estáticos+Videos, sin Producción) y espera F3 en vivo para su onboarding. Siguiente: «ship it» a main.
 - (cont.) F3 EN VIVO: main 0ba4d60, deploy dpl_7LvL2eTubyqewSQHwbZZPwAJ4Wfi; rollback dpl_3jWhR57Ni3axoJ6QWAQLyrpFWJfm. Respuestas de Pedro: Diseño = traspaso real como Producción al quedar Greenlit (flujo por construir); Quiksilver sin hoja; él llena listas y equipo.
 - (cont.) Sugerencias en las listas EN VIVO: main 741b007, deploy dpl_EpU5LkjZMu8AwnJgNaGT5u9qY5if; rollback dpl_7LvL2eTubyqewSQHwbZZPwAJ4Wfi. PEDRO_OVERRIDE anotado (el alta debe sugerir lo estándar).
+
+## 2026-12-09 Session: rol Admin Jr (rama feat/admin-jr, 0113 SIN aplicar, nada en vivo)
+**Qué cambió:** rol nuevo Admin Jr: ve todo como admin y no cambia nada. Candado en el fetch de supabaseAdmin() (toda escritura → 403 con mensaje) + candado propio en IA (lib/ia.ts), Gemini, Slack y correo; pantallas sin botones de cambiar y aviso «sólo lectura». Lo nombra un admin o el Master en Equipo.
+**Por qué:** Pedro pidió un admin de sólo lectura; eligió la opción 1 (un candado en la puerta) y que otros admins también puedan nombrarlo.
+**Pruebas:** npm test exit 0 (lib 1293/0, db 1148/0 con 0113); tsc 0; eslint 0; next build exit 0. Commit 2d110ab.
+**Pick up next:** resultado de la revisión de seguridad (Opus) → OK de Pedro para aplicar 0113 → probar en la preview con una cuenta de prueba como Admin Jr → rebase sobre main (19cbf53, trae 0112) → «ship it».
