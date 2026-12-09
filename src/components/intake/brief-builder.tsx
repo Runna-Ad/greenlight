@@ -56,7 +56,13 @@ export function BriefBuilder({
     briefName: "",
     mes: "",
   });
-  const [tasks, setTasks] = useState<TaskDraft[]>(() => [tarjetaEnBlanco(uid())]);
+  // Un cliente con UNA sola marca (Quiksilver): cada tarjeta nueva ya la trae puesta. Con 2+
+  // (DiDi: Card, Préstamos) se elige, como siempre. Misma idea que las divisiones (0 o 1 = no se pregunta).
+  const enBlanco = (): TaskDraft => {
+    const t = tarjetaEnBlanco(uid());
+    return form.marcas.length === 1 ? { ...t, marca: [form.marcas[0]] } : t;
+  };
+  const [tasks, setTasks] = useState<TaskDraft[]>(() => [enBlanco()]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     const t = tasks[0];
     return t ? { [t.id]: true } : {};
@@ -133,7 +139,7 @@ export function BriefBuilder({
 
   const addTasks = (n: number) => {
     const count = Math.min(MAX_BULK, Math.max(1, n));
-    const nuevas = Array.from({ length: count }, () => tarjetaEnBlanco(uid()));
+    const nuevas = Array.from({ length: count }, () => enBlanco());
     setTasks((prev) => [...prev, ...nuevas]);
     setExpanded((e) => ({ ...e, [nuevas[0].id]: true }));
   };
