@@ -3770,3 +3770,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 **Pruebas:** npm test exit 0 (lib 1293/0, db 1148/0 con 0113); tsc 0; eslint 0; next build exit 0. Commit 2d110ab.
 **Pick up next:** resultado de la revisión de seguridad (Opus) → OK de Pedro para aplicar 0113 → probar en la preview con una cuenta de prueba como Admin Jr → rebase sobre main (19cbf53, trae 0112) → «ship it».
 - (cont.) Revisión Opus sin bloqueantes; opcionales hechos (3a390b5), rebase sobre main 19cbf53, npm test exit 0 (lib 1312/0, db 1166/0), build exit 0. 0113 APLICADA en vivo con el «Yes, add it» de Pedro (la base lista admin_jr, 0 personas con el rol). Rama empujada para la preview. Siguiente: Pedro nombra una cuenta de prueba (no la del Master) → probar como Admin Jr en la preview → «ship it».
+
+## 2026-12-09 Session: F4 nombre de archivo por cliente (rama feat/clientes-a-medida, 0114 SIN aplicar)
+- Pedro quitó # Idea y Versión de la fórmula de Quiksilver y el brief los seguía pidiendo; eligió «Build F4 now». 0114: el trigger arma el nombre con la fórmula del cliente; sin fórmula = la de siempre; editar sin tocar piezas del nombre lo deja igual. El brief oculta # Idea (A1, A2… solos) y Versión (V1) si la fórmula no los lleva; nombre repetido en el brief o ya usado en otro brief se bloquea. Fórmula de DiDi fija.
+- Pruebas: npm test 9/9 (lib 1337, db 1183); ensayo en vivo 28/28 archivos de DiDi sin cambios; revisión Sonnet (2 serios arreglados). Preview revisada (2969de7). Otra sesión: asignados por área (espera la elección de diseño de Pedro).
+- Visto: Nils Vera pasó a rama Producción y Claudia Quezadas a Admin Jr (ya no salen en Asignación). Siguiente: «ship it» → aplicar 0114 → main.
