@@ -3745,3 +3745,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Por qué: pedidos de Pedro del 2026-12-04. «Ship it» de Pedro; deploy dpl_4nuHRGKRanpYYqd9ch3LTo4HJ8L7. Para volver: dpl_pgy4yWhvzCeRoNNwfA6oQTnQvFrj (main cdecbff).
 - Pruebas: test-lib 1202/0, tsc 0, eslint 0; preview como Master (aviso en A1 cancelado, cabecera medida a 1280/1440 con 1 y 6 talentos). Sin probar: el Slack de un borrado real.
 - Pick up next: Pedro decide si borrar un BRIEF con tareas del cliente lleva el mismo aviso. Detalle en la rama feat/borrar-aviso-cliente (tasks/). Este commit de notas no se empujó para no disparar otro deploy.
+
+## 2026-12-09 Session: el año del token de mes ya no es un "26" fijo (rama fix/anio-del-mes, SIN migración, NO en vivo)
+- Qué cambió: `src/lib/mes-token.ts` (`mesToken`, `anioDelMes`) reemplaza el `${mes}26` fijo en Nuevo brief, el preview de tarjetas y el import del sheet (2 lugares). Test en test-lib fija dic 2026 → 26 y ene 2027 → 27.
+- Por qué: en enero 2027 los briefs nuevos habrían salido JAN26. Regla elegida por Pedro hoy: el mes más cercano a hoy en CDMX (hasta 6 adelante, 5 atrás); los briefs se hacen un mes antes (NOV26 creado en octubre). La base (`build_filename`) no agrega año, revisado en vivo.
+- Hoy (dic 2026) DEC/NOV/AUG siguen saliendo …26; JAN–JUN escritos hoy salen …27 (es el arreglo).
+- Pick up next: «ship it» de Pedro → merge a main antes del 2027-01-01. Rebasada sobre main 29faf40 (F2 de clientes a medida).
