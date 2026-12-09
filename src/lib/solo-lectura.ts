@@ -1,5 +1,5 @@
 import "server-only";
-import { HEADER_SOLO_LECTURA, MSG_SOLO_LECTURA, esEscritura } from "./solo-lectura-reglas";
+import { HEADER_SOLO_LECTURA, MSG_SOLO_LECTURA, crearEsSoloLectura, crearFetchConCandado } from "./solo-lectura-reglas";
 
 export { MSG_SOLO_LECTURA };
 
@@ -27,21 +27,39 @@ export class SoloLecturaError extends Error {
   }
 }
 
+const calcular = crearEsSoloLectura(
+  async () => {
+    const { headers } = await import("next/headers");
+    return (await headers()).get(HEADER_SOLO_LECTURA) === "1";
+  },
+  async () => {
+    const { getCurrentUser } = await import("./identity");
+    return (await getCurrentUser())?.soloLectura === true;
+  },
+);
+
+// Una respuesta por request. React `cache` (el de getCurrentUser) no promete guardar nada en
+// rutas de API ni en `after()`, y ahí un despachador hace decenas de escrituras: sin esto cada
+// una volvería a preguntar la sesión. La llave es el objeto de headers de ESA request.
+const porRequest = new WeakMap<object, Promise<boolean>>();
+
 /** ¿Quien hace esta request es Admin Jr? Fuera de una request (scripts, relojes sin
  *  sesión) no hay nadie, y no lo es. */
 export async function esSoloLectura(): Promise<boolean> {
+  let llave: object | null = null;
   try {
     const { headers } = await import("next/headers");
-    if ((await headers()).get(HEADER_SOLO_LECTURA) === "1") return true;
+    llave = await headers();
   } catch {
-    // fuera de una request: sigue con la identidad
+    // sin request: se calcula sin guardar
   }
-  try {
-    const { getCurrentUser } = await import("./identity");
-    return (await getCurrentUser())?.soloLectura === true;
-  } catch {
-    return false;
+  if (!llave) return calcular();
+  let r = porRequest.get(llave);
+  if (!r) {
+    r = calcular();
+    porRequest.set(llave, r);
   }
+  return r;
 }
 
 /** Para lo que no pasa por la base (IA, Slack): lanza si quien pide es Admin Jr. */
@@ -49,21 +67,7 @@ export async function assertPuedeEscribir(): Promise<void> {
   if (await esSoloLectura()) throw new SoloLecturaError();
 }
 
-/** La respuesta que da la puerta: la forma de un error de PostgREST, para que la acción
- *  que llamó reciba `{ error }` con el mensaje y lo enseñe, en vez de tronar. */
-function respuestaSoloLectura(): Response {
-  return new Response(
-    JSON.stringify({ code: "42501", message: MSG_SOLO_LECTURA, details: null, hint: null, error: "solo_lectura", statusCode: "403" }),
-    { status: 403, headers: { "content-type": "application/json" } },
-  );
-}
-
 /** El `fetch` con candado que usa supabaseAdmin(). */
 export function fetchConCandado(base: typeof fetch = fetch): typeof fetch {
-  return async (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-    if (esEscritura(url, method) && (await esSoloLectura())) return respuestaSoloLectura();
-    return base(input, init);
-  };
+  return crearFetchConCandado(esSoloLectura, base);
 }
