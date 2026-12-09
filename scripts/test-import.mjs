@@ -162,7 +162,12 @@ const TAB_NORMAL = "Normal (Card/Préstamos | Brief 24/07)";
 
 function conFixtures() {
   const db = baseFalsa();
-  db.t.vocab_terms.push({ set: "genero", code: "WOMAN", label_es: "Mujer", track: "both" });
+  // Desde 0110 el import lee sólo las palabras del cliente; la de otro cliente
+  // (misma etiqueta, otro código, y PRIMERO en la lista) no debe ganar.
+  db.t.vocab_terms.push(
+    { set: "genero", code: "OTROCLIENTE", label_es: "Mujer", track: "both", client_id: "00000000-0000-0000-0000-0000000000ff" },
+    { set: "genero", code: "WOMAN", label_es: "Mujer", track: "both", client_id: CLIENT },
+  );
   db.t.track_members.push(
     { id: NILS, name: "Nils Vera", track: "real", role: "lead", es_lead: true, active: true },
     { id: "00000000-0000-0000-0000-0000000d0002", name: "Ana López", track: "normal", role: "lead", es_lead: true, active: true },
