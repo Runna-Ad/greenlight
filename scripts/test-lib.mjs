@@ -1873,6 +1873,50 @@ console.log("\n▶ \"Te respondieron\" — le toca al cliente cuando el equipo e
   ok("rama: admin y master son globales", ramaDe({ role: "admin", rama: "diseno" }) === null && ramaDe({ role: "master", rama: "creativo" }) === null);
 }
 
+// ── Gente de una tarea por área (Pedro 2026-12-09) ──
+{
+  const { agruparPorArea, personasDeGrupos } = await import("../src/lib/equipo-por-area.ts");
+  const p = (member_id, rama, role = "creative", es_lead = false, sort_order = 0) =>
+    ({ member_id, es_lead, name: member_id, color: "#123456", role, rama, sort_order });
+  const resumen = (gs) => gs.map((g) => `${g.label}:${g.personas.map((x) => (x.es_lead ? "*" : "") + x.id).join(",")}`).join(" | ");
+
+  eq("área: nadie → sin grupos", agruparPorArea([], []).length, 0);
+  eq(
+    "área: Creativo, Diseño y Producción en ese orden; lead primero",
+    resumen(agruparPorArea(
+      [p("luis", "creativo", "creative", false, 2), p("ana", "creativo", "lead", true, 5), p("sofi", "diseno")],
+      [p("beto", "produccion", "lead", true)],
+    )),
+    "Creativo:*ana,luis | Diseño:sofi | Producción:*beto",
+  );
+  eq("área: grupo vacío no sale", resumen(agruparPorArea([p("ana", "creativo", "lead", true)], [])), "Creativo:*ana");
+  eq(
+    "área: admin/master en la lista de Creativo cuentan como Creativo aunque su fila diga otra rama",
+    resumen(agruparPorArea([p("pedro", "diseno", "master", true), p("eli", "produccion", "admin")], [])),
+    "Creativo:*pedro,eli",
+  );
+  eq(
+    "área: un admin que lleva el rodaje sale en Producción",
+    resumen(agruparPorArea([], [p("eli", "creativo", "admin", true)])),
+    "Producción:*eli",
+  );
+  eq(
+    "área: alguien de Producción que quedó en la lista de Creativo sale en Producción, una vez",
+    resumen(agruparPorArea([p("beto", "produccion", "lead")], [p("beto", "produccion", "lead", true)])),
+    "Producción:*beto",
+  );
+  eq(
+    "área: lead de Creativo que también filma sale en los dos grupos",
+    resumen(agruparPorArea([p("ana", "creativo", "lead", true)], [p("ana", "creativo", "lead")])),
+    "Creativo:*ana | Producción:ana",
+  );
+  eq(
+    "área: personasDeGrupos no repite",
+    personasDeGrupos(agruparPorArea([p("ana", "creativo", "lead", true)], [p("ana", "creativo", "lead")])).length,
+    1,
+  );
+}
+
 // ── Acceso a HÜE Prisma por persona (0090) ──
 {
   ok("prisma: con acceso entra", tieneAccesoPrisma("creative", true) && tieneAccesoPrisma("lead", true) && tieneAccesoPrisma("admin", true));
