@@ -9,7 +9,7 @@ Decisiones de Pedro (2026-12-09): opción 1 (un candado en la puerta, no botón 
 - [x] Equipo: «Admin Jr» en el selector; lo pone un admin (no está en ROLES_SOLO_MASTER); global sin track
 - [x] Pruebas: npm test exit 0 (lib 1293/0, db 1148/0 con 0113, prisma 990/0, formatos 797/0); tsc 0; eslint 0; next build exit 0
 - [x] Revisión de seguridad (Opus): sin bloqueantes; sus opcionales hechos en 3a390b5 (prueba del candado entero, lista de RPC de lectura revisada sola contra las `stable`, ligas sólo POST en buckets greenlight-, una respuesta por request). npm test exit 0 (lib 1312/0, db 1166/0), tsc 0, build exit 0
-- [ ] OK de Pedro para aplicar 0113 a la base en vivo (sin ella, Equipo no puede guardar «Admin Jr»)
+- [x] 0113 APLICADA en vivo 2026-12-09 con el OK de Pedro («Yes, add it»): `migrate.mjs --only 20261209120003`; la base lista admin_jr y el registro lo tiene; 0 personas con el rol
 - [ ] Probar en la preview con una cuenta de prueba como Admin Jr (no puede ser la del Master)
 - [x] Rebase sobre main 19cbf53 (trae 0112; terminos_en_uso en la lista de lectura)
 - [ ] «ship it»
