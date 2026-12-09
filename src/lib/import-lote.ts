@@ -33,6 +33,7 @@ import { generatesFiles, missingRequired } from "./required.ts";
 import { list, cleanSize, labelToCode, splitIdeaCode, fold, isAllowed } from "./intake-crear.ts";
 import { claveDePaquete, fechaDeDateSort } from "./paquetes.ts";
 import { REGLAS_DIDI } from "./brand.ts";
+import { mesToken } from "./mes-token.ts";
 
 type Db = ReturnType<typeof supabaseAdmin>;
 
@@ -520,7 +521,7 @@ export async function ejecutarImport(
       naming_kind: tipo ? namingKindForTipo(tipo) : "real",
       genero_code: labelToCode(V, "genero", track, v("Género")) || null,
       formato_code: labelToCode(V, "formato", track, v("Formato")) || null,
-      mes_code: v("Mes") ? `${v("Mes").toUpperCase()}26` : null,
+      mes_code: mesToken(v("Mes")) || null,
       plataformas: list(v("Plataforma")),
       tamanos: list(v("Tamaño")).map(cleanSize),
       // duracion ahora es text[]: cada duración es una pastilla. La celda del
@@ -605,7 +606,7 @@ export async function ejecutarImport(
             genero_code: labelToCode(V, "genero", track, v("Género")) || null,
             formato_code: labelToCode(V, "formato", track, v("Formato")) || null,
             idea_code: ideaToken,     // verbatim from the sheet, so filenames match
-            mes_code: v("Mes") ? `${v("Mes").toUpperCase()}26` : "SINMES",
+            mes_code: mesToken(v("Mes")) || "SINMES",
             version: 1,
             status: "todo",
           });

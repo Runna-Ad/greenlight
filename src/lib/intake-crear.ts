@@ -11,6 +11,7 @@
 import { buildFilename, namingKindForTipo } from "./filename.ts";
 import type { ReglasTamano } from "./formulario-cliente.ts";
 import { missingRequired } from "./required.ts";
+import { mesToken } from "./mes-token.ts";
 import type { SheetColumn, SheetRow } from "./sheet-sync.ts";
 import type { Track } from "./vocab.ts";
 
@@ -217,7 +218,7 @@ export function nombresDeTarjeta(t: TaskDraft, mes: string, reglas: ReglasTamano
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
-  const mesToken = mes ? `${mes.toUpperCase()}26` : "";
+  const mesTok = mesToken(mes);
   const version = Number(t.version.replace(/\D/g, "")) || 1;
   return combosDeTarjeta(t, reglas).map((c) =>
     buildFilename({
@@ -230,7 +231,7 @@ export function nombresDeTarjeta(t: TaskDraft, mes: string, reglas: ReglasTamano
       idea: t.numIdea,
       plataforma: c.plataforma_code,
       version,
-      mes: mesToken,
+      mes: mesTok,
     }),
   );
 }

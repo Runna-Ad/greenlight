@@ -10,6 +10,7 @@ import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR
 import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
 import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
 import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, EJEMPLOS_NEUTROS } from "../src/lib/formulario-cliente.ts";
+import { mesToken, anioDelMes } from "../src/lib/mes-token.ts";
 import { evaluarEquipo, atribuirAutor } from "../src/lib/evaluacion.ts";
 import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo } from "../src/lib/roles.ts";
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
@@ -778,6 +779,29 @@ const nombres = nombresDeTarjeta(videoDur, "AUG", REGLAS_DIDI);
 eq("fan-out → 8 nombres", nombres.length, 8);
 ok("un nombre lleva el token 40S", nombres.some((n) => n.includes("_40S_")));
 ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")));
+
+// mesToken — el año del token de mes ya no es un "26" fijo (2026-12-09).
+// Regla de Pedro: el mes más cercano a hoy en CDMX, hasta 6 adelante o 5 atrás.
+{
+  const dic26 = new Date("2026-12-15T18:00:00Z");
+  const ene27 = new Date("2027-01-05T18:00:00Z");
+  eq("dic 2026: DEC → DEC26", mesToken("DEC", dic26), "DEC26");
+  eq("dic 2026: NOV → NOV26 (igual que hoy)", mesToken("nov", dic26), "NOV26");
+  eq("dic 2026: JAN → JAN27 (brief de enero hecho en diciembre)", mesToken("JAN", dic26), "JAN27");
+  eq("ene 2027: JAN → JAN27", mesToken("JAN", ene27), "JAN27");
+  eq("ene 2027: DEC → DEC26 (brief tardío)", mesToken("DEC", ene27), "DEC26");
+  eq("dic 2026: JUN → JUN27 (6 adelante)", mesToken("JUN", dic26), "JUN27");
+  eq("dic 2026: JUL → JUL26 (5 atrás)", mesToken("JUL", dic26), "JUL26");
+  eq("año 26 de diciembre 2026", anioDelMes("DEC", dic26), 2026);
+  eq("año 27 de enero 2027", anioDelMes("JAN", ene27), 2027);
+  // 31 dic 23:00 en CDMX ya es 1 ene en UTC: manda la hora de México.
+  eq("31 dic noche CDMX sigue siendo dic", mesToken("DEC", new Date("2027-01-01T05:00:00Z")), "DEC26");
+  eq("español: ENE en dic → ENE27", mesToken("ene", dic26), "ENE27");
+  eq("ya trae año: se respeta", mesToken("AUG26", ene27), "AUG26");
+  eq("vacío → vacío", mesToken("  ", dic26), "");
+  eq("desconocido lleva el año de hoy", mesToken("Q1", ene27), "Q127");
+  ok("nombresDeTarjeta usa el token", nombresDeTarjeta(videoDur, "aug").every((n) => /_AUG\d\d_RN$/.test(n)));
+}
 
 // faltantesDraft — mismo gate que el import
 ok("draft en blanco falta obligatorios", faltantesDraft(draft()).length > 0);
