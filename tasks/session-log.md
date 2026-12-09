@@ -3751,3 +3751,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Preview revisada como Master: el Nuevo brief de DiDi es idéntico al de vivo (texto, ejemplos, 8 nombres de archivo); Quiksilver muestra el aviso de configuración. Ningún brief guardado.
 - main 29faf40 empujado con el «ship it» de Pedro; rollback: dpl_6VgjjdN8YzGG4Gn7WVM4Af192oyi. Deploy dpl_9iEQFt7xaZu23xPmgv1f4pKYxXxw Ready en greenlight.runna.agency; comprobado en vivo: DiDi da los mismos 8 nombres, Quiksilver muestra el aviso.
 - Siguiente: F3 onboarding en Admin › Clientes (bloquear cambio de slug de una división con briefs). La rama fix/anio-del-mes (otra sesión) toca el mismo código de nombres de archivo: mezclar con cuidado.
+
+## 2026-12-09 Session: Clientes a medida F3 (Ajustes de cada cliente) construida
+- Pedro eligió las 3 recomendadas: una página de ajustes por cliente (/admin/clientes/[slug]), equipo se elige ya (manda en F5; DiDi sólo lectura), reglas/legales con contador + liga filtrada al HÜE Hub y la Biblioteca.
+- Construido en la rama (8dccee2, sin push): 0111 (video/imagen por tipo, slugs y códigos fijos, ordenar por RPC), acciones con soloAdmin, página con divisiones, listas, tabla de tamaños, fórmula y equipo; «Crear cliente» abre su página. npm test 9/9, build OK, ensayo de 0111 en vivo deshecho y limpio.
+- Siguiente: hallazgos de la revisión (Opus seguridad + Sonnet lógica/UI, corriendo) → «ship it» para aplicar 0111 → push → preview como Master (preguntar a Pedro qué cliente usar para probar, escribe en la base en vivo).
