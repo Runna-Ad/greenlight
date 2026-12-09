@@ -17,6 +17,12 @@ export async function getViewAs(): Promise<ViewRole> {
   return u?.role ?? "creative";
 }
 
+/** ¿La cuenta es Admin Jr (sólo lectura, 0113)? Ve como admin; esto esconde los botones de
+ *  cambiar. El candado de verdad está en lib/solo-lectura.ts. */
+export async function esCuentaSoloLectura(): Promise<boolean> {
+  return (await getCurrentUser())?.soloLectura === true;
+}
+
 /** Impersonation is gone — there is no "previewing as someone else" anymore. */
 export async function isPreviewing(): Promise<boolean> {
   return false;

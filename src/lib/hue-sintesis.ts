@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { cargarWinners, cargarEdiciones } from "@/lib/hue-data";
 import { esCambioDeEstilo } from "@/lib/hue-diff";
@@ -105,7 +106,7 @@ export async function correrSintesis(actorMemberId: string | null): Promise<Sint
 
   let lecciones: { title: string; body: string; reason: string }[];
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 3000,
@@ -330,7 +331,7 @@ export async function correrSintesisEdiciones(actorMemberId: string | null): Pro
 
   let lecciones: { title: string; body: string; reason: string }[];
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 3000,

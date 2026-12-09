@@ -29,11 +29,11 @@ type Props = {
 
 /** El modo «Plan de Rodaje» de una tarea (0105). Sin plan todavía: ofrece empezarlo. */
 export function PlanRodaje(props: Props) {
-  if (!props.datos.plan) return <SinPlan ideaId={props.ideaId} aprobada={props.datos.aprobada} />;
+  if (!props.datos.plan) return <SinPlan ideaId={props.ideaId} aprobada={props.datos.aprobada} soloLectura={props.datos.soloLectura} />;
   return <Editor {...props} plan={props.datos.plan} />;
 }
 
-function SinPlan({ ideaId, aprobada }: { ideaId: string; aprobada: boolean }) {
+function SinPlan({ ideaId, aprobada, soloLectura }: { ideaId: string; aprobada: boolean; soloLectura: boolean }) {
   const router = useRouter();
   const [ocupado, startTransition] = useTransition();
   const empezar = () =>
@@ -54,9 +54,11 @@ function SinPlan({ ideaId, aprobada }: { ideaId: string; aprobada: boolean }) {
         Se copian las acciones y los diálogos del guion. Lo que cambies aquí no toca el guion de Creativo.
         {!aprobada && " La idea aún no está Greenlit: antes de exportar se revisa que los diálogos sigan iguales."}
       </p>
-      <Button className="mt-4" disabled={ocupado} onClick={empezar}>
-        Empezar plan de rodaje
-      </Button>
+      {!soloLectura && (
+        <Button className="mt-4" disabled={ocupado} onClick={empezar}>
+          Empezar plan de rodaje
+        </Button>
+      )}
     </div>
   );
 }
@@ -314,6 +316,9 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
 
   const info = ESTADO_INFO[estado];
   return (
+    // Admin Jr (0113): todo el plan queda de sólo lectura de un golpe. «Exportar PDF» vive en
+    // un portal fuera de este fieldset, así que sigue funcionando.
+    <fieldset disabled={datos.soloLectura} className="contents">
     <div className="space-y-4">
       {ajeno && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-warning bg-status-warning/10 px-3 py-2 text-xs text-foreground">
@@ -432,6 +437,7 @@ function Editor({ ideaId, datos, plan, canales, duracion, nombreArchivo, hero, r
         />
       )}
     </div>
+    </fieldset>
   );
 }
 

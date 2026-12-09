@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { HEADER_SOLO_LECTURA } from "@/lib/solo-lectura-reglas";
 
 const DB_SCHEMA = process.env.NEXT_PUBLIC_DB_SCHEMA ?? "produccion";
 
@@ -170,6 +171,17 @@ export async function updateSession(request: NextRequest) {
       url.pathname = dest;
       url.search = "";
       return NextResponse.redirect(url);
+    }
+    // ── Admin Jr: la marca de sólo lectura viaja con la request ─────────────────
+    // Es la primera de las dos lecturas que usa el candado (lib/solo-lectura.ts); la otra
+    // es la identidad. Las cookies que Supabase acaba de refrescar se copian a la nueva
+    // respuesta para no perder la sesión.
+    if (p?.role === "admin_jr") {
+      const conMarca = new Headers(request.headers);
+      conMarca.set(HEADER_SOLO_LECTURA, "1");
+      const marcada = NextResponse.next({ request: { headers: conMarca } });
+      response.cookies.getAll().forEach((c) => marcada.cookies.set(c));
+      response = marcada;
     }
   }
 

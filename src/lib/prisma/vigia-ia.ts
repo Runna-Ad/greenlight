@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import { MODEL } from "@/lib/prisma/writer";
 import { bloqueVigia, PROPUESTAS_SCHEMA, type EntradaVigia } from "@/lib/prisma/prompts/vigia";
 import { sanearPropuestas, type Propuesta } from "@/lib/prisma/vigia";
@@ -12,7 +13,7 @@ export async function proponerCambios(e: EntradaVigia): Promise<{ ok: true; prop
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "H.Ü.E no está configurado (falta la clave)." };
   try {
     // 60 s por llamada y un reintento: una llamada colgada no puede llevarse la corrida entera (tope de 300 s).
-    const client = new Anthropic({ timeout: 60_000, maxRetries: 1 });
+    const client = await clienteAnthropic({ timeout: 60_000, maxRetries: 1 });
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 3000,

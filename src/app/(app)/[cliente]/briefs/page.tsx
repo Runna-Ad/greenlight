@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FileText, Lock, Plus, UserRound } from "lucide-react";
 
 import { hasSupabase } from "@/lib/supabase-admin";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canAdmin, canCreateBrief, canSee } from "@/lib/roles";
 import { cargarBundles } from "@/lib/bundle-data";
@@ -24,7 +24,10 @@ export default async function BriefsPage({
   params: Promise<{ cliente: string }>;
 }) {
   const { cliente } = await params;
-  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
+  const [role, soy, soloLectura] = await Promise.all([getViewAs(), getSoy(), esCuentaSoloLectura()]);
+  // Admin Jr (0113) ve los briefs de admin, sin crear, borrar ni cambiar links o fechas.
+  const creaBrief = !soloLectura && canCreateBrief(role, soy?.rama);
+  const editaBrief = !soloLectura && canAdmin(role);
 
   if (!canSee(role, "briefs")) {
     return (
@@ -54,7 +57,7 @@ export default async function BriefsPage({
             </p>
           )}
         </div>
-        {canCreateBrief(role, soy?.rama) && (
+        {creaBrief && (
           <Button asChild>
             <Link href={`/${cliente}/briefs/nuevo`}>
               <Plus className="size-4" /> Nuevo brief
@@ -78,7 +81,7 @@ export default async function BriefsPage({
               ? "Ningún brief tiene tareas tuyas todavía."
               : "Aún no hay briefs con tareas. Crea el primero para capturar ideas."}
           </p>
-          {canCreateBrief(role, soy?.rama) && (
+          {creaBrief && (
             <Button asChild variant="outline" className="mt-4">
               <Link href={`/${cliente}/briefs/nuevo`}>Capturar idea</Link>
             </Button>
@@ -87,7 +90,7 @@ export default async function BriefsPage({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {bundles.map((b) => (
-            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={canAdmin(role)} puedeFecha={canAdmin(role)} />
+            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} />
           ))}
         </div>
       )}

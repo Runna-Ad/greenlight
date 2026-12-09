@@ -16,10 +16,11 @@ import {
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/ui/pill";
 import { ROLE_LABEL, type ViewRole } from "@/lib/roles";
-import { RAMAS, RAMA_LABEL, ROLES_ASIGNABLES, ramaDe, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
+import { RAMAS, RAMA_LABEL, ROLES_ASIGNABLES, esRolGlobal, ramaDe, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
 import { crearMiembro, guardarMiembro, eliminarMiembro, enviarInvitacion } from "@/app/(app)/admin/actions";
 
-const rolLabel = (r: string) => ROLE_LABEL[r as ViewRole] ?? r;
+// admin_jr no es un rol de vista (ve como admin), así que su nombre vive aquí.
+const rolLabel = (r: string) => (r === "admin_jr" ? "Admin Jr" : (ROLE_LABEL[r as ViewRole] ?? r));
 
 export function EquipoTab({ inicial, esMaster }: { inicial: MiembroRow[]; esMaster: boolean }) {
   const [miembros, setMiembros] = useState<MiembroRow[]>(inicial);
@@ -44,7 +45,7 @@ export function EquipoTab({ inicial, esMaster }: { inicial: MiembroRow[]; esMast
     // Así la UI no muestra un estado imposible entre el guardado y el revalidate.
     const local: Partial<MiembroRow> = { ...patch };
     if ("role" in patch) {
-      const esGlobal = patch.role === "admin" || patch.role === "master";
+      const esGlobal = esRolGlobal(patch.role as string);
       if (esGlobal) local.track = null;
       else if (prev && prev.track == null) local.track = "normal";
     }
@@ -242,7 +243,7 @@ function MiembroCard({
     ? [...ROLES_ASIGNABLES]
     : [m.role, ...ROLES_ASIGNABLES];
   // admin/master son globales: no tienen track (vista de todos los equipos).
-  const esGlobal = m.role === "admin" || m.role === "master";
+  const esGlobal = esRolGlobal(m.role);
   // CUALQUIER doer —lead o especialista— puede tener grant multi-track: Real, Normal o
   // ambos (0059, Pedro 2026-09-01). Antes el multi-select era exclusivo del lead y el
   // creative quedaba atado a un solo track con un <select>. El grant efectivo cae al
@@ -396,7 +397,7 @@ function MiembroCard({
         </label>
         {/* Pool de Talentos (0103): sólo Leads y arriba lo pueden usar, así que el
             interruptor no sale para un especialista (no le serviría de nada). */}
-        {(m.role === "master" || m.role === "admin" || m.role === "lead") && (
+        {(esRolGlobal(m.role) || m.role === "lead") && (
           <label
             className="flex items-center gap-2 text-sm text-foreground"
             title={m.role === "master" ? "El Master Builder siempre tiene acceso" : esMaster ? "Decide si esta persona ve y edita el Pool de Talentos" : "Sólo el Master Builder lo cambia"}
@@ -536,7 +537,7 @@ function AgregarPersona({
   const [slack, setSlack] = useState("");
   const [guardando, setGuardando] = useState(false);
   // admin/master son globales: sin track (el server lo pone null de todos modos).
-  const esGlobalNuevo = role === "admin" || role === "master";
+  const esGlobalNuevo = esRolGlobal(role);
 
   const reset = () => {
     setName(""); setTracks(["real"]); setRole("creative"); setRama("creativo");

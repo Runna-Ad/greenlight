@@ -2735,6 +2735,118 @@ console.log("\n▶ F3 ajustes del cliente — reglas puras");
   ok("pendientes: fórmula vacía se pide", AC.pendientes({ ...listo, formula: [] }).some((t) => t.includes("fórmula")));
 }
 
+// ── Admin Jr (0113): ve todo, no cambia nada ──
+console.log("\n▶ Admin Jr: el candado de sólo lectura");
+{
+  const { esEscritura, crearFetchConCandado, crearEsSoloLectura, RPC_LECTURA, MSG_SOLO_LECTURA } = await import("../src/lib/solo-lectura-reglas.ts");
+  const { esRolGlobal, ROLES_ASIGNABLES } = await import("../src/lib/equipo.ts");
+  const { esDeProduccion, veTableroProduccion, puedeSerLeadProduccion } = await import("../src/lib/produccion.ts");
+  const B = "https://x.supabase.co";
+  ok("leer una tabla pasa", !esEscritura(`${B}/rest/v1/ideas?select=id`, "GET"));
+  ok("HEAD pasa", !esEscritura(`${B}/rest/v1/ideas`, "HEAD"));
+  ok("insertar se cierra", esEscritura(`${B}/rest/v1/ideas`, "POST"));
+  ok("editar se cierra", esEscritura(`${B}/rest/v1/ideas?id=eq.1`, "PATCH"));
+  ok("borrar se cierra", esEscritura(`${B}/rest/v1/ideas?id=eq.1`, "DELETE"));
+  ok("upsert (PUT) se cierra", esEscritura(`${B}/rest/v1/ideas`, "put"));
+  ok("RPC que escribe se cierra", esEscritura(`${B}/rest/v1/rpc/rpc_move_task`, "POST"));
+  ok("RPC que sólo lee pasa", !esEscritura(`${B}/rest/v1/rpc/reglas_para_tarea`, "POST"));
+  ok("RPC con nombre parecido no se cuela", esEscritura(`${B}/rest/v1/rpc/reglas_para_tarea_x`, "POST"));
+  ok("firmar liga para ver pasa", !esEscritura(`${B}/storage/v1/object/sign/greenlight-referencias/a.png`, "POST"));
+  ok("firmar varias ligas pasa", !esEscritura(`${B}/storage/v1/object/sign/greenlight-referencias`, "POST"));
+  ok("listar archivos pasa", !esEscritura(`${B}/storage/v1/object/list/greenlight-kb`, "POST"));
+  ok("firmar con PUT/DELETE no se cuela", esEscritura(`${B}/storage/v1/object/sign/greenlight-kb/a`, "DELETE"));
+  ok("bucket que se llamara «sign» no se cuela", esEscritura(`${B}/storage/v1/object/sign/a.png`, "POST"));
+  ok("firmar liga para SUBIR se cierra", esEscritura(`${B}/storage/v1/object/upload/sign/greenlight-referencias/a.png`, "POST"));
+  ok("subir archivo se cierra", esEscritura(`${B}/storage/v1/object/greenlight-referencias/a.png`, "POST"));
+  ok("crear cuenta (auth admin) se cierra", esEscritura(`${B}/auth/v1/admin/users`, "POST"));
+  ok("URL ilegible cuenta como escritura", esEscritura("no-es-url", "POST"));
+
+  // El candado entero (no sólo la regla): con un fetch falso que anota si llegó a la red.
+  {
+    let llamadas = 0;
+    const red = async () => { llamadas++; return new Response("[]", { status: 200 }); };
+    const siempre = async () => true, nunca = async () => false, truena = async () => { throw new Error("sin request"); };
+    const jr = crearFetchConCandado(siempre, red);
+    const r = await jr(`${B}/rest/v1/ideas`, { method: "POST", body: "{}" });
+    eq("Admin Jr: escritura → 403", r.status, 403);
+    eq("Admin Jr: el mensaje llega a la acción", (await r.json()).message, MSG_SOLO_LECTURA);
+    eq("Admin Jr: la escritura nunca llega a la base", llamadas, 0);
+    eq("Admin Jr: leer sí llega", (await jr(`${B}/rest/v1/ideas?select=id`)).status, 200);
+    eq("Admin Jr: leer con un Request (sin init) sí llega", (await jr(new Request(`${B}/rest/v1/ideas`))).status, 200);
+    eq("Admin Jr: escribir con un Request también se cierra", (await jr(new Request(`${B}/rest/v1/ideas`, { method: "PATCH" }))).status, 403);
+    let preguntas = 0;
+    const normal = crearFetchConCandado(async () => { preguntas++; return false; }, red);
+    eq("otra persona: escritura pasa", (await normal(`${B}/rest/v1/ideas`, { method: "POST" })).status, 200);
+    await normal(`${B}/rest/v1/ideas`);
+    eq("leer no pregunta quién eres (sin costo extra)", preguntas, 1);
+    ok("sólo la marca del proxy basta", await crearEsSoloLectura(siempre, nunca)());
+    ok("sólo la identidad basta (p. ej. ruta pública sin marca)", await crearEsSoloLectura(nunca, siempre)());
+    ok("si la marca truena, manda la identidad", await crearEsSoloLectura(truena, siempre)());
+    ok("ninguna → no es Admin Jr", !(await crearEsSoloLectura(nunca, nunca)()));
+    ok("las dos truenan (script sin request) → no es Admin Jr", !(await crearEsSoloLectura(truena, truena)()));
+  }
+
+  // Cada RPC que la app llama: si en su última definición es `stable` debe estar en la lista de
+  // lectura (si no, Admin Jr no la puede leer); si escribe, NO debe estar (sería un hueco).
+  {
+    const { readdirSync: rd, readFileSync: rf } = await import("node:fs");
+    const migs = rd("supabase/migrations").filter((f) => f.endsWith(".sql")).sort().map((f) => rf(`supabase/migrations/${f}`, "utf8"));
+    const definicion = (n) => {
+      let ultima = null;
+      const re = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+produccion\\.${n}\\s*\\(([\\s\\S]*?)\\$\\$`, "gi");
+      for (const sql of migs) for (const m of sql.matchAll(re)) ultima = m[1];
+      return ultima;
+    };
+    const llamadas = new Set();
+    const { execSync } = await import("node:child_process");
+    for (const linea of execSync(`grep -rhoE '\\.rpc\\("[a-z0-9_]+"' src`, { encoding: "utf8" }).split("\n").filter(Boolean)) {
+      llamadas.add(linea.replace(/^\.rpc\("/, "").replace(/"$/, ""));
+    }
+    for (const n of RPC_LECTURA) llamadas.add(n);
+    const mal = [];
+    for (const n of llamadas) {
+      const d = definicion(n);
+      if (d == null) continue; // sin definición en produccion (p. ej. una RPC ajena): no se juzga
+      const lee = /\b(stable|immutable)\b/i.test(d);
+      if (lee !== RPC_LECTURA.has(n)) mal.push(`${n}${lee ? " (stable, falta en la lista)" : " (escribe, sobra en la lista)"}`);
+    }
+    eq("RPC: la lista de lectura coincide con las funciones stable", mal.join(", "), "");
+    ok("RPC: se revisaron varias", llamadas.size > 30);
+  }
+
+  ok("admin_jr se puede asignar en Equipo", ROLES_ASIGNABLES.includes("admin_jr"));
+  ok("admin_jr es global (sin track)", esRolGlobal("admin_jr"));
+  ok("lead no es global", !esRolGlobal("lead"));
+  ok("admin_jr no cuenta como rama Producción", !esDeProduccion({ role: "admin_jr", rama: "produccion" }));
+  ok("admin_jr ve el tablero de Producción", veTableroProduccion({ role: "admin_jr", rama: null }));
+  ok("admin_jr nunca lleva una tarea de Producción", !puedeSerLeadProduccion({ role: "admin_jr", rama: null }));
+  ok("admin_jr nunca es lead de Creativo", !puedeSerLead({ role: "admin_jr", track: null, tracks: null, rama: null }, "real"));
+  eq("ramaDe: admin_jr sin rama", ramaDe({ role: "admin_jr", rama: "diseno" }), null);
+
+  // Un solo lugar crea clientes de Anthropic (con candado) y uno solo usa la base sin candado.
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const archivos = [];
+  const recorrer = (d) => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) recorrer(p);
+      else if (/\.(ts|tsx)$/.test(n)) archivos.push(p);
+    }
+  };
+  recorrer("src");
+  const con = (re) => archivos.filter((p) => re.test(readFileSync(p, "utf8"))).map((p) => p.replace(/\\/g, "/"));
+  eq("sólo lib/ia.ts hace new Anthropic(", con(/new Anthropic\(/).join(","), "src/lib/ia.ts");
+  eq(
+    "sólo el alta del login usa la base sin candado",
+    con(/supabaseAdminSinCandado\(/).sort().join(","),
+    "src/lib/auth/provision.ts,src/lib/supabase-admin.ts",
+  );
+  eq("sólo proveedor.ts llama a Gemini (con candado)", con(/generativelanguage\.googleapis\.com/).join(","), "src/lib/prisma/formatos/proveedor.ts");
+  eq("sólo email.ts crea el envío de correo (con candado)", con(/createTransport\(/).join(","), "src/lib/email.ts");
+  eq("sólo slack-api.ts llama a Slack (con candado)", con(/slack\.com\/api\//).join(","), "src/lib/slack-api.ts");
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

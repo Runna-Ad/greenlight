@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Lock } from "lucide-react";
 
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { cargarRefsPorPlano, cargarRefsEstatico } from "@/lib/referencias-data";
 import { parseReferencias } from "@/lib/referencia";
@@ -78,7 +78,7 @@ export default async function TareaPage({
   const { cliente, id } = await params;
   // `?modo=plan` (0105): el tablero de Producción abre la tarea directo en su plan de rodaje.
   const { modo } = await searchParams;
-  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
+  const [role, soy, cuentaSoloLectura] = await Promise.all([getViewAs(), getSoy(), esCuentaSoloLectura()]);
 
   if (!canSee(role, "tablero")) {
     return (
@@ -112,7 +112,11 @@ export default async function TareaPage({
   // Producción ve la tarea como un especialista NO asignado: sin pluma, sin asignar, sin
   // aprobar. El servidor ya lo niega (assertCanActOnTask); esto evita ofrecer botones muertos.
   const esProduccion = esDeProduccion({ role, rama: soy?.rama ?? null });
-  const rolTarea: ViewRole = esProduccion ? "creative" : role;
+  // Admin Jr (0113) igual: ve la tarea entera pero sin pluma, sin asignar, sin aprobar.
+  // `rolVista` decide QUÉ ve (Admin Jr = admin); `rolTarea`, qué puede HACER.
+  const soloVer = esProduccion || cuentaSoloLectura;
+  const rolVista: ViewRole = esProduccion ? "creative" : role;
+  const rolTarea: ViewRole = soloVer ? "creative" : role;
 
   // La tarea tiene que ser DEL cliente de la URL: la ruta cargaba por `id` y usaba el
   // slug sólo para el color de marca, así /{clienteA}/tareas/{idea-de-B} pintaba la
@@ -223,8 +227,8 @@ export default async function TareaPage({
     // sobre planos que sí existen.
     if (planosErr) throw new Error(`planos: ${planosErr.message}`);
     planos = data ?? [];
-    // Producción sólo lee: abrir la tarea no debe crear filas en las tablas de Creativo.
-    if (!planos.length && !esProduccion) {
+    // Producción y Admin Jr sólo leen: abrir la tarea no debe crear filas.
+    if (!planos.length && !soloVer) {
       const { data: creado } = await db
         .from("planos").insert({ idea_id: idea.id, orden: 1 })
         .select(COLS_PLANO)
@@ -239,7 +243,7 @@ export default async function TareaPage({
       .order("orden")
       .maybeSingle<EstaticoVista>();
     estatico = data ?? null;
-    if (!estatico && !esProduccion) {
+    if (!estatico && !soloVer) {
       const { data: creado } = await db
         .from("estaticos").insert({ idea_id: idea.id, orden: 1 })
         .select("id, copy_titulo, copy_subtitulo, copy_cta, legales_extra, referencia_url, referencia_nota")
@@ -313,7 +317,7 @@ export default async function TareaPage({
     { data: respuestaRows, error: errRespuestas },
   ] =
     await Promise.all([
-      cargarBundle(idea.brief_id, rolTarea, soy?.id ?? null, soy?.tracks ?? null),
+      cargarBundle(idea.brief_id, rolVista, soy?.id ?? null, soy?.tracks ?? null),
       Promise.all([
         db
           .from("snippets")
@@ -509,7 +513,7 @@ export default async function TareaPage({
   // Congelada para el especialista: terminales + `under_review` (mientras el lead
   // revisa, no se sigue editando). El lead conserva la pluma. (Pedro 2026-09-01)
   const cerrada = ESTADOS_SOLO_LECTURA.includes(idea.status);
-  const soloLectura = esProduccion || (cerrada && !canOverrideStatus(role));
+  const soloLectura = soloVer || (cerrada && !canOverrideStatus(role));
   const esEstatico = plantilla === "estatico";
   const esEquipo = role !== "client";
   // Referencias (0064): qué pudo leer H.Ü.E de cada liga del Trend — SÓLO la caché (la
@@ -580,7 +584,7 @@ export default async function TareaPage({
 
   const ctx = {
     role: rolTarea,
-    isAssignee: soy && !esProduccion ? memberIds.includes(soy.id) : false,
+    isAssignee: soy && !soloVer ? memberIds.includes(soy.id) : false,
     hasAssignee: memberIds.length > 0,
     clientChangesPending,
     // ¿Hay ESPECIALISTA (asignado no-lead)? Si un lead trabaja su tarea SOLO, envía directo
@@ -593,7 +597,7 @@ export default async function TareaPage({
       key={idea.id}
       planosIniciales={planos}
       estaticoInicial={estatico}
-      verClienteInicial={puedeEditar || esProduccion}
+      verClienteInicial={puedeEditar || soloVer}
       vistaPlanInicial={datosPlan !== null && modo === "plan"}
     >
       {/* key por idea.id en el Workspace (provider EXTERIOR): al pasar de una tarea a
@@ -614,7 +618,7 @@ export default async function TareaPage({
         marcaColor={marcaColor}
         esRevisor={canOverrideStatus(rolTarea)}
         esEquipo={esEquipo}
-        veTodo={veTodo(rolTarea)}
+        veTodo={veTodo(rolVista)}
         borrador={borrador}
         correcciones={correccionesVisibles}
         // Bandera CRUDA a propósito: es el mismo dato que lee el server al enviar
@@ -694,7 +698,11 @@ export default async function TareaPage({
           {soloLectura && (
             <p className="flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground">
               <Lock className="size-3.5 shrink-0" />
-              {esProduccion ? "Sólo lectura: el guion es de Creativo" : "Cerrada — sólo un lead puede reabrirla"}
+              {cuentaSoloLectura
+                ? "Sólo lectura: Admin Jr ve todo, pero no cambia nada"
+                : esProduccion
+                  ? "Sólo lectura: el guion es de Creativo"
+                  : "Cerrada — sólo un lead puede reabrirla"}
             </p>
           )}
 
@@ -712,7 +720,7 @@ export default async function TareaPage({
             plantilla={plantilla}
             // Frame.io (Pedro 2026-11-19): el equipo lo pega en la cabecera; el cliente lo abre.
             frameioUrl={idea.entrega_url}
-            frameioEditable={esEquipo && !esProduccion}
+            frameioEditable={esEquipo && !soloVer}
             soloLectura={soloLectura}
           />
 
@@ -780,7 +788,7 @@ export default async function TareaPage({
                     ideaId={idea.id}
                     esEstatico={esEstatico}
                     soloLectura={soloLectura}
-                    puedeCrear={!esProduccion && tieneHueCreativo(role, soy?.hue_creativo)}
+                    puedeCrear={!soloVer && tieneHueCreativo(role, soy?.hue_creativo)}
                   />
 
                   <DocumentoGuion
@@ -813,7 +821,7 @@ export default async function TareaPage({
             <BottomBarTarea
               plantilla={plantilla}
               cortinillaS={cortinillaS}
-              conEdicion={!esProduccion}
+              conEdicion={!soloVer}
               conPlan={datosPlan !== null}
             />
           </div>

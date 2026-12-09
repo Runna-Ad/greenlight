@@ -27,6 +27,7 @@ const COLS_ESTATICO =
 const COLS_TEMA = "id, idea_id, tema, cuota, orden";
 const COLS_COPY = "id, tema_id, headline, descripcion, orden";
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import type { CopyTema, Copy } from "@/lib/database.types";
 
 /** Tope de caracteres que se mandan a H.Ü.E en una llamada (≈ 10k palabras). */
@@ -951,7 +952,7 @@ export async function extraerGuion(
     "Texto:\n<<<\n" + limpio + "\n>>>";
 
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: "claude-sonnet-5",
       max_tokens: 16000,

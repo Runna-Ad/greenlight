@@ -2,7 +2,7 @@ import { Lock } from "lucide-react";
 import { SyncPanel } from "@/components/sync/sync-panel";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { type PoolMember } from "@/components/intake/task-card";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { canSee, canSeeEn, ROLE_LABEL } from "@/lib/roles";
 import { getSyncMode } from "./actions";
@@ -20,7 +20,7 @@ export default async function SyncPage({
   const { cliente } = await params;
   // Guard de ruta: sync trae el roster + la herramienta de import — no para
   // creative/client aunque tecleen la URL (el middleware ya los amarra). (reap pre-launch)
-  const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
+  const [role, soy, soloLectura] = await Promise.all([getViewAs(), getSoy(), esCuentaSoloLectura()]);
   if (!canSeeEn(role, soy?.rama, "sync")) {
     return (
       <div className="mx-auto max-w-lg rounded-xl border border-dashed border-border p-8 text-center">
@@ -63,7 +63,14 @@ export default async function SyncPage({
         )}
       </p>
 
-      <SyncPanel cliente={cliente} pool={pool} />
+      {/* Admin Jr (0113): traer del Sheet crea tareas, así que no se le ofrece. */}
+      {soloLectura ? (
+        <p className="rounded-md border border-border bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
+          Sólo lectura: Admin Jr no trae proyectos del Google Sheet.
+        </p>
+      ) : (
+        <SyncPanel cliente={cliente} pool={pool} />
+      )}
     </div>
   );
 }

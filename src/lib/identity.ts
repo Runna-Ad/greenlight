@@ -64,6 +64,9 @@ export type CurrentUser = {
   userId: string; // auth.users.id === profiles.id
   email: string;
   role: ViewRole; // mapped app_role
+  /** Admin Jr (0113): `role` es "admin" para VER todo lo que ve un admin, y esto cierra
+   *  toda escritura (lib/solo-lectura.ts) y esconde los botones de cambiar. */
+  soloLectura: boolean;
   clientId: string | null; // set only for client (Partner) accounts
   member: CurrentMember | null; // null for clients (no roster identity)
 };
@@ -75,6 +78,9 @@ export function appRoleToViewRole(role: string | null | undefined): ViewRole {
     case "master":
       return "master";
     case "admin":
+      return "admin";
+    // Admin Jr ve como admin; lo que no puede hacer lo cierra `soloLectura`.
+    case "admin_jr":
       return "admin";
     case "lead":
       return "lead";
@@ -176,6 +182,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     userId: p.id,
     email: p.email ?? user.email ?? "",
     role: appRoleToViewRole(p.role),
+    soloLectura: p.role === "admin_jr",
     clientId: p.client_id,
     member,
   };

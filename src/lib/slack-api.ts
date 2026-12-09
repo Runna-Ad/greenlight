@@ -3,6 +3,7 @@ import "server-only";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { descifrarToken } from "@/lib/slack-cifrado";
 import { errorTokenSlack, type ConexionSlack } from "@/lib/slack-routing";
+import { esSoloLectura, MSG_SOLO_LECTURA } from "@/lib/solo-lectura";
 
 /** Tiempo máximo por llamada a Slack. */
 const TIMEOUT_MS = 5_000;
@@ -14,10 +15,15 @@ export function hasSlack(): boolean {
   return !!process.env.SLACK_BOT_TOKEN?.trim();
 }
 
+/** Los métodos de Slack que sólo PREGUNTAN. Cualquier otro manda o cambia algo, y un Admin
+ *  Jr (sólo lectura) no puede llamarlo. */
+const METODOS_LECTURA = new Set(["auth.test", "users.info", "users.lookupByEmail", "users.list", "conversations.list", "conversations.info", "team.info"]);
+
 /** Llama a un método de la API de Slack. Nunca lanza: un fallo de red vuelve como error. */
 export async function slackApi(
   token: string | null, metodo: string, cuerpo: Record<string, unknown>, json = true,
 ): Promise<RespuestaSlack> {
+  if (!METODOS_LECTURA.has(metodo) && (await esSoloLectura())) return { ok: false, error: MSG_SOLO_LECTURA };
   try {
     const headers: Record<string, string> = json
       ? { "Content-Type": "application/json; charset=utf-8" }

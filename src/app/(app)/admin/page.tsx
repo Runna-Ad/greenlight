@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canAdmin } from "@/lib/roles";
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -45,6 +45,7 @@ export default async function AdminPage({
     );
   }
 
+  const soloLectura = await esCuentaSoloLectura();
   const [equipo, soy, actividad, integraciones, biblioteca, marcas, invitaciones, clientesUsuarios, tipografiasGoogle] =
     await Promise.all([
       listarEquipo(),
@@ -70,6 +71,7 @@ export default async function AdminPage({
       invitaciones={invitaciones}
       clientesUsuarios={clientesUsuarios}
       esMaster={role === "master"}
+      soloLectura={soloLectura}
       initialTab={initialTab}
       filtroCliente={cliente}
     />

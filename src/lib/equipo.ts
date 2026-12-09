@@ -4,8 +4,14 @@
 
 // Los roles asignables a una persona del equipo (subconjunto de app_role).
 // delivery/client no aplican a un miembro del pool de producción.
-export const ROLES_ASIGNABLES = ["master", "admin", "lead", "creative"] as const;
+// admin_jr = Admin Jr (0113): ve todo como admin y no cambia nada (lib/solo-lectura.ts).
+export const ROLES_ASIGNABLES = ["master", "admin", "admin_jr", "lead", "creative"] as const;
 export type RolAsignable = (typeof ROLES_ASIGNABLES)[number];
+
+/** Roles GLOBALES: sin track ni rama, ven todos los equipos. Una sola lista para que
+ *  Admin Jr nunca quede fuera de una de las copias. */
+export const esRolGlobal = (role: string | null | undefined): boolean =>
+  role === "admin" || role === "master" || role === "admin_jr";
 
 // La rama de cada persona (0089). Una sola por persona; dentro de ella es Lead o Especialista.
 export const RAMAS = ["creativo", "diseno", "produccion"] as const;
@@ -13,7 +19,7 @@ export type Rama = (typeof RAMAS)[number];
 export const RAMA_LABEL: Record<Rama, string> = { creativo: "Creativo", diseno: "Diseño", produccion: "Producción" };
 export const esRama = (v: unknown): v is Rama => (RAMAS as readonly unknown[]).includes(v);
 /** La rama que cuenta: admin y master son globales y no tienen ninguna, aunque la fila guarde una. */
-export const ramaDe = (m: { role: string; rama: Rama }): Rama | null => (m.role === "admin" || m.role === "master" ? null : m.rama);
+export const ramaDe = (m: { role: string; rama: Rama }): Rama | null => (esRolGlobal(m.role) ? null : m.rama);
 
 export type MiembroRow = {
   id: string;

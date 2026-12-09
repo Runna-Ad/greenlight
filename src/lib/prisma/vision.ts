@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { clienteAnthropic } from "@/lib/ia";
 import type { VisualDNA } from "@/lib/prisma/spec";
 import { BLOQUE_VISION } from "@/lib/prisma/prompts/writer";
 import { MODEL, type Uso } from "@/lib/prisma/writer";
@@ -39,7 +40,7 @@ const s0 = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 export async function analizarReferencia(base64: string, mime: Mime): Promise<{ ok: true; vision: Vision; usage: Uso } | { ok: false; error: string }> {
   try {
-    const client = new Anthropic();
+    const client = await clienteAnthropic();
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 600,
