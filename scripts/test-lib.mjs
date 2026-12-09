@@ -811,6 +811,8 @@ ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")
   eq("con # Idea en la fórmula ya no chocan", idsNombreRepetido(ajustarPorFormula([c1, c2], ORDEN_DIDI).map((t, i) => ({ ...t, numIdea: `A${i + 1}` })), "DEC", sinRegla, ORDEN_DIDI).size, 0);
   const n = nombresDeTarjeta(ajustarPorFormula([c3], FQS)[0], "DEC", sinRegla, FQS);
   eq("vista previa con la fórmula de Quiksilver", n.join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
+  eq("mes en blanco: sin token de mes (igual que el servidor)", nombresDeTarjeta(ajustarPorFormula([c3], FQS)[0], "  ", sinRegla, FQS).join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_RN");
+  eq("mes con espacios se recorta", nombresDeTarjeta(ajustarPorFormula([c3], FQS)[0], " dec ", sinRegla, FQS).join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
 }
 
 // faltantesDraft — mismo gate que el import

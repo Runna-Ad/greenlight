@@ -11,7 +11,8 @@
 -- 2. `set_asset_filename` (partiendo de la versión EN VIVO, leída con pg_get_functiondef el
 --    2026-12-09: igual a 0003) busca la fórmula del cliente del brief. Sin fórmula guardada
 --    (o vacía) usa `build_filename` como siempre. Un nombre manual (`filename_override`) no
---    cambia.
+--    cambia. Una edición que no toca ninguna pieza del nombre deja el nombre como estaba
+--    (revisión 2026-12-09: cambiar la fórmula no renombra archivos ya hechos).
 -- `build_filename` se queda tal cual: la usan las pruebas de contrato y es el respaldo.
 -- Espejo en TS: src/lib/filename.ts (`buildFilenameFormula`).
 
@@ -65,27 +66,50 @@ begin
       raise exception 'filename_override "%" no cumple el formato (MAYÚSCULAS_TOKENS)', new.filename_override;
     end if;
     new.filename := new.filename_override;
-  else
-    -- La fórmula del cliente dueño del brief (null si no tiene o no es una lista).
-    select array(select jsonb_array_elements_text(a.formula_nombre))
-      into v_formula
-      from produccion.briefs b
-      join produccion.cliente_ajustes a on a.client_id = b.client_id
-     where b.id = new.brief_id
-       and jsonb_typeof(a.formula_nombre) = 'array';
+    return new;
+  end if;
 
-    if coalesce(cardinality(v_formula), 0) = 0 then
-      new.filename := produccion.build_filename(
-        new.naming_kind, new.naming_base, new.tamano_code, new.duracion_code,
-        new.genero_code, new.formato_code, new.idea_code, new.plataforma_code,
-        new.version, new.mes_code);
-    else
-      new.filename := produccion.build_filename_formula(
-        v_formula,
-        new.naming_kind, new.naming_base, new.tamano_code, new.duracion_code,
-        new.genero_code, new.formato_code, new.idea_code, new.plataforma_code,
-        new.version, new.mes_code);
-    end if;
+  -- Una edición que no toca nada del nombre (estado, fecha, liga…) deja el nombre como
+  -- estaba: si el cliente cambia su fórmula, sus archivos ya hechos no se renombran solos.
+  -- (Antes se recalculaba siempre; con la misma fórmula da lo mismo, así que DiDi no cambia.)
+  if tg_op = 'UPDATE' and old.filename is not null
+     and (new.naming_kind, new.naming_base, new.tamano_code, new.duracion_code, new.genero_code,
+          new.formato_code, new.idea_code, new.plataforma_code, new.version, new.mes_code,
+          new.brief_id, new.filename_override)
+         is not distinct from
+         (old.naming_kind, old.naming_base, old.tamano_code, old.duracion_code, old.genero_code,
+          old.formato_code, old.idea_code, old.plataforma_code, old.version, old.mes_code,
+          old.brief_id, old.filename_override) then
+    new.filename := old.filename;
+    return new;
+  end if;
+
+  -- La fórmula del cliente dueño del brief: sólo piezas conocidas, sin repetir, en su orden
+  -- (igual que limpiarFormula en TS). Sin fórmula, vacía o sin una pieza válida = la de siempre.
+  select array_agg(x.p order by x.o)
+    into v_formula
+    from (select e.p, min(e.o) as o
+            from produccion.briefs b
+            join produccion.cliente_ajustes a on a.client_id = b.client_id
+            cross join lateral jsonb_array_elements_text(
+              case when jsonb_typeof(a.formula_nombre) = 'array' then a.formula_nombre else '[]'::jsonb end
+            ) with ordinality as e(p, o)
+           where b.id = new.brief_id
+             and e.p in ('naming','tamano','duracion','genero','formato','media',
+                         'idea','plataforma','version','mes','firma')
+           group by e.p) x;
+
+  if coalesce(cardinality(v_formula), 0) = 0 then
+    new.filename := produccion.build_filename(
+      new.naming_kind, new.naming_base, new.tamano_code, new.duracion_code,
+      new.genero_code, new.formato_code, new.idea_code, new.plataforma_code,
+      new.version, new.mes_code);
+  else
+    new.filename := produccion.build_filename_formula(
+      v_formula,
+      new.naming_kind, new.naming_base, new.tamano_code, new.duracion_code,
+      new.genero_code, new.formato_code, new.idea_code, new.plataforma_code,
+      new.version, new.mes_code);
   end if;
   return new;
 end $$;

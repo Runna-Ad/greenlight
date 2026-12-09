@@ -4436,12 +4436,24 @@ console.log("\n▶ 0114 — Fórmula de nombre por cliente");
     `insert into produccion.assets (idea_id, brief_id, naming_kind, naming_base, tamano_code, plataforma_code, idea_code, mes_code, version, filename_override)
      values ($1,$2,'normal','OLA','9:16','TT','A1','DEC26',1,'MANUAL_NOMBRE') returning filename`, [I, B]);
   eq("un nombre manual se respeta", conManual, "MANUAL_NOMBRE");
-  // Al editar un archivo viejo, su nombre se rehace con la fórmula vigente.
-  await db.query(`update produccion.cliente_ajustes set formula_nombre=null where client_id=$1`, [CL]);
-  const A = await scalar(`select id from produccion.assets where brief_id=$1 and filename_override is null order by created_at limit 1`, [B]);
+  // Cambiar la fórmula NO renombra archivos ya hechos al tocar otra cosa (estado, liga…);
+  // sólo cuando cambia una pieza del nombre se rehace con la fórmula vigente.
+  const A = await scalar(`select id from produccion.assets where brief_id=$1 and version=2`, [B]);
+  const nombreDe = async () => scalar(`select filename from produccion.assets where id=$1`, [A]);
+  const antes = await nombreDe();
   await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(["naming", "firma"])]);
+  await db.query(`update produccion.assets set entrega_link='https://x', sort_order=7 where id=$1`, [A]);
+  eq("editar algo que no es del nombre: el nombre se queda", await nombreDe(), antes);
+  await db.query(`update produccion.assets set filename='OTRO_A_MANO' where id=$1`, [A]);
+  eq("escribir filename a mano no se queda (lo pone el trigger)", await nombreDe(), antes);
   await db.query(`update produccion.assets set version=9 where id=$1`, [A]);
-  eq("al editar, el nombre sigue la fórmula vigente", await scalar(`select filename from produccion.assets where id=$1`, [A]), "OLA_RN");
+  eq("cambia una pieza del nombre: se rehace con la fórmula vigente", await nombreDe(), "OLA_RN");
+  // Una fórmula escrita directo en la base se limpia igual que en TS (limpiarFormula).
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(["naming", "naming", "otra", "firma"])]);
+  eq("piezas repetidas o desconocidas se ignoran", await nuevo(5), "OLA_RN");
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(["otra"])]);
+  eq("ninguna pieza válida = la de siempre", await nuevo(6), "OLA_9X16_15-30S_WOMAN_STOCK_VIDEO_IDEAA1_TT_V6_DEC26_RN");
+  // (Una fórmula que no es lista ya la rechaza el check de 0109.)
 
   // DiDi con su fórmula guardada (la de siempre) da el mismo nombre que build_filename.
   const DIDI = "00000000-0000-0000-0000-000000000001";

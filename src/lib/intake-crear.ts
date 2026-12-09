@@ -253,7 +253,8 @@ export function nombresDeTarjeta(
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
-  const mesToken = mes ? `${mes.toUpperCase()}26` : "";
+  // Igual que el servidor (mes recortado; vacío = sin mes), para que la vista previa no mienta.
+  const mesToken = mes.trim() ? `${mes.trim().toUpperCase()}26` : "";
   const version = Number(t.version.replace(/\D/g, "")) || 1;
   return combosDeTarjeta(t, reglas).map((c) =>
     buildFilenameFormula(formula, {
