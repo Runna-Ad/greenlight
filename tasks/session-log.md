@@ -1,5 +1,10 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-09 — EN VIVO: gente por área + círculos/fotos del equipo (main 8532fb9, 0115 + bucket APLICADOS)
+**En vivo:** «Ship it» de Pedro. Junto con feat/avatares: bucket `greenlight-equipo` creado (privado, 1 MB, JPEG) con insert en storage.buckets; 0115 ensayada con DO…RAISE y aplicada (`migrate.mjs --only 20261209150001`), comprobada (foto_path existe, la línea de Actividad trae persona_id). main fb38cde → 8532fb9 (avance directo), dpl_6P63a1BPaBgkS5mKMgPh7xTtoXUz READY con alias greenlight.runna.agency. **Para volver:** dpl_ALEiytFUJBa4DPoHkuZzAmhAtWAx (main fb38cde); 0115 sólo agrega y se puede quedar.
+**Pruebas antes de subir (código ya unido con main):** npm test exit 0 (lib 1359/0, db 1190/0, prisma 990/0, formatos 797/0, plan-pdf 44/0, import 90/0, sync 45/0) · tsc 0 · next build exit 0. En vivo como Master: tablero con colores de área, lead encima, nombres en el botón; cabecera de APPBFCOWORKERS; consola y log sin errores.
+**Sin probar en vivo:** subir foto en Mi perfil; Mi trabajo con filas; un grupo Diseño.
+
 ## 2026-12-09 — Todos los de la tarea por área: Creativo · Diseño · Producción (rama claude/asignados-por-area-3f890a, SIN migración, EN PREVIEW)
 **Qué cambió:** cada tarea enseña a toda su gente agrupada por área, con los círculos de feat/avatares (opción 3 de Pedro): tarjetas del tablero de Creativo y de Producción (también en «WiP Creativo»), cabecera de la tarea (Modo Lectura, Edición y Plan de Rodaje), Entregas y Mi trabajo (Pedro: «add it to mi trabajo too»). Sólo enseña: cada tablero sigue asignando sólo su lista.
 **Regla:** Producción = asignaciones_produccion; la lista de Creativo se parte por rama (diseno → Diseño, produccion → Producción, admin/master/admin_jr → Creativo). Diseño no tiene lista propia. Quien está en las dos listas sale en los dos grupos. Código: `src/lib/equipo-por-area.ts`, `src/lib/equipo-por-area-data.ts`, `src/components/ui/equipo-por-area.tsx`.
