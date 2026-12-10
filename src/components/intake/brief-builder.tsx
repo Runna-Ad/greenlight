@@ -15,11 +15,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { divisionesConBrief, ejemplo, unirConO, type FormularioCliente } from "@/lib/formulario-cliente";
+import { divisionesConBrief, ejemplo, formulaDe, unirConO, type FormularioCliente } from "@/lib/formulario-cliente";
 import {
+  ajustarPorFormula,
   combosDeTarjeta,
   faltantesDraft,
   idsIdeaRepetida,
+  idsNombreRepetido,
   nextVariantForLetter,
   splitIdeaCode,
   tarjetaEnBlanco,
@@ -35,6 +37,9 @@ const clone = <T,>(v: T): T => (Array.isArray(v) ? ([...v] as T) : v);
 
 // Tope para "Agregar varias": evita que un click cree cientos de tarjetas en blanco.
 const MAX_BULK = 50;
+
+const IDEA_REPETIDA = "# Idea repetido";
+const NOMBRE_REPETIDO = "Nombre de archivo repetido";
 
 export function BriefBuilder({
   cliente,
@@ -72,17 +77,24 @@ export function BriefBuilder({
   const [submitting, setSubmitting] = useState(false);
   const [faltantes, setFaltantes] = useState<string[] | null>(null);
 
+  // Lo que la fórmula del cliente deja fuera no se pide: # Idea se numera solo (A1, A2…)
+  // y Versión queda V1. Lo que se ve, se valida y se manda es ESTO (el servidor repite el ajuste).
+  const formula = formulaDe(form);
+  const efectivas = useMemo(() => ajustarPorFormula(tasks, formula), [tasks, formula]);
+
   // ── validación en vivo (mismo gate que el servidor, para bloquear el botón) ──
   const problemas = useMemo(() => {
-    const repetidas = idsIdeaRepetida(tasks);
+    const repetidas = idsIdeaRepetida(efectivas);
+    const nombreRepetido = idsNombreRepetido(efectivas, header.mes, form.reglas, formula);
     const map = new Map<string, string[]>();
-    for (const t of tasks) {
+    for (const t of efectivas) {
       const m: string[] = [...faltantesDraft(t)];
-      if (repetidas.has(t.id)) m.push("# Idea repetido");
+      if (repetidas.has(t.id)) m.push(IDEA_REPETIDA);
+      if (nombreRepetido.has(t.id)) m.push(NOMBRE_REPETIDO);
       if (m.length) map.set(t.id, m);
     }
     return map;
-  }, [tasks]);
+  }, [efectivas, header.mes, form.reglas, formula]);
 
   const totalEntregables = useMemo(
     () => tasks.reduce((n, t) => n + combosDeTarjeta(t, form.reglas).length, 0),
@@ -92,7 +104,7 @@ export function BriefBuilder({
   const ready = tasks.length > 0 && problemas.size === 0 && header.title.trim().length > 0;
 
   // Tarjetas para el selector "copiar a…" (etiqueta + marca/tipo para los atajos).
-  const pickCards: PickCard[] = tasks.map((t, i) => ({
+  const pickCards: PickCard[] = efectivas.map((t, i) => ({
     id: t.id,
     label: (t.numIdea.trim() || `Tarea ${i + 1}`) + (t.concepto ? ` · ${t.concepto.slice(0, 24)}` : ""),
     marca: t.marca[0] ?? "",
@@ -179,7 +191,7 @@ export function BriefBuilder({
   const submit = async (nuevos?: NuevaPersona[]) => {
     setSubmitting(true);
     try {
-      const r = await crearBrief(cliente, { header, tasks }, nuevos);
+      const r = await crearBrief(cliente, { header, tasks: efectivas }, nuevos);
       if (r.ok) {
         toast.success(`Brief creado — ${r.created} tarea${r.created === 1 ? "" : "s"}, ${r.assets} entregable${r.assets === 1 ? "" : "s"}`);
         router.push(`/${cliente}/briefs`);
@@ -306,7 +318,7 @@ export function BriefBuilder({
       </div>
 
       <div className="space-y-3">
-        {tasks.map((t, i) => (
+        {efectivas.map((t, i) => (
           <TaskCard
             key={t.id}
             task={t}
@@ -325,8 +337,9 @@ export function BriefBuilder({
             cards={pickCards}
             lastTargets={lastTargets}
             mes={header.mes}
-            blocked={problemas.get(t.id)?.filter((p) => p !== "# Idea repetido")}
-            ideaRepetida={problemas.get(t.id)?.includes("# Idea repetido")}
+            blocked={problemas.get(t.id)?.filter((p) => p !== IDEA_REPETIDA && p !== NOMBRE_REPETIDO)}
+            ideaRepetida={problemas.get(t.id)?.includes(IDEA_REPETIDA)}
+            nombreRepetido={problemas.get(t.id)?.includes(NOMBRE_REPETIDO)}
           />
         ))}
       </div>

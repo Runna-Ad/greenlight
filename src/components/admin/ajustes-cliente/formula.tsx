@@ -22,8 +22,20 @@ export function Formula({ d }: { d: AjustesCliente }) {
     <Seccion
       id="formula"
       titulo="Nombre de archivo"
-      ayuda="Las piezas del nombre de cada entregable, en orden, separadas por «_». Aún no cambia los nombres de archivo: queda guardada para cuando se active."
+      ayuda="Las piezas del nombre de cada entregable, en orden, separadas por «_». Aplica a los entregables nuevos y a los que se editen después de guardarla. Sin # Idea, el Nuevo brief numera las tareas solo (A1, A2…); sin Versión, todas son V1."
     >
+      {d.esDidi ? (
+        <>
+          <ol className="flex flex-wrap gap-1.5">
+            {piezas.map((id) => (
+              <li key={id} className="rounded-md border border-border bg-background px-2 py-0.5 text-sm">{nombrePieza(id)}</li>
+            ))}
+          </ol>
+          <p className="mt-3 break-all rounded-md bg-muted px-3 py-2 font-mono text-xs text-foreground">{ejemploNombre(piezas)}.mp4</p>
+          <p className="mt-2 text-xs text-muted-foreground">La fórmula de DiDi no se cambia aquí: su Google Sheet y sus entregas usan estos nombres tal cual.</p>
+        </>
+      ) : (
+      <>
       {d.formula === null && (
         <p className="mb-3 text-xs text-amber-700 dark:text-amber-400">Sin guardar todavía: abajo está la de DiDi como punto de partida.</p>
       )}
@@ -62,6 +74,8 @@ export function Formula({ d }: { d: AjustesCliente }) {
           Guardar fórmula
         </Button>
       </div>
+      </>
+      )}
     </Seccion>
   );
 }

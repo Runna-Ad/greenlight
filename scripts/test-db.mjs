@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { buildFilename } from "../src/lib/filename.ts";
+import { buildFilename, buildFilenameFormula, ORDEN_DIDI } from "../src/lib/filename.ts";
 import { canMove, SIZE_PLATFORMS, SIZE_PLATFORMS_POR_MARCA } from "../src/lib/brand.ts";
 import { puedeSerLead, puedeSerEspecialista } from "../src/lib/roles.ts";
 import { MARCA, PLATAFORMA, PLATAFORMA_LABEL, GENERO, TAMANO, DURACION, TIPO_ASSET, FORMATO, TRACK_HINT, PLACEHOLDER } from "../src/lib/vocab.ts";
@@ -4399,6 +4399,94 @@ console.log("\n▶ 0112 — Borrar sin uso");
   await db.query(`delete from produccion.idea_families where brief_id=$1`, [B]);
   await db.query(`delete from produccion.briefs where id=$1`, [B]);
   await db.query(`delete from produccion.clients where id=$1`, [QS]);
+}
+
+// ── 0114: el nombre de archivo sigue la fórmula de cada cliente (fase 4) ──
+console.log("\n▶ 0114 — Fórmula de nombre por cliente");
+{
+  await resetRole();
+  const FQS = ["naming", "tamano", "duracion", "formato", "media", "plataforma", "mes", "firma"];
+  // Contrato: con la fórmula de DiDi, la función nueva = build_filename (letra por letra),
+  // y la de TS = la de SQL con otra fórmula. Mismo barrido que el contrato de siempre.
+  let revisados = 0, distintosDidi = 0, distintosTs = 0, i = 0;
+  for (const kind of ["real", "normal", "static"])
+    for (const size of ["9:16", "1:1", "1.91:1"])
+      for (const gen of ["WOMAN", "NA", null])
+        for (const idea of ["A1", "", null]) {
+          i++;
+          const args = [kind, "MY TOPIC", size, ["6s", "30-40s", null][i % 3], gen, ["STOCK", null][i % 2], idea, ["FB", "TT"][i % 2], (i % 3) + 1, ["AUG26", null][i % 2]];
+          const viejo = await scalar(`select produccion.build_filename($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, args);
+          const didi = await scalar(`select produccion.build_filename_formula($1::text[],$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [ORDEN_DIDI, ...args]);
+          const qsSql = await scalar(`select produccion.build_filename_formula($1::text[],$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [FQS, ...args]);
+          const [k, base, tamano, duracion, genero, formato, id, plataforma, version, mes] = args;
+          const qsTs = buildFilenameFormula(FQS, { kind: k, base, tamano, duracion, genero, formato, idea: id, plataforma, version, mes });
+          revisados++;
+          if (viejo !== didi) distintosDidi++;
+          if (qsSql !== qsTs) { distintosTs++; if (distintosTs <= 3) console.error(`      sql: ${qsSql}\n      ts:  ${qsTs}`); }
+        }
+  ok(`fórmula de DiDi en SQL = build_filename en ${revisados} casos`, distintosDidi === 0);
+  ok(`fórmula de Quiksilver: TS = SQL en ${revisados} casos`, distintosTs === 0);
+  eq("TS: la fórmula de DiDi = buildFilename", buildFilenameFormula(ORDEN_DIDI, { kind: "real", base: "X", tamano: "9:16", duracion: "6s", genero: "MAN", formato: null, idea: "B2", plataforma: "GG", version: 3, mes: "MAR26" }),
+    buildFilename({ kind: "real", base: "X", tamano: "9:16", duracion: "6s", genero: "MAN", formato: null, idea: "B2", plataforma: "GG", version: 3, mes: "MAR26" }));
+
+  // El trigger: un archivo de un cliente con fórmula se nombra con ella; sin fórmula, como siempre.
+  const CL = await scalar(`insert into produccion.clients (name, slug) values ('Prueba 0114','prueba-0114') returning id`);
+  const B = await scalar(`insert into produccion.briefs (client_id, code, title) values ($1,'P-0114','0114') returning id`, [CL]);
+  const F = await scalar(`insert into produccion.idea_families (brief_id, letter) values ($1,'A') returning id`, [B]);
+  const I = await scalar(
+    `insert into produccion.ideas (family_id, brief_id, variant_number, naming_kind, naming_base, mes_code)
+     values ($1,$2,1,'normal','OLA','DEC26') returning id`, [F, B]);
+  // Cada archivo con otra versión: (tarea, tamaño, plataforma, duración, versión) es único (0031).
+  const nuevo = async (v) => scalar(
+    `insert into produccion.assets (idea_id, brief_id, naming_kind, naming_base, tamano_code, plataforma_code, duracion_code, genero_code, formato_code, idea_code, mes_code, version)
+     values ($1,$2,'normal','OLA','9:16','TT','15-30s','WOMAN','STOCK','A1','DEC26',$3) returning filename`, [I, B, v]);
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=null where client_id=$1`, [CL]);
+  eq("sin fórmula guardada: el nombre de siempre", await nuevo(2), "OLA_9X16_15-30S_WOMAN_STOCK_VIDEO_IDEAA1_TT_V2_DEC26_RN");
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(FQS)]);
+  eq("con la fórmula del cliente: sin género, idea ni versión", await nuevo(3), "OLA_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
+  await db.query(`update produccion.cliente_ajustes set formula_nombre='[]'::jsonb where client_id=$1`, [CL]);
+  eq("fórmula vacía = la de siempre", await nuevo(4), "OLA_9X16_15-30S_WOMAN_STOCK_VIDEO_IDEAA1_TT_V4_DEC26_RN");
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(FQS)]);
+  const conManual = await scalar(
+    `insert into produccion.assets (idea_id, brief_id, naming_kind, naming_base, tamano_code, plataforma_code, idea_code, mes_code, version, filename_override)
+     values ($1,$2,'normal','OLA','9:16','TT','A1','DEC26',1,'MANUAL_NOMBRE') returning filename`, [I, B]);
+  eq("un nombre manual se respeta", conManual, "MANUAL_NOMBRE");
+  // Cambiar la fórmula NO renombra archivos ya hechos al tocar otra cosa (estado, liga…);
+  // sólo cuando cambia una pieza del nombre se rehace con la fórmula vigente.
+  const A = await scalar(`select id from produccion.assets where brief_id=$1 and version=2`, [B]);
+  const nombreDe = async () => scalar(`select filename from produccion.assets where id=$1`, [A]);
+  const antes = await nombreDe();
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(["naming", "firma"])]);
+  await db.query(`update produccion.assets set entrega_link='https://x', sort_order=7 where id=$1`, [A]);
+  eq("editar algo que no es del nombre: el nombre se queda", await nombreDe(), antes);
+  await db.query(`update produccion.assets set filename='OTRO_A_MANO' where id=$1`, [A]);
+  eq("escribir filename a mano no se queda (lo pone el trigger)", await nombreDe(), antes);
+  await db.query(`update produccion.assets set version=9 where id=$1`, [A]);
+  eq("cambia una pieza del nombre: se rehace con la fórmula vigente", await nombreDe(), "OLA_RN");
+  // Una fórmula escrita directo en la base se limpia igual que en TS (limpiarFormula).
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(["naming", "naming", "otra", "firma"])]);
+  eq("piezas repetidas o desconocidas se ignoran", await nuevo(5), "OLA_RN");
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [CL, JSON.stringify(["otra"])]);
+  eq("ninguna pieza válida = la de siempre", await nuevo(6), "OLA_9X16_15-30S_WOMAN_STOCK_VIDEO_IDEAA1_TT_V6_DEC26_RN");
+  // (Una fórmula que no es lista ya la rechaza el check de 0109.)
+
+  // DiDi con su fórmula guardada (la de siempre) da el mismo nombre que build_filename.
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const didiF = await scalar(`select formula_nombre from produccion.cliente_ajustes where client_id=$1`, [DIDI]);
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2::jsonb where client_id=$1`, [DIDI, JSON.stringify(ORDEN_DIDI)]);
+  const distintos = await scalar(
+    `select count(*)::int from produccion.assets a join produccion.briefs b on b.id=a.brief_id
+      where b.client_id=$1 and a.filename_override is null
+        and a.filename is distinct from produccion.build_filename(a.naming_kind, a.naming_base, a.tamano_code, a.duracion_code,
+              a.genero_code, a.formato_code, a.idea_code, a.plataforma_code, a.version, a.mes_code)`, [DIDI]);
+  eq("DiDi: ningún nombre de la semilla cambia de fórmula", distintos, 0);
+  await db.query(`update produccion.cliente_ajustes set formula_nombre=$2 where client_id=$1`, [DIDI, didiF]);
+
+  await db.query(`delete from produccion.assets where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.ideas where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.idea_families where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.briefs where id=$1`, [B]);
+  await db.query(`delete from produccion.clients where id=$1`, [CL]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

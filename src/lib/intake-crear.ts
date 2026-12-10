@@ -8,7 +8,7 @@
 // El import del sheet (sync/import.ts) reusa labelToCode/splitIdeaCode/cleanSize/
 // list de aquí, para que capturar-a-mano y capturar-del-sheet nunca discrepen.
 
-import { buildFilename, namingKindForTipo } from "./filename.ts";
+import { buildFilenameFormula, namingKindForTipo, ORDEN_DIDI } from "./filename.ts";
 import type { ReglasTamano } from "./formulario-cliente.ts";
 import { missingRequired } from "./required.ts";
 import type { SheetColumn, SheetRow } from "./sheet-sync.ts";
@@ -212,15 +212,52 @@ export function combosDeTarjeta(t: TaskDraft, reglas: ReglasTamano): AssetCombo[
   return out;
 }
 
-/** Los nombres de archivo que se verán/crearán para una tarjeta (para el preview). */
-export function nombresDeTarjeta(t: TaskDraft, mes: string, reglas: ReglasTamano): string[] {
+/**
+ * Lo que la fórmula del cliente deja fuera no se pide (fase 4, Pedro 2026-12-09):
+ * sin «idea», # Idea se numera solo por orden de tarjeta (A1, A2…), porque el tablero,
+ * el portal y la búsqueda distinguen las tareas con él; sin «version», Versión es V1.
+ * Lo usan el formulario y el servidor (el servidor no confía en lo que llega).
+ */
+export function ajustarPorFormula(tasks: TaskDraft[], formula: readonly string[]): TaskDraft[] {
+  const conIdea = formula.includes("idea");
+  const conVersion = formula.includes("version");
+  if (conIdea && conVersion) return tasks;
+  return tasks.map((t, i) => ({
+    ...t,
+    numIdea: conIdea ? t.numIdea : `A${i + 1}`,
+    version: conVersion ? t.version : "V1",
+  }));
+}
+
+/**
+ * Tarjetas con un nombre de archivo que sale dos veces en el brief. Sin # Idea en la
+ * fórmula dos tarjetas pueden dar el mismo nombre, y la base no lo impide: se bloquea
+ * aquí, como el # Idea repetido. Con la fórmula de DiDi no pasa (el # Idea ya es único).
+ */
+export function idsNombreRepetido(
+  tasks: TaskDraft[], mes: string, reglas: ReglasTamano, formula: readonly string[],
+): Set<string> {
+  const duenos = new Map<string, string[]>();
+  for (const t of tasks) {
+    for (const n of nombresDeTarjeta(t, mes, reglas, formula)) duenos.set(n, [...(duenos.get(n) ?? []), t.id]);
+  }
+  const dup = new Set<string>();
+  for (const ids of duenos.values()) if (ids.length > 1) ids.forEach((id) => dup.add(id));
+  return dup;
+}
+
+/** Los nombres de archivo que se verán/crearán para una tarjeta (para el preview), con la fórmula del cliente. */
+export function nombresDeTarjeta(
+  t: TaskDraft, mes: string, reglas: ReglasTamano, formula: readonly string[] = ORDEN_DIDI,
+): string[] {
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
-  const mesToken = mes ? `${mes.toUpperCase()}26` : "";
+  // Igual que el servidor (mes recortado; vacío = sin mes), para que la vista previa no mienta.
+  const mesToken = mes.trim() ? `${mes.trim().toUpperCase()}26` : "";
   const version = Number(t.version.replace(/\D/g, "")) || 1;
   return combosDeTarjeta(t, reglas).map((c) =>
-    buildFilename({
+    buildFilenameFormula(formula, {
       kind,
       base: t.naming,
       tamano: c.tamano_code,

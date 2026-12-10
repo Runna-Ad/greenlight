@@ -10,6 +10,7 @@ import type { Track } from "@/lib/vocab";
 import {
   ejemplo,
   entradasUnicas,
+  formulaDe,
   opciones,
   type DivisionForm,
   type FormularioCliente,
@@ -48,6 +49,7 @@ export function TaskCard({
   mes,
   blocked,
   ideaRepetida,
+  nombreRepetido,
 }: {
   task: TaskDraft;
   index: number;
@@ -70,16 +72,22 @@ export function TaskCard({
   mes: string;
   blocked?: string[];
   ideaRepetida?: boolean;
+  /** Uno de sus nombres de archivo sale dos veces en el brief (idsNombreRepetido). */
+  nombreRepetido?: boolean;
 }) {
   const combos = combosDeTarjeta(task, form.reglas);
-  const nombres = nombresDeTarjeta(task, mes, form.reglas);
+  // La fórmula del cliente decide los nombres y qué campos de identidad se piden.
+  const formula = formulaDe(form);
+  const nombres = nombresDeTarjeta(task, mes, form.reglas, formula);
+  const pideIdea = formula.includes("idea");
+  const pideVersion = formula.includes("version");
   const divId = division?.id ?? null;
   // Hasta la fase 5 quién es asignable sale de Real/Normal (la página sólo dibuja
   // el formulario para divisiones que lo tienen).
   const track = division?.track as Track;
   const plataformas = entradasUnicas(form, "plataforma", divId);
   const titulo = task.numIdea.trim() || `Tarea ${index + 1}`;
-  const hasProblem = (blocked && blocked.length > 0) || ideaRepetida;
+  const hasProblem = (blocked && blocked.length > 0) || ideaRepetida || nombreRepetido;
 
   // Botón "copiar a…" preconfigurado para un campo de ESTA tarjeta.
   const copyBtn = (key: keyof TaskDraft, label: string) => (
@@ -169,6 +177,7 @@ export function TaskCard({
               <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 {ideaRepetida && <>Este <strong># Idea</strong> está repetido en el brief. </>}
+                {nombreRepetido && <>Un <strong>nombre de archivo</strong> de esta tarjeta sale igual en otra: cambia el Naming. </>}
                 {blocked && blocked.length > 0 && <>Falta: {blocked.join(" · ")}</>}
               </span>
             </p>
@@ -176,9 +185,10 @@ export function TaskCard({
 
           {/* Identidad */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <TextField label="# Idea" value={task.numIdea} onChange={(v) => onText("numIdea", v.toUpperCase())} placeholder="A1 · su identidad" mono />
+            {/* Sin «idea» en la fórmula del cliente, # Idea se numera solo (A1, A2…): no se pide. */}
+            {pideIdea && <TextField label="# Idea" value={task.numIdea} onChange={(v) => onText("numIdea", v.toUpperCase())} placeholder="A1 · su identidad" mono />}
             <TextField label="Naming" value={task.naming} onChange={(v) => onText("naming", v.toUpperCase())} placeholder={ejemplo(form, "naming")} mono copy={copyBtn("naming", "Naming")} />
-            <TextField label="Versión" value={task.version} onChange={(v) => onText("version", v.toUpperCase())} placeholder={ejemplo(form, "version")} mono copy={copyBtn("version", "Versión")} />
+            {pideVersion && <TextField label="Versión" value={task.version} onChange={(v) => onText("version", v.toUpperCase())} placeholder={ejemplo(form, "version")} mono copy={copyBtn("version", "Versión")} />}
             {chip("marca", "Marca", form.marcas)}
           </div>
 

@@ -12,16 +12,19 @@ import type { Track } from "@/lib/vocab";
 import { sendEmail, hasEmail } from "@/lib/email";
 import { htmlFor, textFor } from "@/lib/email-template";
 import {
+  ajustarPorFormula,
   construirTarea,
   faltantesDraft,
   fold,
   idsIdeaRepetida,
+  idsNombreRepetido,
+  nombresDeTarjeta,
   type CrearBriefInput,
   type TaskPayload,
 } from "@/lib/intake-crear";
 import type { SheetColumn } from "@/lib/sheet-sync";
 import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
-import { codigoBrief, divisionesConBrief } from "@/lib/formulario-cliente";
+import { codigoBrief, divisionesConBrief, formulaDe } from "@/lib/formulario-cliente";
 
 export type CrearBriefResult = {
   ok: boolean;
@@ -72,13 +75,13 @@ export async function crearBrief(
     return res;
   }
 
-  const { header, tasks } = input;
+  const { header, tasks: tareasRecibidas } = input;
 
   if (!header.title.trim()) {
     res.errors.push("El brief necesita un título.");
     return res;
   }
-  if (!tasks.length) {
+  if (!tareasRecibidas.length) {
     res.errors.push("Agrega al menos una tarea.");
     return res;
   }
@@ -100,6 +103,10 @@ export async function crearBrief(
     res.errors.push(e instanceof Error ? e.message : "No se pudieron leer los ajustes del cliente.");
     return res;
   }
+  // Lo que la fórmula del cliente deja fuera no se pide (# Idea A1, A2…; Versión V1).
+  // Se repite aquí: el formulario ya lo hace, pero el servidor no confía en lo que llega.
+  const formula = formulaDe(form);
+  const tasks = ajustarPorFormula(tareasRecibidas, formula);
   const conBrief = divisionesConBrief(form);
   // Hasta la fase 5 el alcance (quién ve, quién recibe) lee Real/Normal: un cliente con
   // divisiones propias todavía no crea briefs; uno sin divisiones usa Normal (SIN_DIVISION).
@@ -198,6 +205,19 @@ export async function crearBrief(
 
   // ── Gate por tarea + validación de identidad, ANTES de crear nada ──
   const repetidas = idsIdeaRepetida(tasks);
+  const nombreRepetido = idsNombreRepetido(tasks, header.mes, form.reglas, formula);
+  // Sin # Idea en la fórmula, un brief nuevo puede repetir el nombre de un archivo de OTRO
+  // brief del cliente (la base no lo impide). Se revisa contra lo ya guardado, Papelera incluida
+  // (una tarea restaurada volvería con el mismo nombre). Con # Idea (DiDi) no hace falta.
+  let yaUsados = new Set<string>();
+  if (!formula.includes("idea")) {
+    try {
+      yaUsados = await nombresYaUsados(db, client.id, tasks.flatMap((t) => nombresDeTarjeta(t, header.mes, form.reglas, formula)));
+    } catch (e) {
+      res.errors.push(e instanceof Error ? e.message : "No se pudieron revisar los nombres de archivo.");
+      return res;
+    }
+  }
   const payloadTasks: TaskPayload[] = [];
   for (const t of tasks) {
     const missing: SheetColumn[] = faltantesDraft(t);
@@ -210,6 +230,10 @@ export async function crearBrief(
 
     const problemas: string[] = [...missing];
     if (repetidas.has(t.id)) problemas.push("# Idea repetido");
+    if (nombreRepetido.has(t.id)) problemas.push("Nombre de archivo repetido");
+    if (nombresDeTarjeta(t, header.mes, form.reglas, formula).some((n) => yaUsados.has(n))) {
+      problemas.push("Nombre de archivo que ya existe en otro brief (cambia el Naming)");
+    }
 
     if (problemas.length) {
       res.blocked.push({
@@ -265,6 +289,22 @@ export async function crearBrief(
 }
 
 /** Correo de bienvenida a las personas recién agregadas desde el brief. */
+/** Cuáles de estos nombres ya tiene algún archivo del cliente (de a 100 por consulta). */
+async function nombresYaUsados(db: ReturnType<typeof supabaseAdmin>, clientId: string, nombres: string[]): Promise<Set<string>> {
+  const unicos = [...new Set(nombres)];
+  const usados = new Set<string>();
+  for (let i = 0; i < unicos.length; i += 100) {
+    const { data, error } = await db
+      .from("assets")
+      .select("filename, briefs!inner(client_id)")
+      .eq("briefs.client_id", clientId)
+      .in("filename", unicos.slice(i, i + 100));
+    if (error) throw new Error(`No se pudieron revisar los nombres de archivo: ${error.message}`);
+    for (const r of (data ?? []) as { filename: string | null }[]) if (r.filename) usados.add(r.filename);
+  }
+  return usados;
+}
+
 async function enviarBienvenida(personas: { nombre: string; email: string | null }[]): Promise<void> {
   if (!hasEmail()) return;
   const title = "Te agregaron a Greenlight";

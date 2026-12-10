@@ -3,6 +3,7 @@ import "server-only";
 import type { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Track } from "@/lib/vocab";
 import { fold } from "@/lib/intake-crear";
+import { limpiarFormula } from "@/lib/ajustes-cliente";
 import type {
   DivisionForm,
   EntradaLista,
@@ -30,7 +31,7 @@ export async function leerFormularioCliente(db: Db, clientId: string): Promise<F
     db.from("marcas").select("id, name, active").eq("client_id", clientId).order("name"),
     db.from("cliente_tamanos").select("marca_id, tabla").eq("client_id", clientId),
     db.from("cliente_ajustes")
-      .select("prefijo_brief, plataformas_con_regla, ejemplos")
+      .select("prefijo_brief, plataformas_con_regla, ejemplos, formula_nombre")
       .eq("client_id", clientId).maybeSingle(),
   ]);
   const error = divs.error ?? vocab.error ?? marcas.error ?? tamanos.error ?? ajustes.error;
@@ -50,7 +51,10 @@ export async function leerFormularioCliente(db: Db, clientId: string): Promise<F
   }
 
   const aj = ajustes.data as
-    | { prefijo_brief: string | null; plataformas_con_regla: string[] | null; ejemplos: Record<string, string> | null }
+    | {
+        prefijo_brief: string | null; plataformas_con_regla: string[] | null;
+        ejemplos: Record<string, string> | null; formula_nombre: unknown;
+      }
     | null;
 
   return {
@@ -66,5 +70,7 @@ export async function leerFormularioCliente(db: Db, clientId: string): Promise<F
       .map((v): EntradaLista => ({ set: v.set, code: v.code, label: v.label_es, divisionId: v.division_id })),
     reglas: { porMarca, base, conRegla: aj?.plataformas_con_regla ?? [] },
     ejemplos: aj?.ejemplos ?? {},
+    // Mismas piezas que guarda Ajustes; vacía = null = la de DiDi (igual que la base, 0114).
+    formula: (() => { const f = limpiarFormula(aj?.formula_nombre); return f.length ? f : null; })(),
   };
 }
