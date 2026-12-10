@@ -3824,3 +3824,10 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Revisión en vivo: aviso de legal en WETSUIT, «Video · Ilustración», flechas 3/17; Briefs 1/17…17/17 con «Video», sin «animado»; tableros Quiksilver «Video»/«Imagen estática» y DiDi «Video persona real»/«Video animado».
 - Pendiente: las 17 tareas de QS-JAN se crearon antes de 0116 (sin paquete por tarea ni lead marcado). pedro@runna.com.mx sigue como Lead (antes Master).
 - Siguiente: plan de F5 recortada.
+
+## 2026-12-10 · HÜE escribe para el cliente de la tarea (rama, ad128e0, SIN migración, NO en vivo)
+- Pedro decidió F5: cada persona ve sólo los clientes donde la agregan; admin y Master ven todos; una persona puede estar en varios. Pidió sugerencia para distinguir clientes en pantallas mezcladas.
+- `src/lib/hue-cliente.ts`: DiDi conserva su texto del writer y de la ortografía letra por letra (comprobado contra el código anterior); otro cliente recibe texto neutral con su marca. Fuera de DiDi: sin corrección m.n., sin las reglas exactas de DiDi (`ambas = () => true` las corría en todos), sin cifras de Notion. El writer agrega el Formato del cliente (Ilustración).
+- Pruebas: npm test 9/9 (exit 0) dos veces; revisión Sonnet: 1 serio (cliente de la tarea resuelto distinto en ortografía) arreglado + 2 mejoras hechas.
+- Preview: «Crear guión con H.Ü.E» en WETSUIT escribió 5 planos de ilustración con «Quiksilver» 9 veces y ninguna palabra de DiDi (CASHBACK, MSI, crédito, m.n.). Se canceló sin importar. Un guión de DiDi no se corrió en preview (cubierto por la comparación letra por letra).
+- Siguiente: «ship it» → main.
