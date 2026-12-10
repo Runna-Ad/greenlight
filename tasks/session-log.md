@@ -7,7 +7,8 @@
 **Pruebas:** npm test (9 suites) 0 fallas; test-lib 1342 con 8 casos nuevos de área. Preview como Master a 1440: APPBFCOWORKERS «Creativo VH CJ · Producción NV» en los dos tableros y en la cabecera; APPBFMOMCHAT pone a Nils (rama Producción, en la lista de Creativo) en Producción; Entregas CMCOOKINGSP «Creativo MF»; consola sin errores.
 **Arreglado en el preview:** la cabecera escondía la gente en Modo Lectura (lección en lessons.md).
 **Sin probar:** Mi trabajo en pantalla (Pedro no tiene tareas asignadas); un grupo Diseño real (nadie de Diseño está asignado; cubierto por test-lib); asignar desde la tarjeta (no se tocó la base).
-**Pick up next:** Pedro revisa el preview; feat/avatares va primero a main; luego «ship it» de esta rama.
+**Después (mismo día):** nombre al pasar el mouse con el tooltip de la app (el `title` no salía), el lead encima del especialista, y el círculo de cada persona en el color de su área (Creativo #775cbf, Producción #fbae42, Diseño #de5a5f; nombres de área en gris). Pedro: «Looks good» en el preview (75dbbc0). npm test 9 suites 0 fallas.
+**Pick up next:** «ship it» de Pedro → feat/avatares (con su 0115, que aún espera su OK) y esta rama juntas, la de avatares primero.
 
 ## 2026-12-07 — Clientes a medida, fase 1: cimientos en la base (rama feat/clientes-a-medida, 0109 APLICADA, sin código nuevo en vivo)
 **Qué cambió:** la base ya tiene divisiones, ajustes, equipo y tabla tamaño↔plataforma por cliente, y division_id en briefs/ideas/assets/staged_rows/vocab_terms. DiDi rellenado (Real/Normal, prefijo DIDI, hoja, tablas de brand.ts, equipo según roles.ts); Quiksilver con ajustes vacíos. Nada de la app lo lee todavía.
