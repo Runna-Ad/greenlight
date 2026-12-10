@@ -3837,3 +3837,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Elección de Pedro (opción 1 + pestañas sólo con 2+ clientes): `identidad-cliente.ts` (logo del cliente → su única marca con logo → inicial sobre su color, la misma regla que el portal), `cliente-marca.tsx` (logo + nombre, franja, pestañas por liga ?cliente=). Mi trabajo, Performance › Workload, Entregas, buscador y campana. Slack sin cambio (el texto lo arma la base).
 - npm test 9/9 (exit 0). Revisión Sonnet: 1 serio arreglado (Mi trabajo guardaba las filas del filtro anterior al cambiar de pestaña) + franja cede al borde rojo de «Cambios pedidos» + buscador/campana leen sólo los clientes que pintan.
 - Preview: Workload con pestañas Todos · DiDi («D» naranja) · Quiksilver (logo); Quiksilver = 15 tareas de Pedro. Buscador «SUR»: DiDi y Quiksilver con su logo. Entregas: card de DiDi con franja naranja. Campana: avisos con su cliente. Mi trabajo (Master): 3 filas Quiksilver con franja, sin pestañas (un solo cliente). Pestañas de Mi trabajo NO vistas en pantalla: ninguna cuenta de prueba tiene tareas de 2 clientes (cubiertas por pruebas de la lógica).
+
+## 2026-12-10 · EN VIVO: logo y pestañas por cliente
+- «ship it»: main 9c671ea → 23e59ab, deploy dpl_AcbqWKkR6L4QrhNzp213wVECFNd5 (READY). Rollback dpl_BzaD9dbKVMC7tvH6VSVM85cabCca.
+- En vivo: Workload › Quiksilver = 15 tareas en 1 persona, pestañas Todos · DiDi · Quiksilver; Mi trabajo 3 filas con franja y «Quiksilver» una sola vez; Entregas card con franja, sin errores.
+- Pendiente: pestañas de Mi trabajo nunca vistas con 2 clientes; Slack sin cliente; F5 acceso por cliente.

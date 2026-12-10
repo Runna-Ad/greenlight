@@ -2,7 +2,7 @@
 
 ## 🔨 2026-12-10 — Arreglos de la prueba del brief falso de Quiksilver (rama `feat/clientes-a-medida`, CON migración 0116 SIN aplicar)
 Pedro: "fix the must fix… legals… leave it as a warning but let it through once they get added it locks back… fix the cosmetic ones… task order 1st by delivery date if any and if not A1 to A17".
-Next Step: HÜE por cliente EN VIVO (main 9c671ea, dpl_BzaD9dbKVMC7tvH6VSVM85cabCca; rollback dpl_7rXDFF4wChVhRRvrnxrwHGXBjRCF). Logo + nombre + franja del cliente y pestañas (Mi trabajo, Performance › Workload) en preview: «ship it» de Pedro → fast-forward main. Después: F5 acceso por cliente (cada quien ve sólo sus clientes).
+Next Step: EN VIVO 2026-12-10: HÜE por cliente (main 9c671ea) + logo/nombre/franja del cliente y pestañas en Mi trabajo y Performance › Workload (main 23e59ab, dpl_AcbqWKkR6L4QrhNzp213wVECFNd5; rollback dpl_BzaD9dbKVMC7tvH6VSVM85cabCca). Siguiente: F5 acceso por cliente (cada quien ve sólo los clientes donde lo agregan; admin/Master todos), plan con opciones para Pedro.
 Commits: 416fa17 (merge fix/anio-del-mes), 43dedb6, e435078, ee84a22. Prueba común: npm test 9/9 (lib 1384, db 1199).
 DONE:
 - [x] D1 Año del mes (merge de `fix/anio-del-mes`). Prueba: preview Quiksilver mes JAN → `WETSUIT_9X16_15-30S_ILLUS_VIDEO_TT_JAN27_RN`.
