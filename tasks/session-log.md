@@ -3776,3 +3776,11 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pruebas: npm test 9/9 (lib 1337, db 1183); ensayo en vivo 28/28 archivos de DiDi sin cambios; revisión Sonnet (2 serios arreglados). Preview revisada (2969de7). Otra sesión: asignados por área (espera la elección de diseño de Pedro).
 - Visto: Nils Vera pasó a rama Producción y Claudia Quezadas a Admin Jr (ya no salen en Asignación). Siguiente: «ship it» → aplicar 0114 → main.
 - (cont.) F4 EN VIVO con «Ship it»: 0114 aplicada (función + trigger nuevo, authenticated sin permiso, 28/28 archivos de DiDi iguales), main e107477 → fb38cde, deploy dpl_ALEiytFUJBa4DPoHkuZzAmhAtWAx Ready. En vivo: Quiksilver sin # Idea ni Versión (tarjeta A1); DiDi los sigue pidiendo; fórmula de DiDi fija en Ajustes. Rollback dpl_5JVCXWL6wWy9ZUaNp33V3sEfpkG5 (0114 puede quedarse: sin fórmula = nombre de siempre). Sin probar: guardar un brief real de Quiksilver.
+
+## 2026-12-10 · Prueba completa: brief falso de Quiksilver (enero) + portal
+- Pedro: Normal y Real son equipos de servicio de Rünna, no de DiDi (PEDRO_OVERRIDE en lessons; F5 se replantea).
+- pedro@runna.com.mx pasó de Master a Lead · Creativo · Normal (Admin › Equipo) y quedó como lead en el equipo de Quiksilver. unique@ sigue Master.
+- Brief en vivo QS-JAN «PRUEBA Quiksilver Enero Social»: 17 tareas (7 videos TT+IG, 10 estáticos IG), 39 archivos, 39 nombres distintos. Primer brief creado por el formulario en producción (todos los anteriores vinieron del sheet).
+- SURFDAY y SALEJAN llevados hasta Con Cliente; el portal los muestra (2 por revisar, 15 en producción, paquete «Social Enero - JAN»).
+- Hallazgos: (1) año fijo «26» en el mes → JAN26 para enero 2027 (también DiDi); (2) legal obligatorio para mandar a revisión y Quiksilver no tiene legales; (3) el formulario no marca es_lead ni crea paquete; (4) la vista previa dice ILUSTRACIN pero se guarda ILLUS; (5) «Normal Video» se ve como «Animado»; (6) orden de tareas revuelto en Briefs; (7) portal sin logo (QU); (8) textos de Ajustes › Equipo/Divisiones viejos tras la corrección de equipos.
+- Nada de código cambió. Siguiente: Pedro elige qué arreglar.
