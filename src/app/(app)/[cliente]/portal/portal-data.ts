@@ -1,4 +1,5 @@
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
+import { logoDeCliente } from "@/lib/identidad-cliente";
 import { plantillaPara, type Plantilla } from "@/lib/plantilla";
 import { cargarRefsPorPlano, cargarRefsEstatico } from "@/lib/referencias-data";
 import type { AssetStatus } from "@/lib/brand";
@@ -159,7 +160,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
   // no tiene logo y su marca sí; antes el portal enseñaba «QU»). Con varias no se adivina.
   const conLogo = [...marcaById.values()].filter((m) => m.logo_url);
   const esDidi = await esClienteDidi(db, cli.id);
-  const logoCliente = cli.logo_url || (conLogo.length === 1 ? conLogo[0].logo_url : null);
+  const logoCliente = logoDeCliente(cli.logo_url, conLogo.map((m) => m.logo_url));
   const briefIds = briefRows.map((b) => b.id);
   if (!briefIds.length) {
     return {

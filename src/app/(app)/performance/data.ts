@@ -4,6 +4,8 @@ import type { WorkloadMember } from "@/components/workload/workload-board";
 import type { PillStatus } from "@/components/ui/pill";
 import type { Track } from "@/lib/vocab";
 import { etiquetaBrief } from "@/lib/paquetes";
+import { identidadesClientes } from "@/lib/identidad-cliente-db";
+import { clienteElegido, COLOR_CLIENTE_DEFAULT, type IdentidadCliente } from "@/lib/identidad-cliente";
 import { paquetesDeTareas } from "@/lib/paquetes-data";
 import {
   agruparCarga,
@@ -33,8 +35,18 @@ import {
 // pequeñas y se le pasa el scope de quien mira. `null` = todos (admin/master); un lead
 // pasa su(s) track(s). El acotado se aplica a la TAREA, así que conteos + lista + total
 // heredan el scope — un lead ya no ve la carga del OTRO equipo. (reap C4 + Paso B)
-export async function cargarWorkload(tracks: Track[] | null): Promise<WorkloadMember[]> {
-  if (!hasSupabase()) return [];
+export type CargaWorkload = {
+  miembros: WorkloadMember[];
+  /** Los clientes con carga en este scope: las pestañas salen con 2 o más. */
+  clientes: IdentidadCliente[];
+  elegido: string | null;
+  identidades: Record<string, IdentidadCliente>;
+};
+
+/** `clienteParam` = la pestaña elegida (?cliente=slug); una que no está en la carga = Todos. */
+export async function cargarWorkload(tracks: Track[] | null, clienteParam: string | null = null): Promise<CargaWorkload> {
+  const vacio: CargaWorkload = { miembros: [], clientes: [], elegido: null, identidades: {} };
+  if (!hasSupabase()) return vacio;
   const db = supabaseAdmin();
 
   const qMiembros = db
@@ -50,7 +62,7 @@ export async function cargarWorkload(tracks: Track[] | null): Promise<WorkloadMe
   // en SQL por `track` dejaba fuera a quien tiene el otro como home pero grant en éste (0059).
 
   // Fase 1: miembros + ideas ACTIVAS + clientes, en paralelo (sin dependencias).
-  const [{ data: miembros }, { data: ideas }, { data: clients }] = await Promise.all([
+  const [{ data: miembros }, { data: ideas }, { data: clients }, identidades] = await Promise.all([
     qMiembros,
     // Filtro de estado en SQL: ESTADOS_ACTIVOS == complemento exacto de TERMINALES sobre
     // el enum de 7 valores → no se traen las ideas terminales (la tabla que más crece).
@@ -61,6 +73,7 @@ export async function cargarWorkload(tracks: Track[] | null): Promise<WorkloadMe
       .in("status", ESTADOS_ACTIVOS)
       .is("deleted_at", null),
     db.from("clients").select("id, name, slug, brand_color"),
+    identidadesClientes(db),
   ]);
 
   const ideasRows = (ideas ?? []) as IdeaRow[];
@@ -90,18 +103,26 @@ export async function cargarWorkload(tracks: Track[] | null): Promise<WorkloadMe
       ])
     : [[] as AsigRow[], [] as BriefRow[]];
 
-  const carga = agruparCarga(
-    (miembros ?? []) as MiembroRow[],
-    asigs,
-    ideasRows,
-    briefs,
-    (clients ?? []) as ClientRow[],
-    tracks,
-  );
+  const agrupar = (ideasDe: IdeaRow[]) =>
+    agruparCarga((miembros ?? []) as MiembroRow[], asigs, ideasDe, briefs, (clients ?? []) as ClientRow[], tracks);
+  let carga = agrupar(ideasRows);
+
+  // Pestañas por cliente (Pedro 2026-12-10): los clientes con carga visible para quien mira.
+  const porSlug = new Map<string, IdentidadCliente>();
+  for (const m of carga) for (const c of m.porCliente) {
+    if (c.slug && !porSlug.has(c.slug)) porSlug.set(c.slug, identidades.get(c.slug) ?? { slug: c.slug, name: c.name, color: c.color || COLOR_CLIENTE_DEFAULT, logoUrl: null });
+  }
+  const clientes = [...porSlug.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const elegido = clienteElegido(clienteParam, clientes);
+  if (elegido) {
+    const idCliente = ((clients ?? []) as ClientRow[]).find((c) => c.slug === elegido)?.id;
+    const briefsDelCliente = new Set(briefs.filter((b) => b.client_id === idCliente).map((b) => b.id));
+    carga = agrupar(ideasRows.filter((i) => briefsDelCliente.has(i.brief_id)));
+  }
 
   // Se le pega el vocabulario de presentación (token de color + etiqueta del estado) al
   // dato agrupado. El conteo se DERIVA de la lista de tareas → número y lista no driftan.
-  return carga.map((m) => ({
+  const miembrosOut = carga.map((m) => ({
     id: m.id,
     name: m.name,
     track: m.track,
@@ -119,6 +140,7 @@ export async function cargarWorkload(tracks: Track[] | null): Promise<WorkloadMe
     })),
     porCliente: m.porCliente,
   }));
+  return { miembros: miembrosOut, clientes, elegido, identidades: Object.fromEntries(porSlug) };
 }
 
 // ── Evaluación ──

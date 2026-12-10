@@ -8,6 +8,12 @@ import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AssetStatus } from "@/lib/brand";
 import type { CargaTarea } from "@/lib/workload";
+import { ClienteMarca } from "@/components/ui/cliente-marca";
+import { COLOR_CLIENTE_DEFAULT, type IdentidadCliente } from "@/lib/identidad-cliente";
+
+type Identidades = Record<string, IdentidadCliente>;
+const identidadDe = (ids: Identidades, slug: string, name: string, color: string): IdentidadCliente =>
+  ids[slug] ?? { slug, name, color: color || COLOR_CLIENTE_DEFAULT, logoUrl: null };
 
 // Una persona con su carga de trabajo VIVA (tareas asignadas no publicadas/entregadas),
 // desglosada por estado y por cliente. La calcula la página (server); esto sólo pinta.
@@ -33,7 +39,7 @@ export type WorkloadMember = {
 // Por encima de esto, la persona se marca "Cargado" (umbral simple; ajustable).
 const UMBRAL = 6;
 
-export function WorkloadBoard({ miembros }: { miembros: WorkloadMember[] }) {
+export function WorkloadBoard({ miembros, identidades = {} }: { miembros: WorkloadMember[]; identidades?: Identidades }) {
   const conCarga = miembros.filter((m) => m.total > 0);
   if (!conCarga.length) {
     return (
@@ -64,7 +70,7 @@ export function WorkloadBoard({ miembros }: { miembros: WorkloadMember[] }) {
 
       <div className="space-y-2">
         {gente.map((m) => (
-          <MemberRow key={m.id} m={m} maxTotal={maxTotal} />
+          <MemberRow key={m.id} m={m} maxTotal={maxTotal} identidades={identidades} />
         ))}
       </div>
     </div>
@@ -74,7 +80,7 @@ export function WorkloadBoard({ miembros }: { miembros: WorkloadMember[] }) {
 const TRACK_LABEL: Record<string, string> = { real: "Real", normal: "Normal" };
 const ROL_LABEL: Record<string, string> = { lead: "Lead", creative: "Especialista" };
 
-function MemberRow({ m, maxTotal }: { m: WorkloadMember; maxTotal: number }) {
+function MemberRow({ m, maxTotal, identidades }: { m: WorkloadMember; maxTotal: number; identidades: Identidades }) {
   // Un estado abierto a la vez por fila; clic en la misma pastilla la cierra.
   const [abierto, setAbierto] = useState<AssetStatus | null>(null);
   const cargado = m.total >= UMBRAL;
@@ -153,9 +159,9 @@ function MemberRow({ m, maxTotal }: { m: WorkloadMember; maxTotal: number }) {
           <>
             <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden />
             {m.porCliente.map((c) => (
-              <Pill key={c.slug} color={c.color} dot>
-                {c.name}: {c.count}
-              </Pill>
+              <span key={c.slug} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px]">
+                <ClienteMarca cliente={identidadDe(identidades, c.slug, c.name, c.color)} />: {c.count}
+              </span>
             ))}
           </>
         )}
@@ -170,7 +176,7 @@ function MemberRow({ m, maxTotal }: { m: WorkloadMember; maxTotal: number }) {
         >
           {expandido.tareas.map((t) => (
             <li key={t.id}>
-              <TareaLink t={t} />
+              <TareaLink t={t} cliente={identidadDe(identidades, t.clientSlug, t.clientName, t.clientColor)} />
             </li>
           ))}
         </ul>
@@ -181,12 +187,11 @@ function MemberRow({ m, maxTotal }: { m: WorkloadMember; maxTotal: number }) {
 
 /** Una tarea del desglose. Si por algún dato faltante no hay slug, se muestra sin
  *  enlace (mejor un texto inerte que un enlace roto a `//tareas/id`). */
-function TareaLink({ t }: { t: CargaTarea }) {
+function TareaLink({ t, cliente }: { t: CargaTarea; cliente: IdentidadCliente }) {
   const contenido = (
     <>
-      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: t.clientColor }} aria-hidden />
       <span className="min-w-0 flex-1 truncate text-foreground">{t.label}</span>
-      <span className="shrink-0 text-[10px] text-muted-foreground">{t.clientName}</span>
+      <ClienteMarca cliente={cliente} className="shrink-0 text-muted-foreground" />
     </>
   );
   const base = "flex items-center gap-2 rounded-md px-2 py-1.5 text-xs";

@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { identidadesClientes } from "@/lib/identidad-cliente-db";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
@@ -50,13 +51,14 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
   // referencia pequeña. La gente va por área (Pedro 2026-12-09), la misma lectura de los tableros.
   const briefIds = [...new Set(rows.map((r) => r.brief_id))];
   const ideaIds = rows.map((r) => r.id);
-  const [{ data: briefs }, { data: clients }, equipoDe, { data: stars }, paqDe] =
+  const [{ data: briefs }, { data: clients }, equipoDe, { data: stars }, paqDe, identidades] =
     await Promise.all([
       db.from("briefs").select("id, brief_name, code, brief_date, client_id").in("id", briefIds),
       db.from("clients").select("id, name, slug, brand_color"),
       equipoPorArea(ideaIds),
       db.from("hue_top_performers").select("idea_id").in("idea_id", ideaIds),
       paquetesDeTareas(ideaIds),
+      identidadesClientes(db),
     ]);
   const starredSet = new Set(((stars ?? []) as { idea_id: string }[]).map((s) => s.idea_id));
 
@@ -109,6 +111,7 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
       clienteName: cli?.name ?? "Sin cliente",
       clienteColor: cli?.brand_color ?? "#775cbf",
       clienteSlug: cli?.slug ?? "?",
+      cliente: (cli && identidades.get(cli.slug)) || null,
       total: tareas.length,
       grupos: c.grupos.map((g) => {
         const p = g.paqueteId ? paqInfo.get(g.paqueteId) : undefined;

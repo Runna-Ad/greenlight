@@ -1,5 +1,7 @@
 "use server";
 
+import { identidadesClientes } from "@/lib/identidad-cliente-db";
+import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
@@ -15,6 +17,8 @@ export type Aviso = {
   created_at: string;
   /** "LT AfterBF · Brief 30/10 · Real" (fase 3): de qué paquete y pestaña es la tarea. */
   contexto?: string | null;
+  /** Logo, nombre y color del cliente de la tarea (Pedro 2026-12-10). Sólo para el equipo. */
+  cliente?: IdentidadCliente | null;
 };
 
 /**
@@ -97,9 +101,10 @@ export async function listAvisos(limit = 30): Promise<Aviso[]> {
     if (slug) slugPorIdea.set(fila.id, slug);
   }
 
+  const identidades = await identidadesClientes(db, [...new Set(slugPorIdea.values())]);
   return avisos.map(({ entity_type, entity_id, ...a }) => {
     const slug = entity_type === "idea" && entity_id ? slugPorIdea.get(entity_id) : undefined;
-    return slug ? { ...a, url: `/${slug}/tareas/${entity_id}` } : a;
+    return slug ? { ...a, url: `/${slug}/tareas/${entity_id}`, cliente: identidades.get(slug) ?? null } : a;
   });
 }
 

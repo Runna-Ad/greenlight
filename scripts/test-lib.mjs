@@ -3046,6 +3046,28 @@ console.log("\n▶ Admin Jr: el candado de sólo lectura");
   ok("ortografía DiDi: conserva sus 3 reglas legales", (H.textosOrtografia(didi).legal.match(/\n  · /g) ?? []).length === 3);
 }
 
+// Clientes en pantallas mezcladas (Pedro 2026-12-10): logo + nombre, pestañas sólo con 2+.
+{
+  const I = await import("../src/lib/identidad-cliente.ts");
+  eq("logo: el del cliente gana", I.logoDeCliente("c.png", ["m.png"]), "c.png");
+  eq("logo: sin el del cliente, el de su única marca (como el portal)", I.logoDeCliente(null, [null, "m.png"]), "m.png");
+  eq("logo: con 2 marcas con logo (DiDi) y sin el del cliente, ninguno", I.logoDeCliente("", ["a.png", "b.png"]), null);
+  eq("logo: espacios cuentan como vacío", I.logoDeCliente("  ", ["  "]), null);
+  eq("inicial", I.inicialDe(" quiksilver"), "Q");
+  const ids = new Map([
+    ["didi", { slug: "didi", name: "DiDi", color: "#ff6b1a", logoUrl: null }],
+    ["quiksilver", { slug: "quiksilver", name: "Quiksilver", color: "#444444", logoUrl: "q.png" }],
+  ]);
+  const tareas = [{ s: "quiksilver" }, { s: "didi" }, { s: "quiksilver" }, { s: null }];
+  const cs = I.clientesDe(tareas, (t) => t.s, ids);
+  eq("clientes distintos, en orden alfabético, sin el vacío", cs.map((c) => c.slug).join(","), "didi,quiksilver");
+  eq("un slug sin identidad no truena: queda con su slug y el color por defecto",
+    I.clientesDe([{ s: "nuevo" }], (t) => t.s, ids)[0].color, I.COLOR_CLIENTE_DEFAULT);
+  eq("pestaña elegida válida", I.clienteElegido("didi", cs), "didi");
+  eq("pestaña de un cliente que no está = Todos", I.clienteElegido("otro", cs), null);
+  eq("con un solo cliente no hay pestañas: el filtro no aplica", I.clienteElegido("didi", cs.slice(0, 1)), null);
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

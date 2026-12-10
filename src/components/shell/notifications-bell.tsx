@@ -1,5 +1,6 @@
 "use client";
 
+import { ClienteMarca } from "@/components/ui/cliente-marca";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
@@ -99,6 +100,7 @@ export function NotificationsBell({ initialCount }: { initialCount: number }) {
             const cuerpo = (
               <>
                 <p className="text-[12px] font-medium leading-snug text-foreground">{a.title}</p>
+                {a.cliente && <ClienteMarca cliente={a.cliente} className="mt-0.5" />}
                 {/* De qué paquete y pestaña es la tarea (fase 3). */}
                 {a.contexto && (
                   <p className="mt-0.5 truncate text-[11px] font-medium leading-snug text-primary">{a.contexto}</p>

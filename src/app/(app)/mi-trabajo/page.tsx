@@ -14,6 +14,9 @@ import { misTarjetasProduccion, type MiTarjetaProduccion } from "@/lib/tablero-p
 import { COLUMNAS_PRODUCCION, esDeProduccion } from "@/lib/produccion";
 import { equipoPorArea } from "@/lib/equipo-por-area-data";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
+import { ClienteMarca, ClienteTabs, franjaCliente } from "@/components/ui/cliente-marca";
+import { identidadesClientes } from "@/lib/identidad-cliente-db";
+import { clientesDe, clienteElegido, type IdentidadCliente } from "@/lib/identidad-cliente";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +26,12 @@ export const dynamic = "force-dynamic";
  */
 const ORDEN: AssetStatus[] = ["in_corrections", "in_progress", "todo", "under_review"];
 
-export default async function MiTrabajoPage() {
-  const [soy, role] = await Promise.all([getSoy(), getViewAs()]);
+export default async function MiTrabajoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cliente?: string }>;
+}) {
+  const [soy, role, sp] = await Promise.all([getSoy(), getViewAs(), searchParams]);
 
   if (!canSee(role, "mi-trabajo")) {
     return (
@@ -51,6 +58,9 @@ export default async function MiTrabajoPage() {
 
   let tasks: MyTask[] = [];
   let produccion: MiTarjetaProduccion[] = [];
+  let clientes: IdentidadCliente[] = [];
+  let elegido: string | null = null;
+  let identidades = new Map<string, IdentidadCliente>();
   if (hasSupabase()) {
     const db = supabaseAdmin();
     // Lo que el Lead de Producción le asignó (0104): vive aparte, sin los botones de Creativo.
@@ -88,7 +98,7 @@ export default async function MiTrabajoPage() {
     // Paquete y pestaña de cada tarea (fase 2): "LT AfterBF" como grupo y "Brief 30/10 · Real"
     // en la fila (antes decía el nombre de la pestaña, igual para Real y Normal).
     const briefIds = [...new Set(tasks.map((t) => t.brief_id))];
-    const [paqDe, { data: fechas }, equipoDe] = await Promise.all([
+    const [paqDe, { data: fechas }, equipoDe, ids] = await Promise.all([
       paquetesDeTareas(tasks.map((t) => t.id)),
       briefIds.length
         ? db.from("briefs").select("id, brief_date, brief_name, code").in("id", briefIds)
@@ -96,7 +106,9 @@ export default async function MiTrabajoPage() {
         : Promise.resolve({ data: [] as { id: string; brief_date: string | null; brief_name: string | null; code: string | null }[] }),
       // Todos los de cada tarea, por área (Pedro 2026-12-09): también en Mi trabajo.
       equipoPorArea([...tasks.map((t) => t.id), ...produccion.map((t) => t.id)]),
+      identidadesClientes(db),
     ]);
+    identidades = ids;
     const briefDe = new Map((fechas ?? []).map((b) => [b.id, b]));
     produccion = produccion.map((t) => ({ ...t, equipo: equipoDe.get(t.id) ?? [] }));
     tasks = tasks.map((t) => {
@@ -107,8 +119,17 @@ export default async function MiTrabajoPage() {
         paquete: paqDe.get(t.id) ?? null,
         briefLabel: b ? etiquetaBrief({ ...b, track: t.track }) : t.brief_tab,
         briefDeGrupo: b ? etiquetaBrief(b) : null,
+        cliente: t.client_slug ? identidades.get(t.client_slug) ?? null : null,
       };
     });
+
+    // Pestañas por cliente (Pedro 2026-12-10): sólo si lo asignado viene de 2 o más clientes.
+    clientes = clientesDe([...tasks, ...produccion], (t) => t.client_slug, identidades);
+    elegido = clienteElegido(sp.cliente, clientes);
+    if (elegido) {
+      tasks = tasks.filter((t) => t.client_slug === elegido);
+      produccion = produccion.filter((t) => t.client_slug === elegido);
+    }
   }
 
   const grupos = ORDEN.map((status) => ({
@@ -142,7 +163,9 @@ export default async function MiTrabajoPage() {
         </p>
       </div>
 
-      {produccion.length > 0 && <SeccionProduccion tarjetas={produccion} />}
+      <ClienteTabs clientes={clientes} elegido={elegido} hrefDe={(c) => (c ? `/mi-trabajo?cliente=${c}` : "/mi-trabajo")} />
+
+      {produccion.length > 0 && <SeccionProduccion tarjetas={produccion} identidades={identidades} />}
 
       {tasks.length === 0 && produccion.length > 0 ? null : tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-10 text-center">
@@ -179,7 +202,9 @@ export default async function MiTrabajoPage() {
                         {g.brief && <span className="font-normal text-muted-foreground">· {g.brief}</span>}
                       </p>
                     )}
-                    <MyTasks tasks={g.tareas} soyId={soy.id} role={role} />
+                    {/* La llave incluye la pestaña: MyTasks guarda sus filas en estado y, sin esto,
+                        al cambiar de cliente se quedaban las del filtro anterior. */}
+                    <MyTasks key={`${elegido ?? "todos"}:${status}:${g.llave}`} tasks={g.tareas} soyId={soy.id} role={role} />
                   </div>
                 ))}
               </div>
@@ -203,7 +228,7 @@ export default async function MiTrabajoPage() {
 
 const ETIQUETA_COLUMNA = new Map(COLUMNAS_PRODUCCION.map((c) => [c.id, c]));
 
-function SeccionProduccion({ tarjetas }: { tarjetas: MiTarjetaProduccion[] }) {
+function SeccionProduccion({ tarjetas, identidades }: { tarjetas: MiTarjetaProduccion[]; identidades: Map<string, IdentidadCliente> }) {
   return (
     <section className="mb-6">
       <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#7c5cc4]">
@@ -213,16 +238,18 @@ function SeccionProduccion({ tarjetas }: { tarjetas: MiTarjetaProduccion[] }) {
       <ul className="space-y-2">
         {tarjetas.map((t) => {
           const col = ETIQUETA_COLUMNA.get(t.columna);
+          const cliente = t.client_slug ? identidades.get(t.client_slug) : undefined;
           return (
             <li key={t.id}>
               <Link
                 href={t.client_slug ? `/${t.client_slug}/tablero?vista=produccion` : "/mi-trabajo"}
+                style={franjaCliente(cliente)}
                 className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 hover:bg-secondary/40"
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-foreground">{t.naming_base ?? "Sin nombre"}</span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    {t.client_slug ?? ""}
+                  <span className="flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground">
+                    {cliente ? <ClienteMarca cliente={cliente} /> : (t.client_slug ?? "")}
                     {t.filmacion_fecha ? ` · Filmación ${t.filmacion_fecha}${t.filmacion_hora ? ` ${t.filmacion_hora}` : ""}` : ""}
                   </span>
                   {t.equipo && t.equipo.length > 0 && <EquipoPorArea grupos={t.equipo} vacio={null} className="mt-1" />}

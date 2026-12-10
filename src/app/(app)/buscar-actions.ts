@@ -1,5 +1,7 @@
 "use server";
 
+import { identidadesClientes } from "@/lib/identidad-cliente-db";
+import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
 import { tracksVisibles } from "@/lib/roles";
@@ -12,6 +14,10 @@ export type ResultadoBusqueda = {
   titulo: string;
   sub: string | null;
   href: string;
+  /** Logo, nombre y color del cliente (Pedro 2026-12-10): el buscador junta varios clientes. */
+  cliente?: IdentidadCliente | null;
+  /** Interno: de qué cliente es, para ponerle su `cliente` al final. */
+  slug?: string | null;
 };
 
 /**
@@ -62,6 +68,7 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
     titulo: t.naming_base || t.code || "Tarea sin nombre",
     sub: contexto.get(t.id) ?? t.concepto?.slice(0, 60) ?? null,
     href: t.client_slug ? `/${t.client_slug}/tareas/${t.id}` : "#",
+    slug: t.client_slug,
   }));
 
   // ── Paquetes (lead/admin/master, como los briefs): por nombre. Sólo los que tienen tareas
@@ -92,9 +99,10 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
         tipo: "paquete",
         id: p.id,
         titulo: p.nombre,
-        sub: [p.brief_date ? `Brief ${ddmm(p.brief_date)}` : null, `${n} tarea${n === 1 ? "" : "s"}`, slug]
+        sub: [p.brief_date ? `Brief ${ddmm(p.brief_date)}` : null, `${n} tarea${n === 1 ? "" : "s"}`]
           .filter(Boolean).join(" · "),
         href: slug ? `/${slug}/tablero?paquete=${p.id}` : "#",
+        slug,
       });
       if (rPaquetes.length >= 5) break;
     }
@@ -121,12 +129,21 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
         tipo: "brief",
         id: b.brief_id,
         titulo: b.brief_title || "Brief sin título",
-        sub: b.client_slug,
+        sub: null,
         href: b.client_slug ? `/${b.client_slug}/briefs` : "#",
+        slug: b.client_slug,
       });
       if (rBriefs.length >= 5) break;
     }
   }
 
-  return [...rPaquetes, ...rTareas, ...rBriefs];
+  const todos = [...rPaquetes, ...rTareas, ...rBriefs];
+  if (!todos.length) return todos;
+  const ids = await identidadesClientes(db, [...new Set(todos.map((r) => r.slug).filter((x): x is string => !!x))]);
+  return todos.map(({ slug, ...r }) => ({
+    ...r,
+    cliente: slug ? ids.get(slug) ?? null : null,
+    // Sin identidad (cliente borrado o slug raro), al menos el slug en texto, como antes.
+    sub: slug && !ids.has(slug) ? [r.sub, slug].filter(Boolean).join(" · ") : r.sub,
+  }));
 }

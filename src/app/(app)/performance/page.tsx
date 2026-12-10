@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function PerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; tab?: string }>;
+  searchParams: Promise<{ mes?: string; tab?: string; cliente?: string }>;
 }) {
   const [role, soy] = await Promise.all([getViewAs(), getSoy()]);
   if (!canSeeEn(role, soy?.rama, "performance")) {
@@ -29,7 +29,7 @@ export default async function PerformancePage({
   const hoyId = resolverMes(null).mesActual;
   const tracks = tracksVisibles(role, soy?.tracks ?? null);
   const [carga, evaluacion] = await Promise.all([
-    cargarWorkload(tracks),
+    cargarWorkload(tracks, sp.cliente ?? null),
     cargarEvaluacion(tracks, periodo),
   ]);
 
@@ -37,7 +37,7 @@ export default async function PerformancePage({
     <PerformanceTabs
       carga={carga}
       evaluacion={evaluacion}
-      tabInicial={sp.tab === "workload" ? "workload" : "evaluacion"}
+      tabInicial={sp.tab === "workload" || sp.cliente ? "workload" : "evaluacion"}
       mes={{ etiqueta, actual: mesActual, prev: mesPrev, next: mesNext, esHoy: mesActual === hoyId }}
       soloMiEquipo={tracks !== null}
     />

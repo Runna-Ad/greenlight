@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
-import { WorkloadBoard, type WorkloadMember } from "@/components/workload/workload-board";
+import { WorkloadBoard } from "@/components/workload/workload-board";
+import { ClienteTabs } from "@/components/ui/cliente-marca";
+import type { CargaWorkload } from "@/app/(app)/performance/data";
 import { EvaluacionBoard } from "./evaluacion-board";
 import type { EvalMiembro } from "@/lib/evaluacion";
 import { cn } from "@/lib/utils";
@@ -17,7 +19,7 @@ export function PerformanceTabs({
   mes,
   soloMiEquipo,
 }: {
-  carga: WorkloadMember[];
+  carga: CargaWorkload;
   evaluacion: EvalMiembro[];
   tabInicial: "evaluacion" | "workload";
   mes: Mes;
@@ -94,7 +96,14 @@ export function PerformanceTabs({
           </p>
         </>
       ) : (
-        <WorkloadBoard miembros={carga} />
+        <>
+          <ClienteTabs
+            clientes={carga.clientes}
+            elegido={carga.elegido}
+            hrefDe={(c) => (c ? `/performance?tab=workload&cliente=${c}` : "/performance?tab=workload")}
+          />
+          <WorkloadBoard miembros={carga.miembros} identidades={carga.identidades} />
+        </>
       )}
     </div>
   );

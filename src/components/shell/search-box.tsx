@@ -1,5 +1,6 @@
 "use client";
 
+import { ClienteMarca } from "@/components/ui/cliente-marca";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Search, FileText, LayoutGrid, Loader2, Package } from "lucide-react";
@@ -123,7 +124,12 @@ export function SearchBox() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-foreground">{r.titulo}</span>
-                      {r.sub && <span className="block truncate text-[11px] text-muted-foreground">{r.sub}</span>}
+                      {(r.cliente || r.sub) && (
+                        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                          {r.cliente && <ClienteMarca cliente={r.cliente} className="shrink-0" />}
+                          {r.sub && <span className="truncate">{r.cliente ? `· ${r.sub}` : r.sub}</span>}
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
                       {r.tipo}

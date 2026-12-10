@@ -1,5 +1,7 @@
 "use client";
 
+import { ClienteMarca, franjaCliente } from "@/components/ui/cliente-marca";
+import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Files, CheckCircle2, MessageSquare } from "lucide-react";
@@ -43,6 +45,8 @@ export type MyTask = {
   briefDeGrupo?: string | null;
   /** Todos los de la tarea por área (Pedro 2026-12-09): Creativo · Diseño · Producción. */
   equipo?: GrupoArea[];
+  /** Logo, nombre y color de su cliente (Pedro 2026-12-10): Mi trabajo junta varios clientes. */
+  cliente?: IdentidadCliente | null;
 };
 
 /**
@@ -104,6 +108,8 @@ export function MyTasks({
         return (
           <li
             key={t.id}
+            // En «Cambios pedidos» manda el borde rojo; la franja del cliente se cede.
+            style={enCorrecciones ? undefined : franjaCliente(t.cliente)}
             className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-3 ${
               enCorrecciones
                 ? "border-status-corrections ring-1 ring-[color-mix(in_srgb,var(--status-corrections)_35%,transparent)]"
@@ -126,6 +132,7 @@ export function MyTasks({
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
+                {t.cliente && <ClienteMarca cliente={t.cliente} className="mr-0.5" />}
                 {t.code && (
                   <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-semibold text-secondary-foreground">
                     {t.code}

@@ -1,5 +1,7 @@
 "use client";
 
+import { ClienteMarca, franjaCliente } from "@/components/ui/cliente-marca";
+import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { PackageCheck, ChevronDown, Sparkles, ArrowRight, Star, Package, Layers } from "lucide-react";
@@ -42,6 +44,8 @@ export type BriefArchivo = {
   clienteName: string;
   clienteColor: string;
   clienteSlug: string;
+  /** Logo, nombre y color (Pedro 2026-12-10): Entregas junta varios clientes. */
+  cliente: IdentidadCliente | null;
   total: number;
   /** Paquetes por nombre; `nombre` null = «Sin paquete» (al final). Sólo paquetes con TODAS
    *  sus tareas Greenlit (Pedro 2026-11-19); `paquete` trae su resumen y su carpeta de Drive. */
@@ -110,13 +114,17 @@ const TONO_COLOR: Record<TonoEntrega, string> = {
 function BriefCard({ b, puedeEstrellar }: { b: BriefArchivo; puedeEstrellar: boolean }) {
   const conPaquetes = b.grupos.some((g) => g.paqueteId);
   return (
-    <div className="gl-card overflow-hidden p-0">
+    <div className="gl-card overflow-hidden p-0" style={franjaCliente(b.cliente)}>
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold text-foreground">{b.briefLabel}</h3>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <Pill color={b.clienteColor} dot className="shrink-0">{b.clienteName}</Pill>
+              {b.cliente ? (
+                <ClienteMarca cliente={b.cliente} className="shrink-0" />
+              ) : (
+                <Pill color={b.clienteColor} dot className="shrink-0">{b.clienteName}</Pill>
+              )}
               {b.desglose && <span className="text-[11px] text-muted-foreground">{b.desglose}</span>}
             </div>
           </div>
