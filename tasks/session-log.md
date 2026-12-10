@@ -1,5 +1,12 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-09 — Círculos con iniciales o foto del equipo (rama feat/avatares 29c8beb, 0115 SIN aplicar, EN PREVIEW)
+**Qué cambió:** un solo círculo (PersonaAvatar) en tarjetas de ambos tableros (sólo círculos, lead con corona), menú de cuenta, Mi perfil, Equipo (el círculo sigue cambiando el color), Actividad, Carga, Entregas (+N), Evaluación y la tarea (círculo + nombre). Iniciales = primera letra de las dos primeras palabras. Foto: Mi perfil sube/cambia/quita la suya; bucket privado greenlight-equipo, ruta /api/equipo/foto/<id> sólo para el equipo activo.
+**Decisión de Pedro:** opción 2 (iniciales + foto). En la otra sesión pidió nombre con tooltip de la app y lead encima: lo hizo esa sesión en su rama (12c0c23).
+**Pruebas:** npm test exit 0 (lib 1334/0, db 1176/0 con 5 casos de 0115) · tsc 0 · eslint 0 · next build exit 0 · 3 revisiones (0 críticos, 15 arreglados). Preview (rama de la otra sesión, con sesión de Pedro): tablero, Equipo, menú de cuenta, Mi perfil vistos; consola limpia.
+**Sin probar:** subir una foto (necesita 0115 + bucket en vivo); Actividad, Carga, Entregas, Evaluación y la tarea en pantalla; tablero de Producción.
+**Pick up next:** «ship it» de Pedro → crear bucket (`setup-storage.mjs --only greenlight-equipo`) + aplicar 0115 (`migrate.mjs --only 20261209150001`) → rebase sobre main fb38cde → mezclar feat/avatares y luego claude/asignados-por-area-3f890a → probar una foto en vivo.
+
 ## 2026-12-07 — Clientes a medida, fase 1: cimientos en la base (rama feat/clientes-a-medida, 0109 APLICADA, sin código nuevo en vivo)
 **Qué cambió:** la base ya tiene divisiones, ajustes, equipo y tabla tamaño↔plataforma por cliente, y division_id en briefs/ideas/assets/staged_rows/vocab_terms. DiDi rellenado (Real/Normal, prefijo DIDI, hoja, tablas de brand.ts, equipo según roles.ts); Quiksilver con ajustes vacíos. Nada de la app lo lee todavía.
 **Por qué:** Quiksilver (2º cliente) llega y la app trataba todo como DiDi. Pedro: ajustes por cliente en la base, onboarding que los pregunta (lo contesta un admin), divisiones propias por cliente (Real/Normal sólo DiDi), equipo por cliente, fórmula de nombre en el onboarding, hoja opcional. PEDRO_OVERRIDE: «not all clients are the same».

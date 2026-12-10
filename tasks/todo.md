@@ -1,5 +1,20 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-09 — Círculos con iniciales o foto del equipo (rama `feat/avatares`, worktree ../greenlight-avatares, sale de main e107477, CON migración 0115 + bucket)
+Decisión de Pedro (2026-12-09): opción 2, iniciales y foto. Iniciales = primera letra de las dos primeras palabras (Enrique Díaz → ED). Foto la sube cada quien en Mi perfil; sin foto, iniciales.
+Next Step: ver las iniciales en la preview de la rama (con sesión de Pedro); luego «ship it» → aplicar 0115 + crear bucket → probar foto en vivo → fast-forward a main.
+DONE:
+- [x] D1 Un solo círculo (`PersonaAvatar`) con foto o iniciales sobre el color, nombre al pasar el mouse, corona chica para lead. Prueba: test-lib 1334/0 (8 casos de `inicialesDe`, 6 de la liga).
+- [x] D2 Tarjetas del tablero Creativo: círculos encimados, lead primero. Prueba: preview de la rama de la otra sesión (trae 29c8beb + sus arreglos), /didi/tablero a 1440: 15 tarjetas con grupo «Asignados» (VH (lead) + GA, etc.), consola sin errores. Producción no visto.
+- [~] D3 Visto en la preview: menú de cuenta (PD), Equipo (AJ, CQ, RA con su anillo), Mi perfil (PD + «Subir foto»). NO visto: Actividad, Carga, Entregas, Evaluación, la tarea.
+- Pedro pidió en la otra sesión: nombre con el tooltip de la app (el `title` no sale en todos los navegadores) y lead encima. Lo hizo esa sesión en persona-avatar.tsx (12c0c23, rama claude/asignados-por-area-3f890a). Por eso las dos ramas salen JUNTAS: primero feat/avatares, luego la otra. main avanzó a fb38cde (F4, 0114 aplicada): rebase antes de mezclar (toca test-db/test-lib).
+- [x] D4 0115 (era 0114; feat/clientes-a-medida ya usa 0114): `track_members.foto_path` con CHECK de carpeta propia + `persona_id` en la línea de Actividad. Prueba: test:db 1176/0 con 5 casos nuevos. SIN aplicar. Bucket `greenlight-equipo` sólo en setup-storage.mjs, SIN crear.
+- [ ] D5 Mi perfil: subir / cambiar / quitar foto (JPG/PNG/WEBP, sin GPS, 256 px, tope 4 MB). La foto sale por `/api/equipo/foto/<id>` sólo al equipo activo. Prueba: necesita 0115 + bucket (la preview usa la base en vivo).
+- [x] D6 npm test exit 0 · tsc 0 · eslint 0 · next build exit 0; 3 revisiones (código, seguridad Opus, accesibilidad): 0 críticos, arreglados 15 (corona tapada y su contraste, +N en Entregas, aria-label del botón Asignar, duplicados, layout no cae por las fotos, catch en Mi perfil, img que falla antes de hidratar, DROP IF EXISTS, equipo activo en ruta y mapa, sin sesión no hay mapa, foto borrada al borrar persona, tope 4 MB, caché 1 día, input `hidden`, anillo del Equipo).
+## Review
+- NO arreglado: Admin Jr ve los botones de foto (el candado los bloquea con mensaje genérico); «Quitar foto» sin confirmar (se vuelve a subir); el mapa de fotos se lee en cada refresh (una consulta chica); fotos huérfanas si se cae el servidor entre subir y borrar la vieja (nadie las ve); onChange del color guarda en cada paso al arrastrar (ya era así).
+No hago: el Master subiendo fotos de otros; fotos de clientes o marcas; Admin Jr no puede subir la suya (su candado de sólo lectura).
+
 ## 🔨 2026-12-09 — Rol Admin Jr: ve todo como admin, no cambia nada (rama `feat/admin-jr`, worktree ../greenlight-admin-jr, sale de main 741b007, CON migración 0113)
 Decisiones de Pedro (2026-12-09): opción 1 (un candado en la puerta, no botón por botón); sí entra a Admin (sólo ver); NO corre la IA (HÜE, Prisma, Gemini); SÍ exporta PDF; lo nombra un admin O el Master.
 - [x] 0113: valor `admin_jr` en produccion.app_role (sólo nace el valor; NO aplicada)
