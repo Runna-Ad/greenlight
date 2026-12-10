@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { Lock } from "lucide-react";
+import { AlertTriangle, Lock } from "lucide-react";
+import { legalesDelCliente, MSG_SIN_LEGALES_CLIENTE } from "@/lib/cortinilla";
+import { varianteDeTarea } from "@/lib/formulario-cliente-db";
 
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
@@ -124,9 +126,9 @@ export default async function TareaPage({
   // tarea de B con los colores de A. El portal ya hace este amarre. (reap 2026-09-02)
   const { data: dueño } = await db
     .from("briefs")
-    .select("clients(slug)")
+    .select("client_id, clients(slug)")
     .eq("id", idea.brief_id)
-    .maybeSingle<{ clients: { slug: string } | { slug: string }[] | null }>();
+    .maybeSingle<{ client_id: string; clients: { slug: string } | { slug: string }[] | null }>();
   const slugDueño = Array.isArray(dueño?.clients) ? dueño?.clients[0]?.slug : dueño?.clients?.slug;
   if (slugDueño !== cliente) notFound();
 
@@ -384,7 +386,17 @@ export default async function TareaPage({
   const cortinillaS = cortinillaTexto.trim() ? LEGAL_SECONDS : 0;
   // Falta la cortinilla obligatoria (legales) → bloquea "Mandar a revisión" en la UI
   // (el servidor lo gatea igual). Copies no lleva cortinilla. (Pedro 2026-09-03)
-  const faltaLegal = requiereCortinilla(plantilla) && !cortinillaTexto.trim();
+  // Excepción (Pedro 2026-12-10): si el cliente aún no tiene NINGÚN legal en la Biblioteca,
+  // no se bloquea; la tarea avisa. Con un legal vuelve a ser obligatoria. Es la misma cuenta
+  // que usa el servidor (faltaCortinilla); si no se puede contar, se exige.
+  const sinCortinilla = requiereCortinilla(plantilla) && !cortinillaTexto.trim();
+  const clienteSinLegales = sinCortinilla && !!dueño?.client_id
+    && (await legalesDelCliente(db, dueño.client_id).catch(() => 1)) === 0;
+  const faltaLegal = sinCortinilla && !clienteSinLegales;
+  // Segunda pastilla de «Tipo de contenido»: el Formato fuera de DiDi (varianteDeTarea).
+  const varianteTarea = dueño?.client_id
+    ? await varianteDeTarea(db, dueño.client_id, idea.formato_code).catch(() => undefined)
+    : undefined;
 
   // Phase B — legal sugerido para este guión (determinista, por marca). Se computa
   // sobre el guión GUARDADO (la fuente legalmente relevante); el humano confirma.
@@ -702,6 +714,13 @@ export default async function TareaPage({
             />
           )}
 
+          {clienteSinLegales && esEquipo && !soloLectura && (
+            <p className="flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_10%,transparent)] px-2.5 py-1.5 text-xs text-foreground">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-status-warning" />
+              {MSG_SIN_LEGALES_CLIENTE}
+            </p>
+          )}
+
           {soloLectura && (
             <p className="flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground">
               <Lock className="size-3.5 shrink-0" />
@@ -739,6 +758,7 @@ export default async function TareaPage({
             detalles={{
               tipoAsset: idea.tipo_asset,
               formato: idea.formato_code,
+              variante: varianteTarea,
               plataformas: idea.plataformas ?? [],
               tamanos: idea.tamanos ?? [],
               duracion: idea.duracion ?? [],

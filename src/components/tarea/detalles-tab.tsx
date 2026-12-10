@@ -20,6 +20,7 @@ export function DetallesTab({
   ideaId,
   tipoAsset,
   formato,
+  variante: varianteCliente,
   plataformas,
   tamanos,
   duracion,
@@ -32,6 +33,8 @@ export function DetallesTab({
   ideaId: string;
   tipoAsset: string | null;
   formato?: string | null;
+  /** Segunda pastilla de «Tipo de contenido»; undefined = la regla de DiDi (Real Person / Animado). */
+  variante?: string | null;
   plataformas: string[];
   tamanos: string[];
   duracion: string[];
@@ -50,8 +53,14 @@ export function DetallesTab({
   // Tipo de contenido como en el mockup: media + variante en dos pastillas. Copies no
   // es ni imagen ni video — se etiqueta como "Copies" y no lleva variante ni duración.
   const media = plantilla === "copies" ? "Copies" : plantilla === "estatico" ? "Imagen" : "Video";
+  // DiDi (varianteCliente undefined): Real Person / Animado. Otro cliente: su Formato (Stock,
+  // Ilustración) en video e imagen, porque «Animado» es la palabra de DiDi para Normal.
   const variante =
-    plantilla === "guion" ? (varianteGuion(tipoAsset) === "real" ? "Real Person" : "Animado") : null;
+    plantilla === "copies"
+      ? null
+      : varianteCliente !== undefined
+        ? varianteCliente
+        : plantilla === "guion" ? (varianteGuion(tipoAsset) === "real" ? "Real Person" : "Animado") : null;
   // Junto a "Real Person": quién lo produce, In-house o UGC (pedido del equipo, 2026-11-05).
   // Se ve en Modo Lectura y Modo Edición; el portal del cliente no pasa `formato`.
   const produccion = variante === "Real Person" ? etiquetaProduccion(formato) : null;

@@ -96,18 +96,45 @@ export function filtroBundle(
 }
 
 /**
+ * Código de idea con el NÚMERO como número: A1, A2 … A9, A10 (no A1, A10, A2 como texto).
+ * Sin código → al final. Lo usan el card de /briefs, las flechas de la tarea y el portal.
+ * (Pedro 2026-12-10: el brief de 17 tareas salía A1, A10…A17, A2…)
+ */
+export function compararCodigoIdea(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a.localeCompare(b, "en", { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+/**
+ * Los paquetes en el orden de entrega: primero el de fecha de entrega más cercana, los
+ * que aún no tienen fecha al final, y a igual fecha por nombre. (Pedro 2026-12-10)
+ */
+export function compararPaquetes(
+  x: { nombre: string; fechaEntrega?: string | null },
+  y: { nombre: string; fechaEntrega?: string | null },
+): number {
+  const fx = x.fechaEntrega ?? null;
+  const fy = y.fechaEntrega ?? null;
+  if (fx !== fy) {
+    if (fx === null) return 1;
+    if (fy === null) return -1;
+    return fx < fy ? -1 : 1;
+  }
+  return x.nombre.localeCompare(y.nombre);
+}
+
+/**
  * El orden del bundle, como comparador ÚNICO.
- * Por código de idea (A1, A2, B1…) y con desempate por id: sin el desempate,
+ * Por código de idea (A1, A2 … A10, B1…) y con desempate por id: sin el desempate,
  * dos tareas sin código harían que las flechas saltaran de orden entre cargas.
  */
 export function compararBundle(
   a: Pick<BundleTask, "code" | "id">,
   b: Pick<BundleTask, "code" | "id">,
 ): number {
-  const ca = a.code ?? "￿"; // sin código → al final
-  const cb = b.code ?? "￿";
-  if (ca !== cb) return ca < cb ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return compararCodigoIdea(a.code, b.code) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 export type Bundle = {
@@ -235,7 +262,7 @@ export function desgloseDeBundle(tasks: Pick<BundleTask, "track">[]): string {
  */
 export function ordenDeTarjeta<T extends { paquete_id: string | null }>(
   tasks: T[],
-  paquetes: { id: string; nombre: string }[],
+  paquetes: { id: string; nombre: string; fechaEntrega?: string | null }[],
 ): T[] {
   return gruposPorPaquete(tasks, paquetes).flatMap((g) => g.tasks);
 }
@@ -246,20 +273,21 @@ export const BUNDLE_SELECT =
 
 /**
  * Las tareas de un bundle agrupadas por paquete, en el orden en que se muestran: paquetes
- * por nombre, y "Sin paquete" al final. Cada grupo conserva el orden del bundle.
+ * por fecha de entrega y luego nombre (compararPaquetes), y "Sin paquete" al final. Cada
+ * grupo conserva el orden del bundle (A1, A2 … por número).
  */
 export function gruposPorPaquete<T extends { paquete_id: string | null }>(
   tasks: T[],
-  paquetes: { id: string; nombre: string }[],
+  paquetes: { id: string; nombre: string; fechaEntrega?: string | null }[],
 ): { paqueteId: string | null; tasks: T[] }[] {
-  const porId = new Map(paquetes.map((p) => [p.id, p.nombre]));
+  const porId = new Map(paquetes.map((p) => [p.id, p]));
   const grupos = new Map<string | null, T[]>();
   for (const t of tasks) {
     const k = t.paquete_id && porId.has(t.paquete_id) ? t.paquete_id : null;
     (grupos.get(k) ?? grupos.set(k, []).get(k)!).push(t);
   }
   return [...grupos.entries()]
-    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : porId.get(a)!.localeCompare(porId.get(b)!)))
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : compararPaquetes(porId.get(a)!, porId.get(b)!)))
     .map(([paqueteId, ts]) => ({ paqueteId, tasks: ts }));
 }
 

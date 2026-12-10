@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { supabaseAdmin } from "@/lib/supabase-admin";
+import { legalesDelCliente } from "@/lib/cortinilla";
 import {
   LISTAS,
   limpiarFormula,
@@ -108,13 +109,12 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
   // client_id null a propósito (hue-actions.ts: aislamiento por marca), por eso el «o».
   // Legales = textos «legal» de la Biblioteca, que siempre van por marca (crearSnippet).
   const filtro = marcaIds.length ? `client_id.eq.${cliente.id},marca_id.in.(${marcaIds.join(",")})` : `client_id.eq.${cliente.id}`;
-  const [hue, leg] = await Promise.all([
+  // Legales: la MISMA cuenta que decide si la cortinilla es obligatoria (lib/cortinilla).
+  const [hue, nLegales] = await Promise.all([
     db.from("hue_instructions").select("id", { count: "exact", head: true }).or(filtro),
-    marcaIds.length
-      ? db.from("snippets").select("id", { count: "exact", head: true }).eq("kind", "legal").in("marca_id", marcaIds)
-      : Promise.resolve({ count: 0, error: null }),
+    legalesDelCliente(db, cliente.id),
   ]);
-  if (hue.error ?? leg.error) throw new Error(`No se pudieron contar reglas y legales: ${(hue.error ?? leg.error)!.message}`);
+  if (hue.error) throw new Error(`No se pudieron contar las reglas: ${hue.error.message}`);
 
   const a = (aj.data ?? {}) as {
     prefijo_brief?: string | null; zona_horaria?: string; usa_hoja?: boolean;
@@ -186,7 +186,7 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     equipo,
     candidatos: personas.map((p) => ({ id: p.id, nombre: p.name, esLeadDeRol: p.role === "lead" })),
     reglasHue: hue.count ?? 0,
-    legales: leg.count ?? 0,
+    legales: nLegales,
     sugerencias,
   };
 }

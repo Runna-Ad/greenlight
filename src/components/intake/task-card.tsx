@@ -15,7 +15,7 @@ import {
   type DivisionForm,
   type FormularioCliente,
 } from "@/lib/formulario-cliente";
-import { camposLlenos, combosDeTarjeta, nombresDeTarjeta, type TaskDraft } from "@/lib/intake-crear";
+import { aCodigoCon, camposLlenos, combosDeTarjeta, nombresDeTarjeta, vocabDelBrief, type TaskDraft } from "@/lib/intake-crear";
 import { puedeSerAsignado } from "@/lib/roles";
 
 type ChipKey =
@@ -78,13 +78,14 @@ export function TaskCard({
   const combos = combosDeTarjeta(task, form.reglas);
   // La fórmula del cliente decide los nombres y qué campos de identidad se piden.
   const formula = formulaDe(form);
-  const nombres = nombresDeTarjeta(task, mes, form.reglas, formula);
-  const pideIdea = formula.includes("idea");
-  const pideVersion = formula.includes("version");
   const divId = division?.id ?? null;
   // Hasta la fase 5 quién es asignable sale de Real/Normal (la página sólo dibuja
   // el formulario para divisiones que lo tienen).
   const track = division?.track as Track;
+  // Género y Formato con el CÓDIGO de la lista, igual que lo que guarda el servidor.
+  const nombres = nombresDeTarjeta(task, mes, form.reglas, formula, aCodigoCon(vocabDelBrief(form.listas, divId, track), track));
+  const pideIdea = formula.includes("idea");
+  const pideVersion = formula.includes("version");
   const plataformas = entradasUnicas(form, "plataforma", divId);
   const titulo = task.numIdea.trim() || `Tarea ${index + 1}`;
   const hasProblem = (blocked && blocked.length > 0) || ideaRepetida || nombreRepetido;

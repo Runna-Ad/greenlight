@@ -96,6 +96,7 @@ function CuerpoTarea({ t, colorCliente }: { t: TareaPortal; colorCliente?: strin
       soloLectura={true}
       detalles={{
         tipoAsset: t.tipoAsset,
+        variante: t.variante,
         plataformas: t.plataformas,
         tamanos: t.tamanos,
         duracion: t.duracion,

@@ -4489,5 +4489,55 @@ console.log("\n▶ 0114 — Fórmula de nombre por cliente");
   await db.query(`delete from produccion.clients where id=$1`, [CL]);
 }
 
+// ── 0116: el brief del formulario marca al lead y pone el paquete (prueba de Quiksilver) ──
+console.log("\n▶ 0116 — Lead y paquete del Nuevo brief");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const LEAD = await scalar(`insert into produccion.track_members (track,name,color,role) values ('normal','Lead0116','#775cbf','lead') returning id`);
+  const ESP = await scalar(`insert into produccion.track_members (track,name,color,role) values ('normal','Esp0116','#775cbf','creative') returning id`);
+  const tarea = (letra, extra = {}) => ({
+    family_letter: letra, variant_number: 1, naming_base: `OLA${letra}`, naming_kind: "normal", tipo_asset: "Normal Video",
+    plataformas: ["TT"], tamanos: ["9:16"], duracion: ["15-30s"], concepto: "0116",
+    member_ids: [ESP, LEAD], lead_id: LEAD,
+    assets: [{ tamano_code: "9:16", plataforma_code: "TT", duracion_code: "15-30s" }], ...extra,
+  });
+  const crear = async (extra) => {
+    const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({
+      client_id: DIDI, code: "DIDI-0116", title: "Titulo 0116", track: "normal", mes_code: "JAN27",
+      tasks: [tarea("A"), tarea("B", { lead_id: null })], ...extra })])).rows[0].out;
+    return typeof r === "string" ? JSON.parse(r) : r;
+  };
+  const r1 = await crear({ brief_date: "2026-12-10", paquete_nombre: "Social Enero" });
+  const leads = await q(`select i.code, ia.member_id, ia.es_lead from produccion.idea_assignments ia
+    join produccion.ideas i on i.id=ia.idea_id where i.brief_id=$1 order by i.code, ia.es_lead desc`, [r1.brief_id]);
+  eq("A: el lead queda marcado y sólo él", leads.filter((x) => x.code === "A1" && x.es_lead).map((x) => x.member_id).join(","), LEAD);
+  eq("A: el especialista no es lead", leads.filter((x) => x.code === "A1" && !x.es_lead).map((x) => x.member_id).join(","), ESP);
+  eq("B sin lead_id: nadie queda como lead (como antes)", leads.filter((x) => x.code === "B1" && x.es_lead).length, 0);
+  const paq = await q(`select p.nombre, p.brief_date::text f, count(i.*)::int n from produccion.paquetes p
+    join produccion.ideas i on i.paquete_id=p.id where i.brief_id=$1 group by p.nombre, p.brief_date`, [r1.brief_id]);
+  eq("las tareas quedan en el paquete del Brief Name, con la fecha", JSON.stringify(paq), JSON.stringify([{ nombre: "Social Enero", f: "2026-12-10", n: 2 }]));
+  eq("el brief guarda su fecha", await scalar(`select brief_date::text from produccion.briefs where id=$1`, [r1.brief_id]), "2026-12-10");
+  // Otro brief el mismo día con el mismo nombre (escrito distinto) entra al MISMO paquete, como el import.
+  const r2 = await crear({ code: "DIDI-0116-B", brief_date: "2026-12-10", paquete_nombre: " social  enero " });
+  eq("mismo día y misma clave → mismo paquete",
+    await scalar(`select count(distinct paquete_id)::int from produccion.ideas where brief_id = any($1::uuid[])`, [[r1.brief_id, r2.brief_id]]), 1);
+  // Payload viejo: ni paquete ni fecha, ni lead (lo de antes sigue igual).
+  const r3 = await crear({ code: "DIDI-0116-C" });
+  eq("sin paquete_nombre: sin paquete", await scalar(`select count(*)::int from produccion.ideas where brief_id=$1 and paquete_id is not null`, [r3.brief_id]), 0);
+  // Un lead_id que no está entre los asignados no marca a nadie.
+  const r4 = await crear({ code: "DIDI-0116-D", tasks: [tarea("A", { member_ids: [ESP] })] });
+  eq("lead_id fuera de member_ids: nadie es lead",
+    await scalar(`select count(*)::int from produccion.idea_assignments ia join produccion.ideas i on i.id=ia.idea_id where i.brief_id=$1 and ia.es_lead`, [r4.brief_id]), 0);
+
+  const bs = [r1, r2, r3, r4].map((r) => r.brief_id);
+  await db.query(`delete from produccion.idea_assignments where idea_id in (select id from produccion.ideas where brief_id = any($1::uuid[]))`, [bs]);
+  await db.query(`delete from produccion.assets where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.ideas where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.idea_families where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.paquetes where client_id=$1 and brief_date='2026-12-10'`, [DIDI]);
+  await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[LEAD, ESP]]);
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);

@@ -7,9 +7,10 @@ import type { RefVista } from "@/components/tarea/referencias-plano";
 import type { TemaRow } from "@/components/tarea/documento-copies";
 import { estadoDeTimestamps, equipoEscribioUltimo, type Correccion } from "@/lib/correcciones";
 import { ESTADOS_PORTAL, estadoBriefPanel } from "@/lib/portal-bucket";
-import type { PaqueteEquipo } from "@/lib/bundle";
+import { compararCodigoIdea, compararPaquetes, type PaqueteEquipo } from "@/lib/bundle";
 import { cargarPaquetes } from "@/lib/paquetes-data";
 import { agruparBriefsPortal } from "@/lib/portal-grupos";
+import { varianteDeTarea } from "@/lib/formulario-cliente-db";
 import { novedadDe } from "@/lib/archivo-novedad";
 import { fechaDelBrief, paqueteParaCliente, entregaDePaquete, conteoPaquete, piezasDeFila, ddmm, type PaquetePortal } from "@/lib/paquetes";
 import { idDeUnidad } from "@/lib/portal-paquetes";
@@ -152,10 +153,14 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
   const marcaById = new Map(
     ((marcas ?? []) as { id: string; name: string; logo_url: string | null }[]).map((m) => [m.id, m]),
   );
+  // Sin logo de la empresa, el de su marca si sólo hay UNA con logo (Quiksilver: la empresa
+  // no tiene logo y su marca sí; antes el portal enseñaba «QU»). Con varias no se adivina.
+  const conLogo = [...marcaById.values()].filter((m) => m.logo_url);
+  const logoCliente = cli.logo_url ?? (conLogo.length === 1 ? conLogo[0].logo_url : null);
   const briefIds = briefRows.map((b) => b.id);
   if (!briefIds.length) {
     return {
-      cliente: { name: cli.name, slug: cli.slug, logoUrl: cli.logo_url, brandColor: cli.brand_color ?? "#775cbf" },
+      cliente: { name: cli.name, slug: cli.slug, logoUrl: logoCliente, brandColor: cli.brand_color ?? "#775cbf" },
       briefs: [],
       archivadas: [],
       marcas: [],
@@ -300,7 +305,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
   // Juntar dos pestañas mezcla dos listas ordenadas por código: se reordena dentro del brief.
   // Real y Normal numeran igual (A1, A2…): a mismo código va primero Real, luego por nombre.
   for (const ts of porBrief.values()) ts.sort((a, b) =>
-    (a.code ?? "￿").localeCompare(b.code ?? "￿") || (a.track ?? "").localeCompare(b.track ?? "") * -1 ||
+    compararCodigoIdea(a.code ?? null, b.code ?? null) || (a.track ?? "").localeCompare(b.track ?? "") * -1 ||
     (a.naming ?? "").localeCompare(b.naming ?? "") || a.id.localeCompare(b.id));
 
   // Sólo briefs CON tareas enviadas; los de más tareas primero.
@@ -375,7 +380,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
       ...produccion.filter((p) => p.briefId === b.id).map((p) => p.paqueteId),
     ].filter((x): x is string => !!x));
     b.paquetes = [...ids].map((id) => paquetes.get(id)).filter((p): p is PaqueteEquipo => !!p)
-      .sort((x, y) => x.nombre.localeCompare(y.nombre))
+      .sort(compararPaquetes)
       .map(paqueteParaCliente);
     // La fecha del brief sale sólo de las fechas que el cliente puede ver: si el paquete con
     // la fecha más lejana se entregó tarde, su fecha no se cuela por el encabezado del brief.
@@ -396,7 +401,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
     .sort((a, b) => (b.greenlitAt ?? "").localeCompare(a.greenlitAt ?? ""));
 
   return {
-    cliente: { name: cli.name, slug: cli.slug, logoUrl: cli.logo_url, brandColor: cli.brand_color ?? "#775cbf" },
+    cliente: { name: cli.name, slug: cli.slug, logoUrl: logoCliente, brandColor: cli.brand_color ?? "#775cbf" },
     briefs: conTareas,
     archivadas,
     marcas: marcasResumen,
@@ -412,6 +417,8 @@ export type TareaPortal = {
   naming: string | null;
   status: AssetStatus;
   tipoAsset: string | null;
+  /** Segunda pastilla de «Tipo de contenido» (varianteDeTarea); undefined = regla de DiDi. */
+  variante?: string | null;
   /** Qué plantilla es la tarea — el portal ramifica el documento (guion/estatico usan
    *  DocumentoTarea; copies usa DocumentoCopies en modo lectura). */
   plantilla: Plantilla;
@@ -477,7 +484,7 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
   const { data: idea } = await db
     .from("ideas")
     .select(
-      "id, naming_base, status, tipo_asset, concepto, trend, plataformas, tamanos, duracion, nota_guion, legales_libres, entrega_url, marca_id, brief_id, published_at, deleted_at",
+      "id, naming_base, status, tipo_asset, formato_code, concepto, trend, plataformas, tamanos, duracion, nota_guion, legales_libres, entrega_url, marca_id, brief_id, published_at, deleted_at",
     )
     .eq("id", ideaId)
     .maybeSingle<{
@@ -485,6 +492,7 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
       naming_base: string | null;
       status: AssetStatus;
       tipo_asset: string | null;
+      formato_code: string | null;
       concepto: string | null;
       trend: string | null;
       plataformas: string[] | null;
@@ -690,6 +698,8 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
     naming: idea.naming_base,
     status: idea.status,
     tipoAsset: idea.tipo_asset,
+    // Fuera de DiDi, el Formato en lugar de «Animado» (mismo cálculo que la página de tarea).
+    variante: await varianteDeTarea(db, brief.client_id, idea.formato_code).catch(() => undefined),
     plantilla,
     esEstatico,
     legal,

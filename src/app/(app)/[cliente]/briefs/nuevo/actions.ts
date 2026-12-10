@@ -7,9 +7,10 @@ import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { despacharAvisos } from "@/lib/notif-dispatch";
 import { getCurrentUser } from "@/lib/identity";
 import { esDeProduccion } from "@/lib/produccion";
-import { canCreateBrief, puedeSerAsignado } from "@/lib/roles";
+import { canCreateBrief, puedeSerAsignado, puedeSerLead } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
 import { mesToken } from "@/lib/mes-token";
+import { hoyMexico } from "@/lib/talentos";
 import { sendEmail, hasEmail } from "@/lib/email";
 import { htmlFor, textFor } from "@/lib/email-template";
 import {
@@ -20,6 +21,8 @@ import {
   idsIdeaRepetida,
   idsNombreRepetido,
   nombresDeTarjeta,
+  vocabDelBrief,
+  aCodigoCon,
   type CrearBriefInput,
   type TaskPayload,
 } from "@/lib/intake-crear";
@@ -132,9 +135,8 @@ export async function crearBrief(
 
   // label → code (Género, Formato) con las listas de ESTE cliente: las de la división
   // elegida y las de todas. Mismas filas que dibujó el formulario.
-  const V = form.listas
-    .filter((e) => e.divisionId === null || e.divisionId === division.id)
-    .map((e) => ({ set: e.set, code: e.code, label_es: e.label, track: e.divisionId ? track : "both" }));
+  const V = vocabDelBrief(form.listas, division.id, track);
+  const aCodigo = aCodigoCon(V, track);
 
   // Personas asignables a ESTE track — decidido por `puedeSerAsignado` (lib/roles), la
   // MISMA regla que el picker del builder, el tablero y `asignarTarea`. Antes se filtraba
@@ -146,6 +148,13 @@ export async function crearBrief(
     ((memberRows ?? []) as { id: string; name: string; track: Track | null; tracks: Track[] | null; role: string; active: boolean; rama: string | null }[])
       .filter((m) => puedeSerAsignado(m, track))
       .map((m) => [fold(m.name), m.id]),
+  );
+  // Quién puede quedar como LEAD de una tarea (la misma regla que el tablero): rol Lead
+  // primero, admin/master después. 0116 marca a uno por tarea (elegirLead).
+  const rangoLead = new Map<string, number>(
+    ((memberRows ?? []) as { id: string; track: Track | null; tracks: Track[] | null; role: string; active: boolean; rama: string | null }[])
+      .filter((m) => puedeSerLead(m, track))
+      .map((m) => [m.id, m.role === "lead" ? 1 : 2]),
   );
 
   // ── Fail-safe: personas nombradas en la asignación que NO están en el pool ──
@@ -202,18 +211,18 @@ export async function crearBrief(
     (marcaRows ?? []).map((m) => [fold(m.name), m.id as string]),
   );
 
-  const resuelto = { vocab: V, memberIdPorNombre, marcaIdPorNombre, reglas: form.reglas };
+  const resuelto = { vocab: V, memberIdPorNombre, marcaIdPorNombre, reglas: form.reglas, rangoLead };
 
   // ── Gate por tarea + validación de identidad, ANTES de crear nada ──
   const repetidas = idsIdeaRepetida(tasks);
-  const nombreRepetido = idsNombreRepetido(tasks, header.mes, form.reglas, formula);
+  const nombreRepetido = idsNombreRepetido(tasks, header.mes, form.reglas, formula, aCodigo);
   // Sin # Idea en la fórmula, un brief nuevo puede repetir el nombre de un archivo de OTRO
   // brief del cliente (la base no lo impide). Se revisa contra lo ya guardado, Papelera incluida
   // (una tarea restaurada volvería con el mismo nombre). Con # Idea (DiDi) no hace falta.
   let yaUsados = new Set<string>();
   if (!formula.includes("idea")) {
     try {
-      yaUsados = await nombresYaUsados(db, client.id, tasks.flatMap((t) => nombresDeTarjeta(t, header.mes, form.reglas, formula)));
+      yaUsados = await nombresYaUsados(db, client.id, tasks.flatMap((t) => nombresDeTarjeta(t, header.mes, form.reglas, formula, aCodigo)));
     } catch (e) {
       res.errors.push(e instanceof Error ? e.message : "No se pudieron revisar los nombres de archivo.");
       return res;
@@ -232,7 +241,7 @@ export async function crearBrief(
     const problemas: string[] = [...missing];
     if (repetidas.has(t.id)) problemas.push("# Idea repetido");
     if (nombreRepetido.has(t.id)) problemas.push("Nombre de archivo repetido");
-    if (nombresDeTarjeta(t, header.mes, form.reglas, formula).some((n) => yaUsados.has(n))) {
+    if (nombresDeTarjeta(t, header.mes, form.reglas, formula, aCodigo).some((n) => yaUsados.has(n))) {
       problemas.push("Nombre de archivo que ya existe en otro brief (cambia el Naming)");
     }
 
@@ -259,6 +268,10 @@ export async function crearBrief(
     track,
     division_id: division.id || null, // SIN_DIVISION: el cliente no tiene divisiones
     mes_code: mesTok,
+    // 0116: el brief lleva fecha (hoy en México) y sus tareas un paquete: el Brief Name
+    // (en DiDi es el «Package Name» del sheet) o, si viene vacío, el título.
+    brief_date: hoyMexico(),
+    paquete_nombre: header.briefName.trim() || header.title.trim(),
     created_by: u.userId,
     tasks: payloadTasks,
   };

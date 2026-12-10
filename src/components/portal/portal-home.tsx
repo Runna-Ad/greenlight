@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { compararCodigoIdea } from "@/lib/bundle";
 import { Flame, ArrowRight, Eye, RefreshCw, CheckCircle2, CheckCheck, ChevronDown, Archive, MessageSquare, Package, CalendarDays } from "lucide-react";
 import type { PortalBrief, PortalTarea, PortalMarca } from "@/app/(app)/[cliente]/portal/portal-data";
 import type { AssetStatus } from "@/lib/brand";
@@ -434,7 +435,7 @@ function PaqueteCard({ c }: { c: Tarjeta }) {
     filas: [
       ...c.ts.filter((t) => equipoDe(t.track) === e.k).map((t) => ({ id: t.id, code: t.code, tipo: t.tipoAsset, nombre: nombreTarea(t), piezas: t.piezas, t })),
       ...c.prod.filter((p) => equipoDe(p.track) === e.k).map((p) => ({ id: p.id, code: p.code, tipo: p.tipoAsset, nombre: p.naming ?? p.code ?? "Idea", piezas: p.piezas, t: null })),
-    ].sort((a, b) => (a.code ?? "￿").localeCompare(b.code ?? "￿") || a.nombre.localeCompare(b.nombre)),
+    ].sort((a, b) => compararCodigoIdea(a.code ?? null, b.code ?? null) || a.nombre.localeCompare(b.nombre)),
   })).filter((e) => e.filas.length);
 
   const titulo = (

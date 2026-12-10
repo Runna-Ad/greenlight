@@ -52,6 +52,29 @@ export function labelToCode(
   return match?.code ?? label;
 }
 
+type FilaVocab = { set: string; code: string; label_es: string; track: string };
+
+/**
+ * Las listas del cliente que valen para un brief: las de la división elegida y las de
+ * todas. UNA fuente para el servidor (lo que se guarda) y para la vista previa del
+ * formulario (lo que se ve), para que el nombre de archivo no diga ILUSTRACIN en
+ * pantalla y ILLUS en la base (prueba de Quiksilver, 2026-12-10).
+ */
+export function vocabDelBrief(
+  listas: { set: string; code: string; label: string; divisionId: string | null }[],
+  divisionId: string | null,
+  track: string,
+): FilaVocab[] {
+  return listas
+    .filter((e) => e.divisionId === null || e.divisionId === divisionId)
+    .map((e) => ({ set: e.set, code: e.code, label_es: e.label, track: e.divisionId ? track : "both" }));
+}
+
+/** Etiqueta → código como lo guarda el servidor (Género, Formato). */
+export type ACodigo = (set: string, label: string) => string;
+export const aCodigoCon = (vocab: FilaVocab[], track: string): ACodigo =>
+  (set, label) => labelToCode(vocab, set, track, label);
+
 /** "A4" → {letter:"A", variant:4}.  "B" → {letter:"B", variant:1}. */
 export function splitIdeaCode(raw: string): { letter: string; variant: number } {
   const m = (raw || "").trim().match(/^([A-Za-z]+)\s*(\d*)$/);
@@ -236,11 +259,11 @@ export function ajustarPorFormula(tasks: TaskDraft[], formula: readonly string[]
  * aquí, como el # Idea repetido. Con la fórmula de DiDi no pasa (el # Idea ya es único).
  */
 export function idsNombreRepetido(
-  tasks: TaskDraft[], mes: string, reglas: ReglasTamano, formula: readonly string[],
+  tasks: TaskDraft[], mes: string, reglas: ReglasTamano, formula: readonly string[], aCodigo?: ACodigo,
 ): Set<string> {
   const duenos = new Map<string, string[]>();
   for (const t of tasks) {
-    for (const n of nombresDeTarjeta(t, mes, reglas, formula)) duenos.set(n, [...(duenos.get(n) ?? []), t.id]);
+    for (const n of nombresDeTarjeta(t, mes, reglas, formula, aCodigo)) duenos.set(n, [...(duenos.get(n) ?? []), t.id]);
   }
   const dup = new Set<string>();
   for (const ids of duenos.values()) if (ids.length > 1) ids.forEach((id) => dup.add(id));
@@ -250,7 +273,10 @@ export function idsNombreRepetido(
 /** Los nombres de archivo que se verán/crearán para una tarjeta (para el preview), con la fórmula del cliente. */
 export function nombresDeTarjeta(
   t: TaskDraft, mes: string, reglas: ReglasTamano, formula: readonly string[] = ORDEN_DIDI,
+  /** Sin él, Género y Formato van como etiqueta (pruebas viejas); el formulario y el servidor lo pasan. */
+  aCodigo?: ACodigo,
 ): string[] {
+  const cod = (set: string, label: string) => (aCodigo ? aCodigo(set, label) : label);
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
@@ -262,8 +288,8 @@ export function nombresDeTarjeta(
       base: t.naming,
       tamano: c.tamano_code,
       duracion: c.duracion_code,
-      genero: first(t.genero),
-      formato: first(t.formato),
+      genero: cod("genero", first(t.genero)),
+      formato: cod("formato", first(t.formato)),
       idea: t.numIdea,
       plataforma: c.plataforma_code,
       version,
@@ -296,17 +322,37 @@ export type TaskPayload = {
   peloteo_raw: string | null;
   trend: string | null;
   member_ids: string[];
+  /** El lead de la tarea (uno de member_ids) o null. 0116 lo marca con es_lead. */
+  lead_id: string | null;
   assets: AssetCombo[];
 };
 
 type Resuelto = {
   vocab: { set: string; code: string; label_es: string; track: string }[];
   memberIdPorNombre: Map<string, string>; // fold(name) → id (ya filtrado por track)
+  /** Quién puede ser lead de la tarea: 1 = rol Lead, 2 = admin/master (globales). Sin entrada = especialista. */
+  rangoLead?: Map<string, number>;
   marcaIdPorNombre: Map<string, string>; // fold(name) → id
   reglas: ReglasTamano; // tabla tamaño↔plataforma del cliente
 };
 
 const nn = (s: string): string | null => (s.trim() ? s.trim() : null);
+
+/**
+ * El lead de la tarea entre los elegidos en «Asignación»: el primero con rol Lead; si no
+ * hay, el primer admin/master. Los demás quedan como especialistas. Es la regla de un lead
+ * por tarea del tablero (rpc_set_assignees); el import del sheet toma el lead de su columna.
+ */
+export function elegirLead(memberIds: string[], rango: Map<string, number> | undefined): string | null {
+  if (!rango) return null;
+  let mejor: string | null = null;
+  let mejorRango = Infinity;
+  for (const id of memberIds) {
+    const r = rango.get(id);
+    if (r !== undefined && r < mejorRango) { mejor = id; mejorRango = r; }
+  }
+  return mejor;
+}
 
 /** Un borrador → la tarea resuelta que entiende el RPC. */
 export function construirTarea(t: TaskDraft, track: Track, r: Resuelto): TaskPayload {
@@ -338,6 +384,7 @@ export function construirTarea(t: TaskDraft, track: Track, r: Resuelto): TaskPay
     peloteo_raw: nn(t.peloteo),
     trend: nn(t.referencias),
     member_ids: memberIds,
+    lead_id: elegirLead(memberIds, r.rangoLead),
     assets: combosDeTarjeta(t, r.reglas),
   };
 }

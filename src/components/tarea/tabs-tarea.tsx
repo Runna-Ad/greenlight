@@ -13,6 +13,8 @@ type DetallesProps = {
   tipoAsset: string | null;
   /** IN-HOUSE / UGC (sólo Real Person). Sólo lo pasa la vista del equipo. */
   formato?: string | null;
+  /** Segunda pastilla de «Tipo de contenido». undefined = la regla de DiDi (Real Person / Animado). */
+  variante?: string | null;
   plataformas: string[];
   tamanos: string[];
   duracion: string[];
@@ -91,6 +93,7 @@ export function TabsTarea({
             ideaId={ideaId}
             tipoAsset={detalles.tipoAsset}
             formato={detalles.formato}
+            variante={detalles.variante}
             plataformas={detalles.plataformas}
             tamanos={detalles.tamanos}
             duracion={detalles.duracion}

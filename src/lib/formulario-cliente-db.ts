@@ -74,3 +74,26 @@ export async function leerFormularioCliente(db: Db, clientId: string): Promise<F
     formula: (() => { const f = limpiarFormula(aj?.formula_nombre); return f.length ? f : null; })(),
   };
 }
+
+/**
+ * La segunda pastilla de «Tipo de contenido» de una tarea (junto a Video/Imagen).
+ *
+ * DiDi: undefined → la pestaña decide como siempre (Real Person / Animado, que es lo que
+ * significan Real y Normal en DiDi). Otro cliente: el FORMATO elegido en el brief (Stock,
+ * Ilustración), con la etiqueta de su lista; null si no tiene. (Pedro 2026-12-10: en
+ * Quiksilver «Animado» no quería decir nada.)
+ */
+export async function varianteDeTarea(
+  db: ReturnType<typeof supabaseAdmin>,
+  clientId: string,
+  formatoCode: string | null,
+): Promise<string | null | undefined> {
+  const { count, error } = await db.from("divisiones").select("id", { count: "exact", head: true })
+    .eq("client_id", clientId).not("legacy_track", "is", null);
+  if (error || (count ?? 0) > 0) return undefined; // DiDi (o no se pudo saber): como siempre
+  if (!formatoCode) return null;
+  const { data } = await db.from("vocab_terms").select("label_es")
+    .eq("client_id", clientId).eq("set", "formato").eq("code", formatoCode)
+    .limit(1).maybeSingle<{ label_es: string | null }>();
+  return data?.label_es?.trim() || formatoCode;
+}

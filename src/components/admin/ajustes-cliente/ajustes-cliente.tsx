@@ -193,7 +193,7 @@ function Divisiones({ d }: { d: AjustesCliente }) {
     >
       {d.divisiones.length === 0 && (
         <p className="mb-3 text-sm text-muted-foreground">
-          Sin divisiones: todos sus briefs van juntos. Por ahora sus tareas las ve y recibe el equipo Normal (lead y especialistas de Normal), hasta que el equipo de cada cliente mande.
+          Sin divisiones: todos sus briefs van juntos y los trabaja el equipo Normal de Rünna (su lead y sus especialistas). Normal y Real son los equipos de servicio de Rünna, compartidos entre clientes.
         </p>
       )}
       <ul className="divide-y divide-border/60">
@@ -252,7 +252,7 @@ function FilaDivision({
       {cambiado && <Button size="sm" disabled={pendiente || !nombre.trim()} onClick={guardar}>Guardar</Button>}
       <span className="font-mono text-[11px] text-muted-foreground" title="Va en el código del brief; no cambia">{x.slug.toUpperCase()}</span>
       {x.legacy ? (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Real y Normal de DiDi se quedan como están hasta que el equipo por cliente esté activo">
+        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Las divisiones Real y Normal de DiDi son fijas: las trabajan los equipos Real y Normal de Rünna">
           <Lock className="size-3" aria-hidden /> {x.entraProduccion ? "Entra a Producción" : "No entra a Producción"}
         </span>
       ) : (

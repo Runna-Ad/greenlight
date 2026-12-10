@@ -24,8 +24,8 @@ export function Equipo({ d }: { d: AjustesCliente }) {
       titulo="Equipo"
       ayuda={
         d.esDidi
-          ? "El equipo de DiDi se sigue editando en Admin › Equipo (Real/Normal) hasta que se active el equipo por cliente."
-          : "Quién trabaja este cliente: del cliente entero o de una división, como lead o como creativo. Aún no cambia quién ve las tareas: queda guardado para cuando se active."
+          ? "DiDi lo trabajan los equipos Real y Normal de Rünna; se editan en Admin › Equipo."
+          : "Quién lleva este cliente: del cliente entero o de una división, como lead o como creativo. Las tareas las ve y recibe el equipo de Rünna de su servicio (Normal o Real); esta lista no cambia eso."
       }
     >
       {d.equipo.length === 0 && <p className="text-sm text-muted-foreground">Nadie todavía.</p>}

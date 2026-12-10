@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { divisionesConBrief, ejemplo, formulaDe, unirConO, type FormularioCliente } from "@/lib/formulario-cliente";
 import {
+  aCodigoCon,
   ajustarPorFormula,
   combosDeTarjeta,
   faltantesDraft,
@@ -25,6 +26,7 @@ import {
   nextVariantForLetter,
   splitIdeaCode,
   tarjetaEnBlanco,
+  vocabDelBrief,
   type BriefHeader,
   type TaskDraft,
 } from "@/lib/intake-crear";
@@ -83,9 +85,15 @@ export function BriefBuilder({
   const efectivas = useMemo(() => ajustarPorFormula(tasks, formula), [tasks, formula]);
 
   // ── validación en vivo (mismo gate que el servidor, para bloquear el botón) ──
+  // Género y Formato van con el código de la lista, como en el servidor (no la etiqueta).
+  const divPreview = divisiones.find((d) => d.id === header.divisionId) ?? null;
+  const aCodigo = useMemo(
+    () => aCodigoCon(vocabDelBrief(form.listas, divPreview?.id ?? null, divPreview?.track ?? "normal"), divPreview?.track ?? "normal"),
+    [form.listas, divPreview],
+  );
   const problemas = useMemo(() => {
     const repetidas = idsIdeaRepetida(efectivas);
-    const nombreRepetido = idsNombreRepetido(efectivas, header.mes, form.reglas, formula);
+    const nombreRepetido = idsNombreRepetido(efectivas, header.mes, form.reglas, formula, aCodigo);
     const map = new Map<string, string[]>();
     for (const t of efectivas) {
       const m: string[] = [...faltantesDraft(t)];
@@ -94,7 +102,7 @@ export function BriefBuilder({
       if (m.length) map.set(t.id, m);
     }
     return map;
-  }, [efectivas, header.mes, form.reglas, formula]);
+  }, [efectivas, header.mes, form.reglas, formula, aCodigo]);
 
   const totalEntregables = useMemo(
     () => tasks.reduce((n, t) => n + combosDeTarjeta(t, form.reglas).length, 0),

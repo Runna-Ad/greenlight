@@ -10,6 +10,7 @@ import {
   BUNDLE_SELECT,
   agruparBundles,
   compararBundle,
+  compararPaquetes,
   filtroBundle,
   bundleEnCurso,
   juntarPorFecha,
@@ -43,9 +44,11 @@ export async function cargarBundle(
 
   const paqIds = [...new Set(visibles.map((t) => t.paquete_id).filter((x): x is string => !!x))];
   const { data: paqs } = paqIds.length
-    ? await db.from("paquetes").select("id, nombre").in("id", paqIds).returns<{ id: string; nombre: string }[]>()
+    ? await db.from("paquetes").select("id, nombre, fecha_entrega").in("id", paqIds)
+        .returns<{ id: string; nombre: string; fecha_entrega: string | null }[]>()
     : { data: [] };
-  return ordenDeTarjeta(visibles, paqs ?? []);
+  // Mismo orden que el card: paquetes por fecha de entrega, luego nombre (compararPaquetes).
+  return ordenDeTarjeta(visibles, (paqs ?? []).map((p) => ({ id: p.id, nombre: p.nombre, fechaEntrega: p.fecha_entrega })));
 }
 
 /** Las pestañas vivas del mismo brief (mismo cliente y misma fecha); sin fecha, sólo ella. */
@@ -169,7 +172,7 @@ export async function cargarBundles(
     const ids = new Set(b.tasks.map((t) => t.paquete_id).filter((x): x is string => !!x));
     b.briefUrl = b.brief_ids.map((id) => linkDe.get(id)).find((u) => !!u) ?? null;
     b.paquetes = [...ids].map((id) => paquetes.get(id)).filter((p): p is NonNullable<typeof p> => !!p)
-      .sort((x, y) => x.nombre.localeCompare(y.nombre));
+      .sort(compararPaquetes);
   }
   return bundles;
 }

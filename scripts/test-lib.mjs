@@ -814,6 +814,8 @@ ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")
   eq("vista previa con la fórmula de Quiksilver", n.join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
   eq("mes en blanco: sin token de mes (igual que el servidor)", nombresDeTarjeta(ajustarPorFormula([c3], FQS)[0], "  ", sinRegla, FQS).join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_RN");
   eq("mes con espacios se recorta", nombresDeTarjeta(ajustarPorFormula([c3], FQS)[0], " dec26 ", sinRegla, FQS).join(","), "MAR_9X16_15-30S_STOCK_VIDEO_TT_DEC26_RN");
+}
+
 // mesToken — el año del token de mes ya no es un "26" fijo (2026-12-09).
 // Regla de Pedro: el mes más cercano a hoy en CDMX, hasta 6 adelante o 5 atrás.
 {
@@ -2968,6 +2970,45 @@ console.log("\n▶ Admin Jr: el candado de sólo lectura");
   eq("sólo proveedor.ts llama a Gemini (con candado)", con(/generativelanguage\.googleapis\.com/).join(","), "src/lib/prisma/formatos/proveedor.ts");
   eq("sólo email.ts crea el envío de correo (con candado)", con(/createTransport\(/).join(","), "src/lib/email.ts");
   eq("sólo slack-api.ts llama a Slack (con candado)", con(/slack\.com\/api\//).join(","), "src/lib/slack-api.ts");
+}
+
+// ── Arreglos de la prueba del brief falso de Quiksilver (Pedro 2026-12-10) ──
+{
+  const B = await import("../src/lib/bundle.ts");
+  const IC = await import("../src/lib/intake-crear.ts");
+  // Orden por número: A1, A2 … A10 (antes A1, A10, A11 … A2).
+  const T = (id, code) => ({ id, code });
+  const codigos = ["A10", "A2", "A1", "A17", null, "B1", "A9"].map((c, i) => T(`t${i}`, c));
+  eq("A1, A2, A9, A10, A17, B1, sin código al final",
+    [...codigos].sort(B.compararBundle).map((t) => t.code ?? "∅").join(","), "A1,A2,A9,A10,A17,B1,∅");
+  // Paquetes: primero por fecha de entrega, sin fecha al final, luego por nombre.
+  const P = (id, nombre, fechaEntrega = null) => ({ id, nombre, fechaEntrega });
+  const paqs = [P("p1", "Zeta", "2027-01-20"), P("p2", "Alfa"), P("p3", "Beta", "2027-01-05"), P("p4", "Gama", "2027-01-20")];
+  eq("paquetes por fecha de entrega y luego nombre",
+    [...paqs].sort(B.compararPaquetes).map((p) => p.nombre).join(","), "Beta,Gama,Zeta,Alfa");
+  const tareas = [
+    { id: "x1", code: "A2", paquete_id: "p2" }, { id: "x2", code: "A10", paquete_id: "p3" },
+    { id: "x3", code: "A1", paquete_id: "p3" }, { id: "x4", code: "A3", paquete_id: null },
+  ].sort(B.compararBundle);
+  eq("el card: paquete con fecha primero, dentro A1 antes que A10, sin paquete al final",
+    B.ordenDeTarjeta(tareas, paqs).map((t) => t.code).join(","), "A1,A10,A2,A3");
+
+  // El lead del brief: el primero con rol Lead; si no hay, el primer admin/master; si no, nadie.
+  const rango = new Map([["L1", 1], ["L2", 1], ["M", 2]]);
+  eq("gana el primer Lead aunque el master vaya antes", IC.elegirLead(["E", "M", "L2", "L1"], rango), "L2");
+  eq("sin Lead, el admin/master", IC.elegirLead(["E", "M"], rango), "M");
+  eq("sólo especialistas: sin lead", IC.elegirLead(["E"], rango), null);
+  eq("sin mapa: sin lead (payload viejo)", IC.elegirLead(["L1"], undefined), null);
+
+  // La vista previa usa el CÓDIGO de la lista (ILLUS), igual que lo que guarda el servidor.
+  const listas = [{ set: "formato", code: "ILLUS", label: "Ilustración", divisionId: null }];
+  const ac = IC.aCodigoCon(IC.vocabDelBrief(listas, "", "normal"), "normal");
+  const FQS = ["naming", "tamano", "duracion", "formato", "media", "plataforma", "mes", "firma"];
+  const t = draft({ naming: "WETSUIT", tipoAsset: ["Normal Video"], formato: ["Ilustración"], tamano: ["9:16"], plataforma: ["TT"], duracion: ["15-30s"] });
+  const sinReglas = { porMarca: {}, base: null, conRegla: [] };
+  eq("vista previa con el código ILLUS", IC.nombresDeTarjeta(t, "JAN27", sinReglas, FQS, ac).join(","), "WETSUIT_9X16_15-30S_ILLUS_VIDEO_TT_JAN27_RN");
+  eq("sin el traductor sigue la etiqueta (lo de antes)", IC.nombresDeTarjeta(t, "JAN27", sinReglas, FQS).join(","), "WETSUIT_9X16_15-30S_ILUSTRACIN_VIDEO_TT_JAN27_RN");
+  eq("una etiqueta que no está en la lista se queda como vino (igual que el servidor)", ac("formato", "Otro raro"), "Otro raro");
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

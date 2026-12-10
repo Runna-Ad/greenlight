@@ -1,5 +1,20 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-10 — Arreglos de la prueba del brief falso de Quiksilver (rama `feat/clientes-a-medida`, CON migración 0116)
+Pedro: "fix the must fix… legals… leave it as a warning but let it through once they get added it locks back… fix the cosmetic ones… task order 1st by delivery date if any and if not A1 to A17".
+Next Step: construir D1–D9, npm test (9 suites), revisión, preview; luego «ship it» → 0116 + push.
+DONE:
+- [ ] D1 Año del mes: merge de `fix/anio-del-mes` (regla de Pedro 2026-12-09, mes más cercano). Prueba: test-lib casos mesToken; preview Quiksilver con mes JAN → `_JAN27_`.
+- [ ] D2 Lead: el formulario marca UN lead por tarea (el primero elegido con rol Lead; si no hay, el primer admin/master), igual que rpc_set_assignees. Prueba: test-db 0116 (es_lead = 1 por tarea).
+- [ ] D3 Paquete: el brief del formulario lleva fecha (hoy, CDMX) y paquete = Brief Name (o el título si está vacío); sus tareas quedan en ese paquete. Prueba: test-db 0116.
+- [ ] D4 Legal: si el cliente NO tiene legales en la Biblioteca, se manda sin cortinilla y la tarea avisa; con ≥1 legal vuelve a ser obligatoria. Las 3 puertas del servidor + la página. Prueba: test-lib/test-db + preview SURFDAY-like.
+- [ ] D5 Vista previa del nombre usa el código de la lista (ILLUS), igual que lo guardado; el chequeo de nombre repetido también. Prueba: test-lib.
+- [ ] D6 «Animado»: para clientes que no son DiDi, la segunda pastilla es el Formato (Stock, Ilustración); DiDi igual. Prueba: preview tarea Quiksilver + DiDi.
+- [ ] D7 Orden: paquetes por fecha de entrega (sin fecha al final, luego nombre); dentro, A1, A2 … A17 por número. Briefs, flechas de la tarea y portal. Prueba: test-lib + preview QS-JAN.
+- [ ] D8 Logo del portal: sin logo de cliente, usa el de su marca. Prueba: preview portal Quiksilver.
+- [ ] D9 Textos de Ajustes (Divisiones, Equipo): Normal/Real son los equipos de servicio de Rünna. Prueba: preview.
+- No hago: elegir paquete por tarea en el formulario; cambiar etiquetas de DiDi; F5.
+
 ## 🔨 2026-12-09 — Círculos con iniciales o foto del equipo (rama `feat/avatares`, worktree ../greenlight-avatares, sale de main e107477, CON migración 0115 + bucket)
 Decisión de Pedro (2026-12-09): opción 2, iniciales y foto. Iniciales = primera letra de las dos primeras palabras (Enrique Díaz → ED). Foto la sube cada quien en Mi perfil; sin foto, iniciales.
 Next Step: ver las iniciales en la preview de la rama (con sesión de Pedro); luego «ship it» → aplicar 0115 + crear bucket → probar foto en vivo → fast-forward a main.
