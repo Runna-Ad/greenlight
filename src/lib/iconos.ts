@@ -19,10 +19,16 @@ export type ContentType = {
  *   imagen estática · video animado · video persona real
  * Se derivan del Tipo de Asset del sheet (RP Video, Images, Normal Video…).
  */
-export function contentType(tipoAsset: string | null | undefined): ContentType {
+export function contentType(
+  tipoAsset: string | null | undefined,
+  /** false fuera de DiDi: «animado» y «persona real» son las palabras de DiDi para Normal y Real
+   *  (Pedro 2026-12-10); los demás clientes ven sólo «Video». */
+  conVarianteDidi = true,
+): ContentType {
   const t = (tipoAsset ?? "").trim();
   if (t === "Images") return { label: "Imagen estática", icon: Image };
   if (t === "Copies") return { label: "Copies", icon: FileText };
+  if (!conVarianteDidi) return { label: "Video", icon: Clapperboard };
   // RP Video → persona real; el resto de videos → animado/normal.
   return varianteGuion(t) === "real"
     ? { label: "Video persona real", icon: Video }

@@ -53,6 +53,8 @@ import { equipoPuedeCambiar, faltaRevisor, type PersonaCliente } from "@/lib/rev
 
 /** Revisor del cliente (0099): las opciones del selector viajan una vez por tablero, no por
  *  tarjeta. `editable` = admin/master (el servidor vuelve a validar). */
+/** Fuera de DiDi la tarjeta dice «Video», no «Video animado» (contentType). */
+const EsDidiCtx = createContext(true);
 const RevisorCtx = createContext<{ opciones: PersonaCliente[]; editable: boolean; role?: string }>({ opciones: [], editable: false });
 
 export type Member = {
@@ -160,8 +162,11 @@ export function Board({
   paqueteInicial = null,
   revisorOpciones = EMPTY_PERSONAS,
   soloLectura = false,
+  esDidi = true,
 }: {
   cliente: string;
+  /** Las palabras «animado» / «persona real» son de DiDi; los demás clientes ven «Video». */
+  esDidi?: boolean;
   /** Admin Jr (0113): ve el tablero de admin, sin arrastrar, mover, asignar ni cambiar revisor. */
   soloLectura?: boolean;
   /** Usuarios activos de la empresa (sólo llegan a admin/master). */
@@ -423,6 +428,7 @@ export function Board({
       {/* A stable id is required: without it dnd-kit numbers its a11y description
           element from a module counter, which lands on a different value during
           SSR than on the client and hydration fails ("DndDescribedBy-1" vs "-0"). */}
+      <EsDidiCtx.Provider value={esDidi}>
       <RevisorCtx.Provider value={revisorCtx}>
       <DndContext
         id="tablero"
@@ -459,6 +465,7 @@ export function Board({
         </DragOverlay>
       </DndContext>
       </RevisorCtx.Provider>
+      </EsDidiCtx.Provider>
     </div>
   );
 }
@@ -679,7 +686,7 @@ const CardBody = memo(function CardBody({
   dragging?: boolean;
 }) {
   const typeToken = task.track === "real" ? "real" : "normal";
-  const tipo = contentType(task.tipo_asset);
+  const tipo = contentType(task.tipo_asset, useContext(EsDidiCtx));
   const IconoTipo = tipo.icon;
   const enCorrecciones = task.status === "in_corrections";
   // Revisor del cliente (0099): admin/master lo cambian en «Con Cliente» / «En cambios»; la

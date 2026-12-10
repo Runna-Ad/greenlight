@@ -33,10 +33,12 @@ function PaqueteFila({
   cliente,
   puedeFecha,
   tareas,
+  esDidi,
 }: {
   p: PaqueteEquipo;
   cliente: string;
   puedeFecha: boolean;
+  esDidi: boolean;
   /** Las tareas de ESTE card que son de este paquete (el resto del paquete puede vivir en el card Real/Normal hermano). */
   tareas: TareaConLugar[];
 }) {
@@ -112,7 +114,7 @@ function PaqueteFila({
         </div>
       )}
     </div>
-    {abierto && <ListaTareas tareas={tareas} cliente={cliente} />}
+    {abierto && <ListaTareas tareas={tareas} cliente={cliente} esDidi={esDidi} />}
     </li>
   );
 }
@@ -135,12 +137,12 @@ function BotonTareas({ n, abierto, onClick }: { n: number; abierto: boolean; onC
   );
 }
 
-function ListaTareas({ tareas, cliente, sangria = true }: { tareas: TareaConLugar[]; cliente: string; sangria?: boolean }) {
+function ListaTareas({ tareas, cliente, sangria = true, esDidi }: { tareas: TareaConLugar[]; cliente: string; sangria?: boolean; esDidi: boolean }) {
   return (
     <ul className={`mt-1 overflow-hidden rounded-md border border-border/60 ${sangria ? "ml-5" : ""}`}>
       {tareas.map(({ t, n, total, pestana }) => {
         // Imagen o video en vez del código A1 (Pedro 2026-11-12); el código queda en el tooltip.
-        const tipo = contentType(t.tipo_asset);
+        const tipo = contentType(t.tipo_asset, esDidi);
         const IconoTipo = tipo.icon;
         return (
         <li key={t.id} className="border-t border-border/40 first:border-t-0">
@@ -180,7 +182,7 @@ function ListaTareas({ tareas, cliente, sangria = true }: { tareas: TareaConLuga
 }
 
 /** Las tareas sin paquete de un brief que sí tiene paquetes: su propia fila, al final. */
-function SinPaqueteFila({ tareas, cliente }: { tareas: TareaConLugar[]; cliente: string }) {
+function SinPaqueteFila({ tareas, cliente, esDidi }: { tareas: TareaConLugar[]; cliente: string; esDidi: boolean }) {
   const [abierto, setAbierto] = useState(false);
   return (
     <li className="py-1.5">
@@ -191,7 +193,7 @@ function SinPaqueteFila({ tareas, cliente }: { tareas: TareaConLugar[]; cliente:
           <BotonTareas n={tareas.length} abierto={abierto} onClick={() => setAbierto((v) => !v)} />
         </div>
       </div>
-      {abierto && <ListaTareas tareas={tareas} cliente={cliente} />}
+      {abierto && <ListaTareas tareas={tareas} cliente={cliente} esDidi={esDidi} />}
     </li>
   );
 }
@@ -209,9 +211,12 @@ export function BundleCard({
   cliente,
   puedeBorrar = false,
   puedeFecha = false,
+  esDidi = true,
 }: {
   bundle: Bundle;
   cliente: string;
+  /** Fuera de DiDi el tipo dice «Video», no «Video animado» (contentType). */
+  esDidi?: boolean;
   /** master/admin: puede borrar el brief entero (con todas sus tareas). */
   puedeBorrar?: boolean;
   /** master/admin: pone la fecha de entrega de cada paquete (Pedro 2026-11-12). */
@@ -344,9 +349,9 @@ export function BundleCard({
           </p>
           <ul className="divide-y divide-border/40">
             {bundle.paquetes.map((p) => (
-              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} />
+              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} />
             ))}
-            {sinPaquete.length > 0 && <SinPaqueteFila tareas={sinPaquete} cliente={cliente} />}
+            {sinPaquete.length > 0 && <SinPaqueteFila tareas={sinPaquete} cliente={cliente} esDidi={esDidi} />}
           </ul>
         </div>
       )}
@@ -422,7 +427,7 @@ export function BundleCard({
 
       {abierto && !conPaquetes && (
         <div className="border-t border-border/60 px-4 py-2">
-          <ListaTareas tareas={tareasDe(null)} cliente={cliente} sangria={false} />
+          <ListaTareas tareas={tareasDe(null)} cliente={cliente} sangria={false} esDidi={esDidi} />
         </div>
       )}
     </div>

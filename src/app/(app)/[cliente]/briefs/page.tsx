@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { FileText, Lock, Plus, UserRound } from "lucide-react";
 
-import { hasSupabase } from "@/lib/supabase-admin";
+import { hasSupabase, supabaseAdmin } from "@/lib/supabase-admin";
+import { esDidiPorSlug } from "@/lib/formulario-cliente-db";
 import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canAdmin, canCreateBrief, canSee } from "@/lib/roles";
@@ -40,7 +41,9 @@ export default async function BriefsPage({
     );
   }
 
-  const bundles = hasSupabase() ? await cargarBundles(cliente, role, soy?.id ?? null, soy?.tracks ?? null) : [];
+  const [bundles, esDidi] = hasSupabase()
+    ? await Promise.all([cargarBundles(cliente, role, soy?.id ?? null, soy?.tracks ?? null), esDidiPorSlug(supabaseAdmin(), cliente)])
+    : [[], true];
   const esEspecialista = role === "creative";
 
   return (
@@ -90,7 +93,7 @@ export default async function BriefsPage({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {bundles.map((b) => (
-            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} />
+            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} esDidi={esDidi} />
           ))}
         </div>
       )}

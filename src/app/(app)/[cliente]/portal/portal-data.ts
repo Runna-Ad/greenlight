@@ -10,7 +10,7 @@ import { ESTADOS_PORTAL, estadoBriefPanel } from "@/lib/portal-bucket";
 import { compararCodigoIdea, compararPaquetes, type PaqueteEquipo } from "@/lib/bundle";
 import { cargarPaquetes } from "@/lib/paquetes-data";
 import { agruparBriefsPortal } from "@/lib/portal-grupos";
-import { varianteDeTarea } from "@/lib/formulario-cliente-db";
+import { esClienteDidi, varianteDeTarea } from "@/lib/formulario-cliente-db";
 import { novedadDe } from "@/lib/archivo-novedad";
 import { fechaDelBrief, paqueteParaCliente, entregaDePaquete, conteoPaquete, piezasDeFila, ddmm, type PaquetePortal } from "@/lib/paquetes";
 import { idDeUnidad } from "@/lib/portal-paquetes";
@@ -84,6 +84,8 @@ export type ArchivoBrief = { id: string; label: string; greenlitAt: string | nul
 
 export type PortalData = {
   cliente: { name: string; slug: string; logoUrl: string | null; brandColor: string };
+  /** DiDi ve «Video animado» / «persona real»; los demás clientes «Video» (contentType). */
+  esDidi: boolean;
   /** Briefs con detalle de tareas: los NO archivados (activos + completados ≤15d), más el brief
    *  que se esté viendo (`briefPedido`) aunque esté archivado. NUNCA el histórico completo. */
   briefs: PortalBrief[];
@@ -156,11 +158,13 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
   // Sin logo de la empresa, el de su marca si sólo hay UNA con logo (Quiksilver: la empresa
   // no tiene logo y su marca sí; antes el portal enseñaba «QU»). Con varias no se adivina.
   const conLogo = [...marcaById.values()].filter((m) => m.logo_url);
+  const esDidi = await esClienteDidi(db, cli.id);
   const logoCliente = cli.logo_url || (conLogo.length === 1 ? conLogo[0].logo_url : null);
   const briefIds = briefRows.map((b) => b.id);
   if (!briefIds.length) {
     return {
       cliente: { name: cli.name, slug: cli.slug, logoUrl: logoCliente, brandColor: cli.brand_color ?? "#775cbf" },
+      esDidi,
       briefs: [],
       archivadas: [],
       marcas: [],
@@ -402,6 +406,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
 
   return {
     cliente: { name: cli.name, slug: cli.slug, logoUrl: logoCliente, brandColor: cli.brand_color ?? "#775cbf" },
+      esDidi,
     briefs: conTareas,
     archivadas,
     marcas: marcasResumen,

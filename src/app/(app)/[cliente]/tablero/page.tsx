@@ -15,6 +15,7 @@ import { Board, type BriefOption, type Member, type Task } from "@/components/bo
 import { TableroProduccion } from "@/components/board/tablero-produccion";
 import { cargarTableroProduccion } from "@/lib/tablero-produccion-data";
 import { esDeProduccion, veInterruptorTableros } from "@/lib/produccion";
+import { esDidiPorSlug } from "@/lib/formulario-cliente-db";
 
 export const dynamic = "force-dynamic";
 
@@ -223,7 +224,10 @@ export default async function TableroPage({
     );
   }
 
-  const data = await loadBoard(cliente, role, soy);
+  const [data, esDidi] = await Promise.all([
+    loadBoard(cliente, role, soy),
+    hasSupabase() ? esDidiPorSlug(supabaseAdmin(), cliente) : Promise.resolve(true),
+  ]);
   const totalFiles = (data?.tasks ?? []).reduce((n, t) => n + t.file_count, 0);
 
   return (
@@ -262,6 +266,7 @@ export default async function TableroPage({
           marcaColor={data?.marcaColor ?? null}
           revisorOpciones={data?.revisorOpciones ?? []}
           soloLectura={soloLectura}
+          esDidi={esDidi}
         />
       )}
     </div>

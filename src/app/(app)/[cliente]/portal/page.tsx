@@ -181,7 +181,7 @@ export default async function PortalPage({
     return conRevisor(
       <PortalShell cliente={clienteInfo} briefs={[]} selBriefId={null} selTareaId={null}
         vistaBucket={null} marcaId={null} backHref={null} backLabel="" mostrarNav={false} herramientas={herramientas}
-        vista={<PortalHome cliente={clienteInfo} marcas={marcas} briefs={data.briefs} produccion={data.produccion} ahora={ahora} nArchivadas={data.archivadas.length} />} />,
+        vista={<PortalHome cliente={clienteInfo} marcas={marcas} briefs={data.briefs} produccion={data.produccion} ahora={ahora} nArchivadas={data.archivadas.length} esDidi={data.esDidi} />} />,
     );
   }
 

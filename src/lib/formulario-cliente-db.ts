@@ -83,17 +83,32 @@ export async function leerFormularioCliente(db: Db, clientId: string): Promise<F
  * Ilustración), con la etiqueta de su lista; null si no tiene. (Pedro 2026-12-10: en
  * Quiksilver «Animado» no quería decir nada.)
  */
+/**
+ * ¿Es DiDi? = tiene divisiones con Real/Normal heredado (legacy_track), la misma regla que
+ * Ajustes del cliente. Si no se puede saber, true: se queda como siempre se vio.
+ */
+export async function esClienteDidi(db: ReturnType<typeof supabaseAdmin>, clientId: string): Promise<boolean> {
+  const { count, error } = await db.from("divisiones").select("id", { count: "exact", head: true })
+    .eq("client_id", clientId).not("legacy_track", "is", null);
+  return !!error || (count ?? 0) > 0;
+}
+
 export async function varianteDeTarea(
   db: ReturnType<typeof supabaseAdmin>,
   clientId: string,
   formatoCode: string | null,
 ): Promise<string | null | undefined> {
-  const { count, error } = await db.from("divisiones").select("id", { count: "exact", head: true })
-    .eq("client_id", clientId).not("legacy_track", "is", null);
-  if (error || (count ?? 0) > 0) return undefined; // DiDi (o no se pudo saber): como siempre
+  if (await esClienteDidi(db, clientId)) return undefined; // DiDi (o no se pudo saber): como siempre
   if (!formatoCode) return null;
   const { data } = await db.from("vocab_terms").select("label_es")
     .eq("client_id", clientId).eq("set", "formato").eq("code", formatoCode)
     .limit(1).maybeSingle<{ label_es: string | null }>();
   return data?.label_es?.trim() || formatoCode;
+}
+
+/** esClienteDidi desde el slug de la URL (las páginas de tablero, briefs y portal sólo tienen eso). */
+export async function esDidiPorSlug(db: ReturnType<typeof supabaseAdmin>, slug: string): Promise<boolean> {
+  const { data, error } = await db.from("clients").select("id").eq("slug", slug).maybeSingle<{ id: string }>();
+  if (error || !data) return true; // no se pudo saber: como siempre
+  return esClienteDidi(db, data.id);
 }

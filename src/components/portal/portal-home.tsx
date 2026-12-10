@@ -58,8 +58,11 @@ export function PortalHome({
   produccion,
   ahora,
   nArchivadas,
+  esDidi = true,
 }: {
   cliente: { name: string; logoUrl: string | null; brandColor: string };
+  /** Fuera de DiDi el tipo dice «Video», no «Video animado» (contentType). */
+  esDidi?: boolean;
   marcas: PortalMarca[];
   /** Sólo briefs NO archivados (activos + completados ≤15d) — la carga es acotada. */
   briefs: PortalBrief[];
@@ -226,7 +229,7 @@ export function PortalHome({
           <SecHead titulo="Tus paquetes" hint="— avance de cada entrega" />
           <section className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2" aria-label="Avance por paquete">
             {activas.map((c) => (
-              <PaqueteCard key={c.key} c={c} />
+              <PaqueteCard key={c.key} c={c} esDidi={esDidi} />
             ))}
           </section>
         </>
@@ -260,7 +263,7 @@ export function PortalHome({
           {recientes.length > 0 && verCompletados && (
             <section className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2" aria-label="Paquetes de briefs completados (últimos 15 días)">
               {recientes.map((c) => (
-                <PaqueteCard key={c.key} c={c} />
+                <PaqueteCard key={c.key} c={c} esDidi={esDidi} />
               ))}
             </section>
           )}
@@ -420,7 +423,7 @@ const equipoDe = (track: string | null) => (track === "real" ? "real" : track ==
  * las enviadas con su estado y se abren; las que siguen en producción se ven con «En producción»
  * y no se abren todavía (Pedro 2026-11-12). «Abrir» entra a revisar SÓLO este paquete.
  */
-function PaqueteCard({ c }: { c: Tarjeta }) {
+function PaqueteCard({ c, esDidi }: { c: Tarjeta; esDidi: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const esperanTurno = c.seg.revisar + c.seg.respondidas;
   const base = `?marca=${c.entryMarca}&brief=${c.key}`;
@@ -496,7 +499,7 @@ function PaqueteCard({ c }: { c: Tarjeta }) {
               <ul className="overflow-hidden rounded-lg border border-border">
                 {e.filas.map((f) => {
                   // Imagen o video (Pedro 2026-11-12): el ícono del tipo de contenido en vez del código A1.
-                  const tipo = contentType(f.tipo);
+                  const tipo = contentType(f.tipo, esDidi);
                   const IconoTipo = tipo.icon;
                   const fila = (
                     <>
