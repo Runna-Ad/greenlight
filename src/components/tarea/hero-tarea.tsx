@@ -48,8 +48,8 @@ export function HeroTarea({
   paqueteNombre?: string | null;
   /** Pastilla del revisor del cliente (0099), ya armada por la página. */
   revisorSlot?: React.ReactNode;
-  /** Todos los de la tarea por área (Pedro 2026-12-09). Sólo lo manda la página al equipo; en
-   *  «Vista cliente» se esconde, porque el cliente no ve nombres del equipo. */
+  /** Todos los de la tarea por área (Pedro 2026-12-09). Sólo lo manda la página al equipo (el
+   *  cliente nunca lo recibe); se ve en Modo Lectura, Edición y Plan de Rodaje. */
   equipo?: GrupoArea[];
   naming: string | null;
   status: AssetStatus;
@@ -123,7 +123,7 @@ export function HeroTarea({
         {naming ?? "Sin naming"}
       </h1>
 
-      {equipo && equipo.length > 0 && !verCliente && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
+      {equipo && equipo.length > 0 && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
 
       {/* notas de guión (SÓLO guión/video — estático y copies no las tienen) + botón
           de entrega del cliente */}

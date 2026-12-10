@@ -682,6 +682,7 @@ export default async function TareaPage({
                       notaPlaceholder="Sin notas de guion"
                       plantilla={plantilla}
                       soloLectura
+                      equipo={esEquipo ? equipoTarea : undefined}
                     />
                   }
                 />
