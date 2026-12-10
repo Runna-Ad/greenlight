@@ -45,18 +45,20 @@ export async function faltaCortinilla(
   db: ReturnType<typeof supabaseAdmin>,
   ideaId: string,
 ): Promise<boolean> {
-  const { data: idea } = await db
+  const { data: idea, error: eIdea } = await db
     .from("ideas")
     .select("tipo_asset, legales_libres, briefs!inner(client_id)")
     .eq("id", ideaId)
     .maybeSingle<{ tipo_asset: string | null; legales_libres: string | null; briefs: { client_id: string } | { client_id: string }[] }>();
+  if (eIdea) return true; // no se pudo leer: se exige (falla seguro)
   if (!idea) return false; // la tarea ya no existe: que el flujo normal lo maneje
   if (!requiereCortinilla(plantillaPara(idea.tipo_asset))) return false; // copies no lleva
   if (idea.legales_libres?.trim()) return false; // legal por texto libre
-  const { count } = await db
+  const { count, error: eSn } = await db
     .from("idea_snippets")
     .select("*", { count: "exact", head: true })
     .eq("idea_id", ideaId);
+  if (eSn) return true; // no se pudo leer: se exige
   if ((count ?? 0) > 0) return false; // hay snippet legal elegido
   // Falta. ¿El cliente ya tiene legales? Sin ninguno, pasa (con aviso en la tarea).
   const b = Array.isArray(idea.briefs) ? idea.briefs[0] : idea.briefs;

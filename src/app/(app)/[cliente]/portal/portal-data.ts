@@ -156,7 +156,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
   // Sin logo de la empresa, el de su marca si sólo hay UNA con logo (Quiksilver: la empresa
   // no tiene logo y su marca sí; antes el portal enseñaba «QU»). Con varias no se adivina.
   const conLogo = [...marcaById.values()].filter((m) => m.logo_url);
-  const logoCliente = cli.logo_url ?? (conLogo.length === 1 ? conLogo[0].logo_url : null);
+  const logoCliente = cli.logo_url || (conLogo.length === 1 ? conLogo[0].logo_url : null);
   const briefIds = briefRows.map((b) => b.id);
   if (!briefIds.length) {
     return {
