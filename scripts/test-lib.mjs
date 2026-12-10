@@ -3011,6 +3011,41 @@ console.log("\n▶ Admin Jr: el candado de sólo lectura");
   eq("una etiqueta que no está en la lista se queda como vino (igual que el servidor)", ac("formato", "Otro raro"), "Otro raro");
 }
 
+// H.Ü.E por cliente (2026-12-10): DiDi conserva su texto letra por letra; otro cliente no
+// hereda CASHBACK/MSI/CAT/crédito/m.n./Notion y escribe para SU marca.
+{
+  const H = await import("../src/lib/hue-cliente.ts");
+  const didi = { esDidi: true, cliente: "DiDi", marca: "DiDi Card" };
+  const qs = { esDidi: false, cliente: "Quiksilver", marca: "Quiksilver" };
+  const g = H.textosWriter(didi, "guion");
+  // El texto de DiDi, tal como estaba en hue-writer.ts antes del cambio.
+  const VIEJO =
+    "Eres H.Ü.E, el escritor creativo de la agencia Rünna para anuncios de DiDi. Tu trabajo: |" +
+    "montos, porcentajes, plazos ni términos legales/de marca (p. ej. \"6% de CASHBACK\", \"sin anualidad\", \"MSI\"): esos van EXACTOS.\n|" +
+    "- NEGRITA obligatoria: encierra en `**…**` cada NOMBRE DE MARCA (DiDi, DiDi Card, DiDi Préstamos, DiDi Finanzas) y cada SELLING POINT / beneficio clave (línea de crédito, CASHBACK*, sin anualidad, MSI, aprobación en minutos, etc.) DENTRO del copy y del diálogo. Ej.: `con tu **DiDi Card** obtienes **hasta 6% de CASHBACK***`. Es negrita de énfasis (markdown `**`), no toques su texto.\n|" +
+    "- NO escribas el texto legal ni el CAT: el legal se adjunta aparte desde la biblioteca. Sólo, si una regla lo pide (p. ej. CASHBACK/MSI → `*Aplican`), deja el asterisco `*` donde corresponda en el copy.\n|" +
+    "- RESPETA las reglas de marca que te paso (CTA por plataforma, timeframes por marca, conteo de beneficios por duración, asterisco de CASHBACK/MSI).\n|" +
+    "- Toda cifra en pesos va con $ y m.n. (ej. \"$4,000 m.n.\"), nunca sólo \"$4,000\" ni \"pesos\".\n- CIFRAS VIGENTES: los documentos cuyo título empieza con \"Notion ·\" son la fuente de verdad de HOY (selling points, límites de crédito, porcentajes, tasas, tiempos). Si otro documento o un guión ganador trae una cifra distinta, es VIEJA: usa la de Notion (o la del brief de esta tarea).\n|" +
+    "servicio (\"DiDi Card\" o \"DiDi Préstamos\").\n";
+  eq("DiDi: el texto del writer no cambia ni una letra",
+    [g.rol, "montos, porcentajes, plazos ni términos legales/de marca" + g.ejemplosFijos + ": esos van EXACTOS.\n", g.negrita, g.legal, g.respeta, g.pesosYNotion, g.primerPlano].join("|"), VIEJO);
+  eq("DiDi copy: sin la línea del primer plano (es sólo de guión)", H.textosWriter(didi, "copy").primerPlano, "");
+  const PROHIBIDO = /DiDi|CASHBACK|\bMSI\b|cr[eé]dito|m\.n\.|Notion|anualidad|\bCAT\b/;
+  for (const modo of ["guion", "copy"]) {
+    const q = Object.values(H.textosWriter(qs, modo)).join("");
+    ok(`Quiksilver ${modo}: nada de las reglas de DiDi`, !PROHIBIDO.test(q));
+    ok(`Quiksilver ${modo}: escribe para Quiksilver`, q.includes("anuncios de Quiksilver"));
+  }
+  ok("Quiksilver: la negrita pone su marca de ejemplo", H.textosWriter(qs, "guion").negrita.includes("**Quiksilver**"));
+  ok("Quiksilver: el primer plano nombra su marca", H.textosWriter(qs, "guion").primerPlano.includes("\"Quiksilver\""));
+  ok("cliente sin nombre: no deja huecos ni «null»",
+    !/null|undefined|\(\s*\)/.test(Object.values(H.textosWriter({ esDidi: false, cliente: null, marca: null }, "guion")).join("")));
+  const o = H.textosOrtografia(qs);
+  ok("ortografía Quiksilver: sin reglas de DiDi", !PROHIBIDO.test(o.marcas + o.legal + o.ejemploCuenta));
+  ok("ortografía Quiksilver: respeta el nombre de su marca", o.marcas.includes("(Quiksilver)"));
+  ok("ortografía DiDi: conserva sus 3 reglas legales", (H.textosOrtografia(didi).legal.match(/\n  · /g) ?? []).length === 3);
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

@@ -7,6 +7,8 @@ import { legalSugerido, type LegalLite } from "@/lib/legal-sugerido";
 import { voz, varianteGuion, readTimeS, presupuestoDialogoS, PALABRAS_POR_MINUTO } from "@/lib/plantilla";
 import { convertirDialogo, normalizarCta, limpiarPlano } from "@/lib/guion";
 import { conMN } from "@/lib/reglas-marca";
+import { textosWriter, type ClienteHue } from "@/lib/hue-cliente";
+import { esClienteDidi, varianteDeTarea } from "@/lib/formulario-cliente-db";
 import { esLlaveNotion } from "@/lib/notion-render";
 import { parseReferencias } from "@/lib/referencia";
 import { lecturasPara } from "@/lib/referencia-lectura";
@@ -74,6 +76,10 @@ export type ContextoWriter = {
   winners: { etiqueta: string; guion: string }[];
   /** Referencias de la tarea que H.Ü.E pudo LEER (0064). Sólo inspiración; ver bloqueReferencias. */
   referencias: Lectura[];
+  /** De quién es la tarea: DiDi conserva sus instrucciones; otro cliente, las neutrales (hue-cliente.ts). */
+  cliente: ClienteHue;
+  /** Fuera de DiDi, el Formato del cliente (p. ej. «Ilustración»); undefined en DiDi. */
+  formato: string | null | undefined;
 };
 
 const IDEA_COLS =
@@ -102,9 +108,13 @@ export async function reunirContextoTarea(ideaId: string): Promise<ContextoWrite
   // El slug del CLIENTE (no de la marca): cargarWinners devuelve clienteSlug (cliente),
   // así se filtran los ganadores al mismo cliente sin fugar los de otro (reap C1).
   const { data: clientRow } = clientId
-    ? await db.from("clients").select("slug").eq("id", clientId).maybeSingle()
+    ? await db.from("clients").select("slug, name").eq("id", clientId).maybeSingle()
     : { data: null };
   const clientSlug = (clientRow as { slug: string } | null)?.slug ?? null;
+  const clientName = (clientRow as { name: string | null } | null)?.name ?? null;
+  // Sin cliente o si no se puede saber: DiDi, como siempre (esClienteDidi falla hacia true).
+  const esDidi = clientId ? await esClienteDidi(db, clientId) : true;
+  const formato = clientId && !esDidi ? await varianteDeTarea(db, clientId, idea.formato_code) : undefined;
 
   const family = idea.family_id
     ? ((await db.from("idea_families").select("tema, insight").eq("id", idea.family_id).maybeSingle()).data as { tema: string | null; insight: string | null } | null)
@@ -200,6 +210,8 @@ export async function reunirContextoTarea(ideaId: string): Promise<ContextoWrite
     kb,
     winners,
     referencias: await referenciasP,
+    cliente: { esDidi, cliente: clientName, marca: marca?.name ?? null },
+    formato,
   };
 }
 
@@ -213,8 +225,9 @@ const KB_MAX_DOC = 30000;
 const KB_MAX_TOTAL = 70000;
 
 function bloqueEstable(ctx: ContextoWriter, modo: "guion" | "copy"): string {
+  const t = textosWriter(ctx.cliente, modo);
   let s =
-    "Eres H.Ü.E, el escritor creativo de la agencia Rünna para anuncios de DiDi. Tu trabajo: " +
+    t.rol +
     (modo === "guion"
       ? "ESCRIBIR un guión de video COMPLETO (una serie de planos/tomas) desde el brief de la tarea. "
       : "ESCRIBIR el copy de un anuncio ESTÁTICO (título, subtítulo, botón CTA) desde el brief de la tarea. ") +
@@ -227,23 +240,14 @@ function bloqueEstable(ctx: ContextoWriter, modo: "guion" | "copy"): string {
     "Points más relevantes de la BASE DE CONOCIMIENTO.\n" +
     "- SELLING POINTS · CÓMO SE USAN: intégralos de forma natural y lógica según las reglas del KB. Puedes " +
     "REDACTARLOS distinto para dar variedad, siempre que se respete el mensaje — PERO nunca cambies sus cifras, " +
-    "montos, porcentajes, plazos ni términos legales/de marca (p. ej. \"6% de CASHBACK\", \"sin anualidad\", " +
-    "\"MSI\"): esos van EXACTOS.\n" +
-    "- NEGRITA obligatoria: encierra en `**…**` cada NOMBRE DE MARCA (DiDi, DiDi Card, DiDi Préstamos, " +
-    "DiDi Finanzas) y cada SELLING POINT / beneficio clave (línea de crédito, CASHBACK*, sin anualidad, " +
-    "MSI, aprobación en minutos, etc.) DENTRO del copy y del diálogo. Ej.: `con tu **DiDi Card** obtienes " +
-    "**hasta 6% de CASHBACK***`. Es negrita de énfasis (markdown `**`), no toques su texto.\n" +
-    "- NO escribas el texto legal ni el CAT: el legal se adjunta aparte desde la biblioteca. Sólo, si una " +
-    "regla lo pide (p. ej. CASHBACK/MSI → `*Aplican`), deja el asterisco `*` donde corresponda en el copy.\n" +
-    "- RESPETA las reglas de marca que te paso (CTA por plataforma, timeframes por marca, conteo de " +
-    "beneficios por duración, asterisco de CASHBACK/MSI).\n" +
+    "montos, porcentajes, plazos ni términos legales/de marca" + t.ejemplosFijos + ": esos van EXACTOS.\n" +
+    t.negrita +
+    t.legal +
+    t.respeta +
     "- Si la BASE DE CONOCIMIENTO trae un documento de \"Conocimiento de la marca\", su sección " +
     "\"Lineamientos\" (palabras prohibidas, reglas de diálogo, simulaciones, reglas por plataforma) es " +
     "OBLIGATORIA, igual que estas reglas.\n" +
-    "- Toda cifra en pesos va con $ y m.n. (ej. \"$4,000 m.n.\"), nunca sólo \"$4,000\" ni \"pesos\".\n" +
-    "- CIFRAS VIGENTES: los documentos cuyo título empieza con \"Notion ·\" son la fuente de verdad de HOY " +
-    "(selling points, límites de crédito, porcentajes, tasas, tiempos). Si otro documento o un guión ganador " +
-    "trae una cifra distinta, es VIEJA: usa la de Notion (o la del brief de esta tarea).\n";
+    t.pesosYNotion;
   if (modo === "guion") {
     s +=
       "- Cada plano es un objeto con: titulo (encabezado tipo \"Plano 1 - …\"), accion (qué pasa en pantalla), " +
@@ -258,7 +262,7 @@ function bloqueEstable(ctx: ContextoWriter, modo: "guion" | "copy"): string {
       "- Arranca con un HOOK fuerte en los primeros segundos. Escribe un guión coherente de principio a fin " +
       "(no incluyas la cortinilla legal final: se agrega desde la biblioteca).\n" +
       "- En el PRIMER plano (los primeros 3–5 segundos) SIEMPRE menciona un Selling Point o nombra el " +
-      "servicio (\"DiDi Card\" o \"DiDi Préstamos\").\n" +
+      t.primerPlano +
       "- ⏱️ RESPETA LA DURACIÓN OBJETIVO: el diálogo TOTAL (todos los planos) debe LEERSE dentro del PRESUPUESTO " +
       "que te doy abajo. El sistema mide 'tiempo de lectura' = palabras HABLADAS (NO cuenta la etiqueta '(Quién)' " +
       "ni los ** de negrita) a ~200 palabras/min de locución. La cortinilla legal ocupa 2s aparte y YA está " +
@@ -333,6 +337,7 @@ function bloqueVariable(ctx: ContextoWriter, modo: "guion" | "copy"): string {
       s += `- ⏱️ PRESUPUESTO DE TIEMPO: el diálogo TOTAL de TODO el guión (sumando todos los planos) debe caber en ${budget}s de LECTURA — la cortinilla legal ocupa 2s aparte, ya descontados. A ~200 palabras/min son ~${Math.round((budget * PALABRAS_POR_MINUTO) / 60)} palabras HABLADAS como TOPE (sin contar las etiquetas '(Quién)'). No te pases: recorta líneas o planos antes que exceder.\n`;
     }
     s += `- Estilo: ${ctx.variante === "real" ? "Real Person (persona real a cuadro)" : "Normal (V.O / formato innovador)"}\n`;
+    s += linea("Formato", ctx.formato);
     s += `- Quién habla (locutor del diálogo): ${ctx.voz}\n`;
   } else {
     s += `- Tamaños: ${lista(i.tamanos)}\n`;
@@ -451,7 +456,7 @@ async function generarUnGuion(
         const o = (p ?? {}) as Record<string, unknown>;
         // normalizarCta: un "CTA: …" que el modelo dejó en otro campo (o "(CTA) …" como
         // locutor) pasa a su campo, con las mismas etiquetas que "Pegar guión".
-        return conMNPlano(limpiarPlano(normalizarCta({
+        return conMNPlano(ctx, limpiarPlano(normalizarCta({
           titulo: s0(o.titulo), accion: s0(o.accion), copy_in: s0(o.copy_in), cta: s0(o.cta),
           sfx: s0(o.sfx), gfx: s0(o.gfx), edicion: s0(o.edicion),
           // El diálogo pasa por la MISMA normalización que "Pegar guión"
@@ -538,9 +543,9 @@ export async function escribirCopy(ctx: ContextoWriter): Promise<{ ok: true; est
     if (!bloque) return { ok: false, error: "H.Ü.E no devolvió el copy. Intenta de nuevo." };
     const o = bloque.input as Record<string, unknown>;
     const estatico: EstaticoParsed = {
-      copy_titulo: conMN(s0(o.copy_titulo)),
-      copy_subtitulo: conMN(s0(o.copy_subtitulo)),
-      copy_cta: conMN(s0(o.copy_cta)),
+      copy_titulo: mn(ctx, s0(o.copy_titulo)),
+      copy_subtitulo: mn(ctx, s0(o.copy_subtitulo)),
+      copy_cta: mn(ctx, s0(o.copy_cta)),
       legales_extra: null,
     };
     if (!estatico.copy_titulo && !estatico.copy_subtitulo && !estatico.copy_cta) {
@@ -552,10 +557,14 @@ export async function escribirCopy(ctx: ContextoWriter): Promise<{ ok: true; est
   }
 }
 
-/** Lo que H.Ü.E escribe sale con m.n. en cada cifra en pesos, aunque el modelo lo olvide
- *  (regla de marca; se ve en la vista previa antes de importar). */
-function conMNPlano(p: PlanoParsed): PlanoParsed {
+/** En DiDi, lo que H.Ü.E escribe sale con m.n. en cada cifra en pesos, aunque el modelo lo
+ *  olvide (regla de marca de DiDi; se ve en la vista previa antes de importar). Otro cliente
+ *  queda tal cual: si quiere m.n., va en sus reglas del HÜE Hub. */
+function mn(ctx: ContextoWriter, texto: string | null): string | null {
+  return ctx.cliente.esDidi ? conMN(texto) : texto;
+}
+function conMNPlano(ctx: ContextoWriter, p: PlanoParsed): PlanoParsed {
   const out = { ...p };
-  for (const k of ["accion", "copy_in", "cta", "gfx", "dialogo"] as const) out[k] = conMN(out[k]);
+  for (const k of ["accion", "copy_in", "cta", "gfx", "dialogo"] as const) out[k] = mn(ctx, out[k]);
   return out;
 }

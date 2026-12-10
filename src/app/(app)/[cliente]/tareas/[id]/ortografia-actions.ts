@@ -4,6 +4,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { clienteAnthropic } from "@/lib/ia";
 import { after } from "next/server";
 import { agregaTildeASolo } from "@/lib/ortografia-reglas";
+import { clienteHueDeTarea } from "@/lib/formulario-cliente-db";
+import { textosOrtografia } from "@/lib/hue-cliente";
 import { revisarMarca, marcaConReglas, seccionReglas, cifrasDe, cifrasNoVigentes, type MarcaSlug, type CifrasOtraMarca } from "@/lib/reglas-marca";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { canMoveStatus } from "@/lib/roles";
@@ -158,12 +160,17 @@ export async function revisarOrtografia(
   // Reglas de MARCA (Pedro, 2026-11-06). Dos capas: (1) las exactas (m.n., INE vigente,
   // "préstamo", CASHBACK*…) las revisa el código y nunca se escapan; (2) la sección
   // "Lineamientos" del documento de la marca (H.Ü.E HUB), tal cual, para lo que es criterio.
-  const { marca, reglasDoc, plataformas, duracion, vigente, otraMarca } = await reglasDeLaTarea(ideaId);
+  const [{ marca, reglasDoc, plataformas, duracion, vigente, otraMarca }, cliente] = await Promise.all([
+    reglasDeLaTarea(ideaId),
+    clienteHueDeTarea(supabaseAdmin(), ideaId).catch(() => ({ esDidi: true, cliente: null, marca: null })),
+  ]);
+  const t = textosOrtografia(cliente);
   const camposMarca = campos.map((c) => ({ label: c.label, campo: c.campo, texto: c.texto }));
   const avisosMarca: FlagRevision[] = [
-    ...revisarMarca(camposMarca, marca),
+    // Las reglas exactas son de DiDi («ambas» = sus dos marcas): otro cliente no las hereda.
+    ...(cliente.esDidi ? revisarMarca(camposMarca, marca) : []),
     // Cifras que ya no están vigentes (Notion de hoy + legales + brief). Sin Notion sincronizado, nada.
-    ...cifrasNoVigentes(camposMarca, vigente, otraMarca),
+    ...(cliente.esDidi ? cifrasNoVigentes(camposMarca, vigente, otraMarca) : []),
   ].map((a, i) => ({ id: `m${i}`, campoLabel: a.campoLabel, problema: a.problema, tipo: "marca" as const }));
 
   const porId = new Map(campos.map((c) => [c.campoId, c]));
@@ -221,7 +228,7 @@ export async function revisarOrtografia(
     "REGLAS ABSOLUTAS:\n" +
     "- NO cambies el estilo, el tono ni reescribas frases; sólo corrige errores objetivos.\n" +
     "- NO marques como error el uso informal (tú), la jerga, ni las mayúsculas/nombres de " +
-    "marca (DiDi, DiDi Card, CASHBACK), ni los anglicismos deliberados.\n" +
+    t.marcas +
     "- NO cambies NINGÚN número, porcentaje, precio, fecha ni signo de legal/oferta (* % $).\n" +
     "- 'solo' se escribe SIEMPRE sin tilde (regla de la RAE desde 2010, también como adverbio). " +
     "NUNCA sugieras 'sólo'. Si el texto trae 'sólo', sí puedes sugerir 'solo'.\n" +
@@ -232,25 +239,21 @@ export async function revisarOrtografia(
     "- Si un campo no tiene errores, no lo incluyas. Si no hay ninguno, devuelve la lista vacía.\n\n" +
     "ADEMÁS, en 'flags' emite AVISOS (no correcciones automáticas — son para que un humano " +
     "verifique y corrija a mano). Tres tipos:\n" +
-    "- 'matemática': una cifra o cuenta que NO cuadra. Ej.: en una simulación de crédito, el pago " +
-    "quincenal × el nº de quincenas no corresponde al monto + intereses; un total mal sumado; un " +
+    "- 'matemática': una cifra o cuenta que NO cuadra. Ej.: " + t.ejemploCuenta + "un total mal sumado; un " +
     "porcentaje o rango inconsistente; una cifra que se contradice con otra del guión. En 'problema' " +
     "DESCRIBE la inconsistencia concreta (qué cifras y por qué no cuadran). NO propongas el número " +
     "correcto (no lo sabes con certeza) — sólo señálalo para revisión humana. Si las cuentas cuadran, no marques nada.\n" +
-    "- 'legal': falta o está mal un marcador legal REQUERIDO. Reglas ESTRICTAS:\n" +
-    "  · 'MSI'/'meses sin intereses' sin '*'.\n" +
-    "  · una simulación de crédito SIN su nota al pie ('*Ejemplo de un crédito … interés ordinario anual del …%').\n" +
-    "  · una cifra MÁXIMA (límite de crédito, CASHBACK*, quincenas, minutos) sin la palabra 'hasta'.\n" +
-    "  En 'problema' di QUÉ falta y dónde (cita el fragmento). " +
-    "(NO escribas el texto legal completo; sólo señala la falta.)\n" +
+    t.legal +
     (reglasDoc
       ? "- 'marca': algo que rompe una regla de las REGLAS DE LA MARCA de abajo (palabras prohibidas, " +
         "superlativos, selling points mal usados, reglas por plataforma, situaciones que no son de necesidad, " +
         "cómo se integran los selling points en los diálogos…). En 'problema' di QUÉ regla, cita el fragmento " +
         "y cómo debería quedar. Marca sólo lo CLARO; nada de gustos.\n" +
-        "  NO marques (ya los revisa el sistema, no los repitas): cifras sin m.n., 'INE' sin 'vigente', " +
-        "cómo se escribe DiDi o CASHBACK*, 'préstamo' en lugar de 'crédito', 'línea de crédito', y cuántas " +
-        "veces aparecen 'crédito' o 'DiDi Préstamos'.\n"
+        (cliente.esDidi
+          ? "  NO marques (ya los revisa el sistema, no los repitas): cifras sin m.n., 'INE' sin 'vigente', " +
+            "cómo se escribe DiDi o CASHBACK*, 'préstamo' en lugar de 'crédito', 'línea de crédito', y cuántas " +
+            "veces aparecen 'crédito' o 'DiDi Préstamos'.\n"
+          : "")
       : "") +
     "  Tampoco marques cifras que no coinciden con los selling points vigentes: también las revisa el sistema.\n" +
     "- 'campo_id' del flag = el id entre corchetes del campo. Si no hay avisos, devuelve 'flags' vacío.\n\n" +

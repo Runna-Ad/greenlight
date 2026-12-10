@@ -4,6 +4,7 @@ import type { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Track } from "@/lib/vocab";
 import { fold } from "@/lib/intake-crear";
 import { limpiarFormula } from "@/lib/ajustes-cliente";
+import type { ClienteHue } from "@/lib/hue-cliente";
 import type {
   DivisionForm,
   EntradaLista,
@@ -91,6 +92,32 @@ export async function esClienteDidi(db: ReturnType<typeof supabaseAdmin>, client
   const { count, error } = await db.from("divisiones").select("id", { count: "exact", head: true })
     .eq("client_id", clientId).not("legacy_track", "is", null);
   return !!error || (count ?? 0) > 0;
+}
+
+/** De quién es una tarea, para las instrucciones de H.Ü.E (hue-cliente.ts). Si algo falla
+ *  o la tarea no tiene cliente: DiDi, el comportamiento de siempre. */
+export async function clienteHueDeTarea(
+  db: ReturnType<typeof supabaseAdmin>,
+  ideaId: string,
+): Promise<ClienteHue> {
+  const didi: ClienteHue = { esDidi: true, cliente: null, marca: null };
+  const { data: idea, error } = await db.from("ideas").select("brief_id, marca_id").eq("id", ideaId).maybeSingle();
+  const fila = idea as { brief_id: string | null; marca_id: string | null } | null;
+  if (error || !fila) return didi;
+  const [{ data: brief }, { data: marca }] = await Promise.all([
+    fila.brief_id ? db.from("briefs").select("client_id").eq("id", fila.brief_id).maybeSingle() : Promise.resolve({ data: null }),
+    fila.marca_id ? db.from("marcas").select("name, client_id").eq("id", fila.marca_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  // Igual que el writer (hue-writer.ts): el cliente de la marca y, si no, el del brief.
+  const clientId = (marca as { client_id: string | null } | null)?.client_id
+    ?? (brief as { client_id: string | null } | null)?.client_id;
+  if (!clientId || (await esClienteDidi(db, clientId))) return didi;
+  const { data: cli } = await db.from("clients").select("name").eq("id", clientId).maybeSingle();
+  return {
+    esDidi: false,
+    cliente: (cli as { name: string | null } | null)?.name ?? null,
+    marca: (marca as { name: string | null } | null)?.name ?? null,
+  };
 }
 
 export async function varianteDeTarea(
