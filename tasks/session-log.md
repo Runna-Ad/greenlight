@@ -1,5 +1,11 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-09 (cierre) — Círculos del equipo EN VIVO + foto probada en vivo
+**Estado:** EN VIVO en main 8532fb9 (dpl_6P63a1BPaBgkS5mKMgPh7xTtoXUz; para volver dpl_ALEiytFUJBa4DPoHkuZzAmhAtWAx). Lo shippeó la otra sesión («gente por área») junto con su rama, con el «Ship it» de Pedro; 0115 aplicada y bucket greenlight-equipo creado (verificado en la base por esta sesión). Pedro subió una foto en Mi perfil: quedó en la cuenta Runna Advertising (la del panel del navegador), 14.7 KB, se ve 256×256 en menú de cuenta y Equipo; sin sesión la liga manda a /login (307).
+**Sin probar:** «Cambiar foto» y «Quitar foto»; Actividad, Carga, Entregas, Evaluación, la tarea y el tablero de Producción en pantalla.
+**Corrección propia:** reporté que el botón Asignar perdió los nombres en su aria-label; volví a medir y estaba bien (sólo miré las primeras 6 tarjetas, sin nadie asignado).
+**Pick up next:** nada urgente. Si Pedro quiere su foto personal, que la suba con su propia cuenta. El worktree ../greenlight-avatares ya está mezclado (sólo le queda un commit de docs).
+
 ## 2026-12-09 — Círculos con iniciales o foto del equipo (rama feat/avatares 29c8beb, 0115 SIN aplicar, EN PREVIEW)
 **Qué cambió:** un solo círculo (PersonaAvatar) en tarjetas de ambos tableros (sólo círculos, lead con corona), menú de cuenta, Mi perfil, Equipo (el círculo sigue cambiando el color), Actividad, Carga, Entregas (+N), Evaluación y la tarea (círculo + nombre). Iniciales = primera letra de las dos primeras palabras. Foto: Mi perfil sube/cambia/quita la suya; bucket privado greenlight-equipo, ruta /api/equipo/foto/<id> sólo para el equipo activo.
 **Decisión de Pedro:** opción 2 (iniciales + foto). En la otra sesión pidió nombre con tooltip de la app y lead encima: lo hizo esa sesión en su rama (12c0c23).
