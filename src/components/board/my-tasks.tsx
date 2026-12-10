@@ -141,7 +141,8 @@ export function MyTasks({
                 <span className="font-mono text-[12px] font-semibold text-foreground">
                   {t.naming_base ?? "—"}
                 </span>
-                {t.marca && (
+                {/* La marca, salvo que sea el mismo nombre que el cliente (Quiksilver · Quiksilver). */}
+                {t.marca && t.marca !== t.cliente?.name && (
                   <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-secondary-foreground">
                     {t.marca}
                   </span>

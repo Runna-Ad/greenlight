@@ -3831,3 +3831,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pruebas: npm test 9/9 (exit 0) dos veces; revisión Sonnet: 1 serio (cliente de la tarea resuelto distinto en ortografía) arreglado + 2 mejoras hechas.
 - Preview: «Crear guión con H.Ü.E» en WETSUIT escribió 5 planos de ilustración con «Quiksilver» 9 veces y ninguna palabra de DiDi (CASHBACK, MSI, crédito, m.n.). Se canceló sin importar. Un guión de DiDi no se corrió en preview (cubierto por la comparación letra por letra).
 - Siguiente: «ship it» → main.
+
+## 2026-12-10 · EN VIVO HÜE por cliente + logo de cliente en pantallas mezcladas (preview)
+- «ship it»: main b67cf36 → 9c671ea, deploy dpl_BzaD9dbKVMC7tvH6VSVM85cabCca (READY); WETSUIT carga en vivo sin errores. Rollback dpl_7rXDFF4wChVhRRvrnxrwHGXBjRCF.
+- Elección de Pedro (opción 1 + pestañas sólo con 2+ clientes): `identidad-cliente.ts` (logo del cliente → su única marca con logo → inicial sobre su color, la misma regla que el portal), `cliente-marca.tsx` (logo + nombre, franja, pestañas por liga ?cliente=). Mi trabajo, Performance › Workload, Entregas, buscador y campana. Slack sin cambio (el texto lo arma la base).
+- npm test 9/9 (exit 0). Revisión Sonnet: 1 serio arreglado (Mi trabajo guardaba las filas del filtro anterior al cambiar de pestaña) + franja cede al borde rojo de «Cambios pedidos» + buscador/campana leen sólo los clientes que pintan.
+- Preview: Workload con pestañas Todos · DiDi («D» naranja) · Quiksilver (logo); Quiksilver = 15 tareas de Pedro. Buscador «SUR»: DiDi y Quiksilver con su logo. Entregas: card de DiDi con franja naranja. Campana: avisos con su cliente. Mi trabajo (Master): 3 filas Quiksilver con franja, sin pestañas (un solo cliente). Pestañas de Mi trabajo NO vistas en pantalla: ninguna cuenta de prueba tiene tareas de 2 clientes (cubiertas por pruebas de la lógica).
