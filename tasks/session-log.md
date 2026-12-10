@@ -1,5 +1,14 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-09 — Todos los de la tarea por área: Creativo · Diseño · Producción (rama claude/asignados-por-area-3f890a, SIN migración, EN PREVIEW)
+**Qué cambió:** cada tarea enseña a toda su gente agrupada por área, con los círculos de feat/avatares (opción 3 de Pedro): tarjetas del tablero de Creativo y de Producción (también en «WiP Creativo»), cabecera de la tarea (Modo Lectura, Edición y Plan de Rodaje), Entregas y Mi trabajo (Pedro: «add it to mi trabajo too»). Sólo enseña: cada tablero sigue asignando sólo su lista.
+**Regla:** Producción = asignaciones_produccion; la lista de Creativo se parte por rama (diseno → Diseño, produccion → Producción, admin/master/admin_jr → Creativo). Diseño no tiene lista propia. Quien está en las dos listas sale en los dos grupos. Código: `src/lib/equipo-por-area.ts`, `src/lib/equipo-por-area-data.ts`, `src/components/ui/equipo-por-area.tsx`.
+**Base:** la rama sale de feat/avatares 29c8beb (círculos; su 0115 SIN aplicar, las fotos fallan con aviso y salen iniciales). Para ir a main, primero feat/avatares.
+**Pruebas:** npm test (9 suites) 0 fallas; test-lib 1342 con 8 casos nuevos de área. Preview como Master a 1440: APPBFCOWORKERS «Creativo VH CJ · Producción NV» en los dos tableros y en la cabecera; APPBFMOMCHAT pone a Nils (rama Producción, en la lista de Creativo) en Producción; Entregas CMCOOKINGSP «Creativo MF»; consola sin errores.
+**Arreglado en el preview:** la cabecera escondía la gente en Modo Lectura (lección en lessons.md).
+**Sin probar:** Mi trabajo en pantalla (Pedro no tiene tareas asignadas); un grupo Diseño real (nadie de Diseño está asignado; cubierto por test-lib); asignar desde la tarjeta (no se tocó la base).
+**Pick up next:** Pedro revisa el preview; feat/avatares va primero a main; luego «ship it» de esta rama.
+
 ## 2026-12-07 — Clientes a medida, fase 1: cimientos en la base (rama feat/clientes-a-medida, 0109 APLICADA, sin código nuevo en vivo)
 **Qué cambió:** la base ya tiene divisiones, ajustes, equipo y tabla tamaño↔plataforma por cliente, y division_id en briefs/ideas/assets/staged_rows/vocab_terms. DiDi rellenado (Real/Normal, prefijo DIDI, hoja, tablas de brand.ts, equipo según roles.ts); Quiksilver con ajustes vacíos. Nada de la app lo lee todavía.
 **Por qué:** Quiksilver (2º cliente) llega y la app trataba todo como DiDi. Pedro: ajustes por cliente en la base, onboarding que los pregunta (lo contesta un admin), divisiones propias por cliente (Real/Normal sólo DiDi), equipo por cliente, fórmula de nombre en el onboarding, hoja opcional. PEDRO_OVERRIDE: «not all clients are the same».
