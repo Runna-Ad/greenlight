@@ -3806,3 +3806,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - SURFDAY y SALEJAN llevados hasta Con Cliente; el portal los muestra (2 por revisar, 15 en producción, paquete «Social Enero - JAN»).
 - Hallazgos: (1) año fijo «26» en el mes → JAN26 para enero 2027 (también DiDi); (2) legal obligatorio para mandar a revisión y Quiksilver no tiene legales; (3) el formulario no marca es_lead ni crea paquete; (4) la vista previa dice ILUSTRACIN pero se guarda ILLUS; (5) «Normal Video» se ve como «Animado»; (6) orden de tareas revuelto en Briefs; (7) portal sin logo (QU); (8) textos de Ajustes › Equipo/Divisiones viejos tras la corrección de equipos.
 - Nada de código cambió. Siguiente: Pedro elige qué arreglar.
+## 2026-12-09 Session: el año del token de mes ya no es un "26" fijo (rama fix/anio-del-mes, SIN migración, NO en vivo)
+- Qué cambió: `src/lib/mes-token.ts` (`mesToken`, `anioDelMes`) reemplaza el `${mes}26` fijo en Nuevo brief, el preview de tarjetas y el import del sheet (2 lugares). Test en test-lib fija dic 2026 → 26 y ene 2027 → 27.
+- Por qué: en enero 2027 los briefs nuevos habrían salido JAN26. Regla elegida por Pedro hoy: el mes más cercano a hoy en CDMX (hasta 6 adelante, 5 atrás); los briefs se hacen un mes antes (NOV26 creado en octubre). La base (`build_filename`) no agrega año, revisado en vivo.
+- Hoy (dic 2026) DEC/NOV/AUG siguen saliendo …26; JAN–JUN escritos hoy salen …27 (es el arreglo).
+- Pick up next: «ship it» de Pedro → merge a main antes del 2027-01-01. Rebasada sobre main 29faf40 (F2 de clientes a medida).

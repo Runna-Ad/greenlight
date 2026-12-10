@@ -11,6 +11,7 @@
 import { buildFilenameFormula, namingKindForTipo, ORDEN_DIDI } from "./filename.ts";
 import type { ReglasTamano } from "./formulario-cliente.ts";
 import { missingRequired } from "./required.ts";
+import { mesToken } from "./mes-token.ts";
 import type { SheetColumn, SheetRow } from "./sheet-sync.ts";
 import type { Track } from "./vocab.ts";
 
@@ -253,8 +254,7 @@ export function nombresDeTarjeta(
   const tipo = first(t.tipoAsset);
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
-  // Igual que el servidor (mes recortado; vacío = sin mes), para que la vista previa no mienta.
-  const mesToken = mes.trim() ? `${mes.trim().toUpperCase()}26` : "";
+  const mesTok = mesToken(mes);
   const version = Number(t.version.replace(/\D/g, "")) || 1;
   return combosDeTarjeta(t, reglas).map((c) =>
     buildFilenameFormula(formula, {
@@ -267,7 +267,7 @@ export function nombresDeTarjeta(
       idea: t.numIdea,
       plataforma: c.plataforma_code,
       version,
-      mes: mesToken,
+      mes: mesTok,
     }),
   );
 }

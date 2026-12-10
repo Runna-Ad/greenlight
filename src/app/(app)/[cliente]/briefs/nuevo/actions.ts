@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/identity";
 import { esDeProduccion } from "@/lib/produccion";
 import { canCreateBrief, puedeSerAsignado } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
+import { mesToken } from "@/lib/mes-token";
 import { sendEmail, hasEmail } from "@/lib/email";
 import { htmlFor, textFor } from "@/lib/email-template";
 import {
@@ -247,7 +248,7 @@ export async function crearBrief(
 
   if (res.blocked.length) return res; // nada se crea si algo está bloqueado
 
-  const mesToken = header.mes.trim() ? `${header.mes.trim().toUpperCase()}26` : null;
+  const mesTok = mesToken(header.mes) || null;
   const codeBase = codigoBrief(form.prefijo, clienteSlug, header.mes, division);
 
   const payload = {
@@ -257,7 +258,7 @@ export async function crearBrief(
     brief_name: header.briefName.trim() || null,
     track,
     division_id: division.id || null, // SIN_DIVISION: el cliente no tiene divisiones
-    mes_code: mesToken,
+    mes_code: mesTok,
     created_by: u.userId,
     tasks: payloadTasks,
   };
