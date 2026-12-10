@@ -3519,6 +3519,21 @@ for (const t of ["prisma_actividad", "prisma_gemini_gastos"]) {
   ok("línea: mezcla fuentes", ["movimiento", "cambio_pedido", "cambio_resuelto", "respuesta", "prompt", "variante", "resultado", "lote", "psd_abierto", "ia", "error"].every((t) => linea.some((f) => f.tipo === t)));
   ok("línea: lo más nuevo primero", linea.every((f, i) => i === 0 || linea[i - 1].created_at >= f.created_at));
   eq("línea: ids únicos", new Set(linea.map((f) => f.fila_id)).size, linea.length);
+  // 0115: la línea trae el id de la persona para su círculo (foto).
+  ok("línea (0115): trae persona_id del equipo", linea.some((f) => f.persona_id === luis));
+
+  // 0115: foto de cada persona del equipo — la ruta sólo puede ser de ella misma.
+  {
+    const err = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.code ?? "error"; } };
+    const otro = await scalar(`insert into produccion.track_members (name, track) values ('Otra 0115', 'real') returning id`);
+    const nombre = "0b8f2a3e-1c4d-4e5f-8a9b-0c1d2e3f4a5b";
+    eq("foto (0115): sin foto por defecto", await scalar(`select foto_path from produccion.track_members where id=$1`, [luis]), null);
+    eq("foto (0115): su propia carpeta se guarda", await err(`update produccion.track_members set foto_path=$2 where id=$1`, [luis, `equipo/${luis}/${nombre}.jpg`]), null);
+    eq("foto (0115): la carpeta de otra persona se rechaza", await err(`update produccion.track_members set foto_path=$2 where id=$1`, [luis, `equipo/${otro}/${nombre}.jpg`]), "23514");
+    eq("foto (0115): una ruta con ../ se rechaza", await err(`update produccion.track_members set foto_path=$2 where id=$1`, [luis, `equipo/${luis}/../x.jpg`]), "23514");
+    eq("foto (0115): quitarla (null) se guarda", await err(`update produccion.track_members set foto_path=null where id=$1`, [luis]), null);
+    await db.query(`delete from produccion.track_members where id=$1`, [otro]);
+  }
   eq("línea: el override llega", linea.filter((f) => f.tipo === "movimiento" && f.override).length, 1);
   eq("línea: sin costo sigue null", linea.find((f) => f.tipo === "ia" && f.ruta === "leer").usd, null);
   await db.query(`insert into produccion.prisma_actividad (accion) select 'edicion' from generate_series(1, 250)`);

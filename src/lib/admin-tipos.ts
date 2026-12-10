@@ -18,6 +18,8 @@ export type PersonaActividad = ConteosActividad & { personaId: string | null; pe
 export type ProyectoActividad = ConteosActividad & { clienteId: string | null; cliente: string; tipoElemento: "archivo" | "tarea" | null; elemento: string | null };
 export type LineaActividad = {
   id: string; tipo: string; persona: string; color: string | null; cliente: string;
+  /** track_members.id (o el profile si no es del equipo) para su círculo; null antes de 0115. */
+  personaId: string | null;
   tipoElemento: "archivo" | "tarea" | null; elemento: string | null;
   usd: number | null; ruta: string | null; de: string | null; a: string | null; override: boolean; detalle: string | null; createdAt: string;
 };

@@ -8,6 +8,8 @@ import type { Plantilla } from "@/lib/plantilla";
 import { CampoIntake } from "./campo-intake";
 import { CampoFrameio } from "./campo-frameio";
 import { useWorkspaceView } from "./workspace-provider";
+import { EquipoPorAreaCabecera } from "@/components/ui/equipo-por-area";
+import type { GrupoArea } from "@/lib/equipo-por-area";
 
 /**
  * La HERO de la tarea (mockup): la tarjeta cálida con la identidad de la pieza.
@@ -27,6 +29,7 @@ export function HeroTarea({
   briefLabel,
   paqueteNombre,
   revisorSlot,
+  equipo,
   naming,
   status,
   notaGuion,
@@ -45,6 +48,9 @@ export function HeroTarea({
   paqueteNombre?: string | null;
   /** Pastilla del revisor del cliente (0099), ya armada por la página. */
   revisorSlot?: React.ReactNode;
+  /** Todos los de la tarea por área (Pedro 2026-12-09). Sólo lo manda la página al equipo (el
+   *  cliente nunca lo recibe); se ve en Modo Lectura, Edición y Plan de Rodaje. */
+  equipo?: GrupoArea[];
   naming: string | null;
   status: AssetStatus;
   notaGuion: string | null;
@@ -116,6 +122,8 @@ export function HeroTarea({
       <h1 className="mt-2 break-words font-mono text-3xl font-black uppercase tracking-tight text-foreground sm:text-4xl">
         {naming ?? "Sin naming"}
       </h1>
+
+      {equipo && equipo.length > 0 && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
 
       {/* notas de guión (SÓLO guión/video — estático y copies no las tienen) + botón
           de entrega del cliente */}

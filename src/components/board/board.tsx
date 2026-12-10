@@ -45,6 +45,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Pill, type PillStatus } from "@/components/ui/pill";
 import { RevisorClientePill } from "@/components/revisor-cliente-pill";
+import { PersonaAvatares, nombresParaLector } from "@/components/ui/persona-avatar";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
+import { gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
+import { esRama } from "@/lib/equipo";
 import { equipoPuedeCambiar, faltaRevisor, type PersonaCliente } from "@/lib/revisor-cliente";
 
 /** Revisor del cliente (0099): las opciones del selector viajan una vez por tablero, no por
@@ -106,6 +110,9 @@ export type Task = {
   paquete?: { id: string; nombre: string } | null;
   /** Revisor del cliente (0099), ya validado al leer. null/undefined = sin revisor. */
   revisorCliente?: PersonaCliente | null;
+  /** Las dos listas de gente (Creativo y Producción), para enseñar a todos por área (Pedro
+   *  2026-12-09). Lo pone el loader; asignar aquí sólo reescribe la de Creativo. */
+  filasArea?: FilasTarea;
 };
 
 export type BriefOption = { id: string; title: string | null; tab: string | null; brief_date: string | null; track: string | null };
@@ -141,21 +148,6 @@ function esGreenlitReciente(t: Task): boolean {
 // render, que rompería el React.memo de <Column>.
 const EMPTY_TASKS: Task[] = [];
 const EMPTY_PERSONAS: PersonaCliente[] = [];
-
-/**
- * The sheet's people colours are NOT all pastel — Sebas is #666666, Mony a
- * mid purple. Used as a text background they failed contrast badly (2.3:1 and
- * 3.7:1), and for the mid tones no text colour fixes it: neither white nor
- * dark navy clears 4.5:1 on #8e7cc3.
- *
- * So the colour identifies, it doesn't carry the text: a light tint behind
- * normal foreground text, plus a solid dot in the true colour. Stays legible
- * whatever colour someone picks later in admin.
- */
-const chipStyle = (color: string) => ({
-  backgroundColor: `color-mix(in srgb, ${color} 26%, var(--card))`,
-  borderColor: `color-mix(in srgb, ${color} 55%, var(--card))`,
-});
 
 export function Board({
   cliente,
@@ -346,7 +338,7 @@ export function Board({
   // validaba nada y metía a todos como Especialista (es_lead=false). (Pedro)
   const applyAssignees = useCallback(
     (task: Task, leadId: string | null, especialistaIds: string[]) => {
-      const before = { members: task.members, leads: task.leads, team: task.team };
+      const before = { members: task.members, leads: task.leads, team: task.team, filasArea: task.filasArea };
       const chip = (id: string) => {
         const m = members.find((x) => x.id === id);
         return m ? { id: m.id, name: m.name, color: m.color } : null;
@@ -356,9 +348,22 @@ export function Board({
       const nextLeads = leadChip ? [leadChip] : [];
       const nextMembers = [...nextLeads, ...teamChips];
 
+      // La lista de Creativo nueva, con la rama de cada quien, para redibujar los grupos al
+      // instante; la de Producción no se toca desde aquí.
+      const fila = (id: string, es_lead: boolean): FilaAsignacion | null => {
+        const i = members.findIndex((x) => x.id === id);
+        const m = members[i];
+        return m ? { member_id: m.id, es_lead, name: m.name, color: m.color, role: m.role, rama: esRama(m.rama) ? m.rama : "creativo", sort_order: i } : null;
+      };
+      const nextCreativo = [
+        ...(leadId ? [fila(leadId, true)] : []),
+        ...especialistaIds.map((id) => fila(id, false)),
+      ].filter((f): f is FilaAsignacion => !!f);
+      const nextFilas: FilasTarea = { creativo: nextCreativo, produccion: task.filasArea?.produccion ?? [] };
+
       setTasks((prev) =>
         prev.map((t) =>
-          t.id === task.id ? { ...t, members: nextMembers, leads: nextLeads, team: teamChips } : t,
+          t.id === task.id ? { ...t, members: nextMembers, leads: nextLeads, team: teamChips, filasArea: nextFilas } : t,
         ),
       );
 
@@ -844,7 +849,7 @@ const CardBody = memo(function CardBody({
         {members && onAssign ? (
           <AssignPicker task={task} members={members} onAssign={onAssign} />
         ) : (
-          <PeopleChips members={task.members} />
+          <PeopleChips task={task} />
         )}
 
         {/* Aviso "Sin lead": tiene especialistas pero NADIE marcado como lead. Toda
@@ -922,32 +927,26 @@ const CardBody = memo(function CardBody({
   );
 });
 
-export function MemberChip({ name, color, lead }: { name: string; color: string; lead?: boolean }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium text-foreground"
-      style={chipStyle(color)}
-    >
-      {lead ? (
-        <Crown className="size-2 shrink-0" style={{ color }} />
-      ) : (
-        <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-      )}
-      {name}
-    </span>
-  );
+function PeopleChips({ task }: { task: Task }) {
+  // Todos los de la tarea por área (Pedro 2026-12-09). Sin las dos listas (otro loader),
+  // como antes: sólo los de Creativo.
+  if (task.filasArea) return <EquipoPorArea grupos={gruposDe(task.filasArea)} />;
+  if (!task.members.length)
+    return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
+  return <PersonaAvatares personas={personasDeTarea(task)} />;
 }
 
-function PeopleChips({ members }: { members: { id: string; name: string; color: string }[] }) {
-  if (!members.length)
-    return <span className="text-[10px] text-muted-foreground">Sin asignar</span>;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {members.map((m) => (
-        <MemberChip key={m.id} name={m.name} color={m.color} />
-      ))}
-    </div>
-  );
+/** Lo que pinta la tarjeta: todos por área si hay las dos listas; si no, los de Creativo. */
+function personasDeTarjeta(task: Task) {
+  return task.filasArea
+    ? personasDeGrupos(gruposDe(task.filasArea)).map((p) => ({ ...p, lead: p.es_lead }))
+    : personasDeTarea(task);
+}
+
+/** Leads primero (con corona) y luego el equipo, sin repetir a nadie. */
+function personasDeTarea(task: Task) {
+  const leads = task.leads.map((m) => ({ ...m, lead: true }));
+  return [...leads, ...task.members.filter((m) => !task.leads.some((l) => l.id === m.id))];
 }
 
 /**
@@ -990,17 +989,13 @@ function AssignPicker({
       <PopoverTrigger asChild>
         <button
           className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary"
-          aria-label="Asignar personas"
+          // El aria-label tapa lo de adentro: tiene que decir quién está asignado.
+          aria-label={personasDeTarjeta(task).length ? `Asignar personas de Creativo. Asignados: ${nombresParaLector(personasDeTarjeta(task))}` : "Asignar personas de Creativo"}
         >
-          {task.members.length ? (
-            <span className="flex flex-wrap gap-1">
-              {task.leads.map((m) => (
-                <MemberChip key={m.id} name={m.name} color={m.color} lead />
-              ))}
-              {task.team.map((m) => (
-                <MemberChip key={m.id} name={m.name} color={m.color} />
-              ))}
-            </span>
+          {task.filasArea && personasDeTarjeta(task).length ? (
+            <EquipoPorArea grupos={gruposDe(task.filasArea)} />
+          ) : task.members.length ? (
+            <PersonaAvatares personas={personasDeTarea(task)} />
           ) : (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Plus className="size-3" /> Asignar

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/ui/pill";
+import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import { ROLE_LABEL, type ViewRole } from "@/lib/roles";
 import { RAMAS, RAMA_LABEL, ROLES_ASIGNABLES, esRolGlobal, ramaDe, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
 import { crearMiembro, guardarMiembro, eliminarMiembro, enviarInvitacion } from "@/app/(app)/admin/actions";
@@ -260,15 +261,17 @@ function MiembroCard({
     >
       {/* fila 1: identidad + carga + activo */}
       <div className="flex items-center gap-3">
-        <input
-          type="color"
-          value={m.color}
-          onChange={(e) => guardar(m.id, { color: e.target.value })}
-          aria-label={`Color de ${m.name}`}
-          title="Color"
-          className="size-7 shrink-0 cursor-pointer rounded-full border border-border bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0.5 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-          style={{ backgroundColor: m.color }}
-        />
+        {/* Su círculo (foto o iniciales). Clic = cambiar su color, como antes. */}
+        <label className="relative shrink-0 cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-ring/50 focus-within:ring-2 focus-within:ring-ring" title="Cambiar color">
+          <PersonaAvatar id={m.id} name={m.name} color={m.color} size="lg" decorativo />
+          <input
+            type="color"
+            value={m.color}
+            onChange={(e) => guardar(m.id, { color: e.target.value })}
+            aria-label={`Cambiar el color de ${m.name}`}
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
+          />
+        </label>
         <InlineText
           value={m.name}
           onSave={(v) => v.trim() && guardar(m.id, { name: v.trim() })}

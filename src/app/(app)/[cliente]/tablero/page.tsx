@@ -6,6 +6,8 @@ import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { ideasConCambiosDelCliente, ideasEnRondaDelCliente } from "@/lib/cambios-pendientes";
 import { getSoy, type Soy } from "@/lib/soy";
 import { paquetesDeTareas } from "@/lib/paquetes-data";
+import { filasDeTareasOVacio } from "@/lib/equipo-por-area-data";
+import { SIN_FILAS } from "@/lib/equipo-por-area";
 import { revisoresDe, usuariosCliente, type PersonaCliente } from "@/lib/revisor-cliente-data";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -140,11 +142,19 @@ async function loadBoard(
   const paq = await paquetesDeTareas(conFecha.map((t) => t.id));
   // Revisor del cliente (0099): el de cada tarjeta, validado al leer; y las opciones del
   // selector sólo para admin/master (los únicos que lo cambian desde el tablero).
-  const [revisores, revisorOpciones] = await Promise.all([
+  // Y las dos listas de gente de cada tarjeta, para enseñar a todos por área (Pedro 2026-12-09).
+  const [revisores, revisorOpciones, filas] = await Promise.all([
     revisoresDe(conFecha.map((t) => t.id), client.id, db),
     role === "master" || role === "admin" ? usuariosCliente(client.id, db) : Promise.resolve([]),
+    filasDeTareasOVacio(conFecha.map((t) => t.id)),
   ]);
-  const conPaquete = conFecha.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, revisorCliente: revisores[t.id] ?? null }));
+  const conPaquete = conFecha.map((t) => ({
+    ...t,
+    paquete: paq.get(t.id) ?? null,
+    revisorCliente: revisores[t.id] ?? null,
+    // Si la lectura falló (null), la tarjeta pinta a los de Creativo como antes.
+    filasArea: filas ? (filas.get(t.id) ?? SIN_FILAS) : undefined,
+  }));
 
   return {
     revisorOpciones,

@@ -1,5 +1,27 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-09 — EN VIVO: gente por área + círculos/fotos del equipo (main 8532fb9, 0115 + bucket APLICADOS)
+**En vivo:** «Ship it» de Pedro. Junto con feat/avatares: bucket `greenlight-equipo` creado (privado, 1 MB, JPEG) con insert en storage.buckets; 0115 ensayada con DO…RAISE y aplicada (`migrate.mjs --only 20261209150001`), comprobada (foto_path existe, la línea de Actividad trae persona_id). main fb38cde → 8532fb9 (avance directo), dpl_6P63a1BPaBgkS5mKMgPh7xTtoXUz READY con alias greenlight.runna.agency. **Para volver:** dpl_ALEiytFUJBa4DPoHkuZzAmhAtWAx (main fb38cde); 0115 sólo agrega y se puede quedar.
+**Pruebas antes de subir (código ya unido con main):** npm test exit 0 (lib 1359/0, db 1190/0, prisma 990/0, formatos 797/0, plan-pdf 44/0, import 90/0, sync 45/0) · tsc 0 · next build exit 0. En vivo como Master: tablero con colores de área, lead encima, nombres en el botón; cabecera de APPBFCOWORKERS; consola y log sin errores.
+**Sin probar en vivo:** subir foto en Mi perfil; Mi trabajo con filas; un grupo Diseño.
+
+## 2026-12-09 — Todos los de la tarea por área: Creativo · Diseño · Producción (rama claude/asignados-por-area-3f890a, SIN migración, EN PREVIEW)
+**Qué cambió:** cada tarea enseña a toda su gente agrupada por área, con los círculos de feat/avatares (opción 3 de Pedro): tarjetas del tablero de Creativo y de Producción (también en «WiP Creativo»), cabecera de la tarea (Modo Lectura, Edición y Plan de Rodaje), Entregas y Mi trabajo (Pedro: «add it to mi trabajo too»). Sólo enseña: cada tablero sigue asignando sólo su lista.
+**Regla:** Producción = asignaciones_produccion; la lista de Creativo se parte por rama (diseno → Diseño, produccion → Producción, admin/master/admin_jr → Creativo). Diseño no tiene lista propia. Quien está en las dos listas sale en los dos grupos. Código: `src/lib/equipo-por-area.ts`, `src/lib/equipo-por-area-data.ts`, `src/components/ui/equipo-por-area.tsx`.
+**Base:** la rama sale de feat/avatares 29c8beb (círculos; su 0115 SIN aplicar, las fotos fallan con aviso y salen iniciales). Para ir a main, primero feat/avatares.
+**Pruebas:** npm test (9 suites) 0 fallas; test-lib 1342 con 8 casos nuevos de área. Preview como Master a 1440: APPBFCOWORKERS «Creativo VH CJ · Producción NV» en los dos tableros y en la cabecera; APPBFMOMCHAT pone a Nils (rama Producción, en la lista de Creativo) en Producción; Entregas CMCOOKINGSP «Creativo MF»; consola sin errores.
+**Arreglado en el preview:** la cabecera escondía la gente en Modo Lectura (lección en lessons.md).
+**Sin probar:** Mi trabajo en pantalla (Pedro no tiene tareas asignadas); un grupo Diseño real (nadie de Diseño está asignado; cubierto por test-lib); asignar desde la tarjeta (no se tocó la base).
+**Después (mismo día):** nombre al pasar el mouse con el tooltip de la app (el `title` no salía), el lead encima del especialista, y el círculo de cada persona en el color de su área (Creativo #775cbf, Producción #fbae42, Diseño #de5a5f; nombres de área en gris). Pedro: «Looks good» en el preview (75dbbc0). npm test 9 suites 0 fallas.
+**Pick up next:** «ship it» de Pedro → feat/avatares (con su 0115, que aún espera su OK) y esta rama juntas, la de avatares primero.
+
+## 2026-12-09 — Círculos con iniciales o foto del equipo (rama feat/avatares 29c8beb, 0115 SIN aplicar, EN PREVIEW)
+**Qué cambió:** un solo círculo (PersonaAvatar) en tarjetas de ambos tableros (sólo círculos, lead con corona), menú de cuenta, Mi perfil, Equipo (el círculo sigue cambiando el color), Actividad, Carga, Entregas (+N), Evaluación y la tarea (círculo + nombre). Iniciales = primera letra de las dos primeras palabras. Foto: Mi perfil sube/cambia/quita la suya; bucket privado greenlight-equipo, ruta /api/equipo/foto/<id> sólo para el equipo activo.
+**Decisión de Pedro:** opción 2 (iniciales + foto). En la otra sesión pidió nombre con tooltip de la app y lead encima: lo hizo esa sesión en su rama (12c0c23).
+**Pruebas:** npm test exit 0 (lib 1334/0, db 1176/0 con 5 casos de 0115) · tsc 0 · eslint 0 · next build exit 0 · 3 revisiones (0 críticos, 15 arreglados). Preview (rama de la otra sesión, con sesión de Pedro): tablero, Equipo, menú de cuenta, Mi perfil vistos; consola limpia.
+**Sin probar:** subir una foto (necesita 0115 + bucket en vivo); Actividad, Carga, Entregas, Evaluación y la tarea en pantalla; tablero de Producción.
+**Pick up next:** «ship it» de Pedro → crear bucket (`setup-storage.mjs --only greenlight-equipo`) + aplicar 0115 (`migrate.mjs --only 20261209150001`) → rebase sobre main fb38cde → mezclar feat/avatares y luego claude/asignados-por-area-3f890a → probar una foto en vivo.
+
 ## 2026-12-07 — Clientes a medida, fase 1: cimientos en la base (rama feat/clientes-a-medida, 0109 APLICADA, sin código nuevo en vivo)
 **Qué cambió:** la base ya tiene divisiones, ajustes, equipo y tabla tamaño↔plataforma por cliente, y division_id en briefs/ideas/assets/staged_rows/vocab_terms. DiDi rellenado (Real/Normal, prefijo DIDI, hoja, tablas de brand.ts, equipo según roles.ts); Quiksilver con ajustes vacíos. Nada de la app lo lee todavía.
 **Por qué:** Quiksilver (2º cliente) llega y la app trataba todo como DiDi. Pedro: ajustes por cliente en la base, onboarding que los pregunta (lo contesta un admin), divisiones propias por cliente (Real/Normal sólo DiDi), equipo por cliente, fórmula de nombre en el onboarding, hoja opcional. PEDRO_OVERRIDE: «not all clients are the same».

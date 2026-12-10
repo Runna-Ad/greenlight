@@ -12,6 +12,8 @@ import { etiquetaBrief } from "@/lib/paquetes";
 import { gruposMiTrabajo } from "@/lib/mi-trabajo-grupos";
 import { misTarjetasProduccion, type MiTarjetaProduccion } from "@/lib/tablero-produccion-data";
 import { COLUMNAS_PRODUCCION, esDeProduccion } from "@/lib/produccion";
+import { equipoPorArea } from "@/lib/equipo-por-area-data";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 
 export const dynamic = "force-dynamic";
 
@@ -86,18 +88,22 @@ export default async function MiTrabajoPage() {
     // Paquete y pestaña de cada tarea (fase 2): "LT AfterBF" como grupo y "Brief 30/10 · Real"
     // en la fila (antes decía el nombre de la pestaña, igual para Real y Normal).
     const briefIds = [...new Set(tasks.map((t) => t.brief_id))];
-    const [paqDe, { data: fechas }] = await Promise.all([
+    const [paqDe, { data: fechas }, equipoDe] = await Promise.all([
       paquetesDeTareas(tasks.map((t) => t.id)),
       briefIds.length
         ? db.from("briefs").select("id, brief_date, brief_name, code").in("id", briefIds)
             .returns<{ id: string; brief_date: string | null; brief_name: string | null; code: string | null }[]>()
         : Promise.resolve({ data: [] as { id: string; brief_date: string | null; brief_name: string | null; code: string | null }[] }),
+      // Todos los de cada tarea, por área (Pedro 2026-12-09): también en Mi trabajo.
+      equipoPorArea([...tasks.map((t) => t.id), ...produccion.map((t) => t.id)]),
     ]);
     const briefDe = new Map((fechas ?? []).map((b) => [b.id, b]));
+    produccion = produccion.map((t) => ({ ...t, equipo: equipoDe.get(t.id) ?? [] }));
     tasks = tasks.map((t) => {
       const b = briefDe.get(t.brief_id);
       return {
         ...t,
+        equipo: equipoDe.get(t.id) ?? [],
         paquete: paqDe.get(t.id) ?? null,
         briefLabel: b ? etiquetaBrief({ ...b, track: t.track }) : t.brief_tab,
         briefDeGrupo: b ? etiquetaBrief(b) : null,
@@ -219,6 +225,7 @@ function SeccionProduccion({ tarjetas }: { tarjetas: MiTarjetaProduccion[] }) {
                     {t.client_slug ?? ""}
                     {t.filmacion_fecha ? ` · Filmación ${t.filmacion_fecha}${t.filmacion_hora ? ` ${t.filmacion_hora}` : ""}` : ""}
                   </span>
+                  {t.equipo && t.equipo.length > 0 && <EquipoPorArea grupos={t.equipo} vacio={null} className="mt-1" />}
                 </span>
                 {col && (
                   <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: col.accent, background: `color-mix(in srgb, ${col.accent} 12%, transparent)` }}>

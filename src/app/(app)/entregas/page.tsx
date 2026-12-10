@@ -6,6 +6,7 @@ import { ROLE_LABEL, canSee, canSeeEn, canAdmin, tracksVisibles } from "@/lib/ro
 import type { Track } from "@/lib/vocab";
 import { EntregasBoard, type BriefArchivo } from "@/components/entregas/entregas-board";
 import { paquetesDeTareas, cargarPaquetes } from "@/lib/paquetes-data";
+import { equipoPorArea } from "@/lib/equipo-por-area-data";
 import { notaEntrega } from "@/lib/paquetes";
 import type { PaqueteEquipo } from "@/lib/bundle";
 import { agruparArchivo } from "@/lib/entregas-archivo";
@@ -45,16 +46,15 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
   }[];
   if (!rows.length) return [];
 
-  // Lookups acotados a lo cargado (reap perf): briefs/asignaciones por id; clients/miembros
-  // son tablas de referencia pequeñas.
+  // Lookups acotados a lo cargado (reap perf): briefs y gente por id; clients es una tabla de
+  // referencia pequeña. La gente va por área (Pedro 2026-12-09), la misma lectura de los tableros.
   const briefIds = [...new Set(rows.map((r) => r.brief_id))];
   const ideaIds = rows.map((r) => r.id);
-  const [{ data: briefs }, { data: clients }, { data: asigs }, { data: miembros }, { data: stars }, paqDe] =
+  const [{ data: briefs }, { data: clients }, equipoDe, { data: stars }, paqDe] =
     await Promise.all([
       db.from("briefs").select("id, brief_name, code, brief_date, client_id").in("id", briefIds),
       db.from("clients").select("id, name, slug, brand_color"),
-      db.from("idea_assignments").select("member_id, idea_id").in("idea_id", ideaIds),
-      db.from("track_members").select("id, name, color"),
+      equipoPorArea(ideaIds),
       db.from("hue_top_performers").select("idea_id").in("idea_id", ideaIds),
       paquetesDeTareas(ideaIds),
     ]);
@@ -72,20 +72,6 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
   const clientById = new Map(
     ((clients ?? []) as { id: string; name: string; slug: string; brand_color: string | null }[]).map((c) => [c.id, c]),
   );
-  const memberById = new Map(
-    ((miembros ?? []) as { id: string; name: string; color: string }[]).map((m) => [m.id, m]),
-  );
-  const asigsByIdea = new Map<string, { name: string; color: string }[]>();
-  for (const a of (asigs ?? []) as { member_id: string | null; idea_id: string }[]) {
-    if (!a.member_id) continue;
-    const m = memberById.get(a.member_id);
-    if (!m) continue;
-    (asigsByIdea.get(a.idea_id) ?? asigsByIdea.set(a.idea_id, []).get(a.idea_id)!).push({
-      name: m.name,
-      color: m.color,
-    });
-  }
-
   // Un card por brief JUNTO (Real + Normal del mismo día) y, adentro, por paquete (fase 2).
   // rows viene delivered_at desc → el brief con la entrega más nueva va primero.
   const cards = agruparArchivo(
@@ -143,7 +129,7 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
           namingBase: r.naming_base,
           track: r.track === "real" ? ("Real" as const) : r.track === "normal" ? ("Normal" as const) : null,
           greenlitEl: fmtFecha(r.delivered_at),
-          asignados: asigsByIdea.get(r.id) ?? [],
+          equipo: equipoDe.get(r.id) ?? [],
           starred: starredSet.has(r.id),
         })),
         };

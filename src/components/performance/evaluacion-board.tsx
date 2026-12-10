@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronDown, FileText, Check } from "lucide-react";
 import type { EvalMiembro, ScoreCriterio, BriefEval, TareaEval, Track } from "@/lib/evaluacion";
 import { GRUPO_TONO, type GrupoCriterio } from "@/lib/tipos-cambio";
-import { chipTextColor } from "@/lib/vocab";
+import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import { cn } from "@/lib/utils";
 
 const TEAM_LABEL: Record<Track, string> = { real: "Real", normal: "Normal" };
@@ -65,7 +65,7 @@ function TarjetaMiembro({ m }: { m: EvalMiembro }) {
         aria-expanded={abierto}
         className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/40"
       >
-        <Avatar name={m.name} color={m.color} />
+        <PersonaAvatar id={m.memberId} name={m.name} color={m.color} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="truncate font-semibold text-foreground">{m.name}</span>
@@ -164,23 +164,6 @@ function Puntaje({ v }: { v: number | null }) {
       </span>
       <span className="text-[9px] uppercase tracking-wide text-muted-foreground">/10</span>
     </div>
-  );
-}
-
-function Avatar({ name, color }: { name: string; color: string }) {
-  const initials = name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-  return (
-    <span
-      className="grid size-9 shrink-0 place-items-center rounded-full text-[12px] font-bold"
-      style={{ background: color, color: chipTextColor(color) }}
-    >
-      {initials}
-    </span>
   );
 }
 

@@ -4,6 +4,8 @@ import { diaLocal } from "./paquetes";
 import { paquetesDeTareas } from "./paquetes-data";
 import { resumenPlanes } from "./plan-rodaje-data";
 import type { Task } from "@/components/board/board";
+import { SIN_FILAS, type FilasTarea, type GrupoArea } from "./equipo-por-area";
+import { filasDeTareas } from "./equipo-por-area-data";
 import {
   columnaProduccion,
   esDeProduccion,
@@ -33,6 +35,8 @@ export type TareaProduccion = Pick<
   paquete: { id: string; nombre: string } | null;
   /** Su plan de rodaje (0105): cuántos diálogos ya no son los de Creativo. null = sin plan. */
   plan: { pendientes: number } | null;
+  /** Las dos listas de gente, para enseñar a todos por área (Pedro 2026-12-09). */
+  filasArea: FilasTarea;
 };
 
 export type MiembroPicker = { id: string; name: string; color: string; puedeLead: boolean; puedeEspecialista: boolean };
@@ -143,12 +147,13 @@ export async function cargarTableroProduccion(
       equipo,
       paquete: null,
       plan: null,
+      filasArea: SIN_FILAS,
     });
   }
 
   const visibles = tareas.map((t) => t.id);
-  const [paq, planes] = await Promise.all([paquetesDeTareas(visibles), resumenPlanes(visibles)]);
-  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, plan: planes.get(t.id) ?? null }));
+  const [paq, planes, filas] = await Promise.all([paquetesDeTareas(visibles), resumenPlanes(visibles), filasDeTareas(visibles)]);
+  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, plan: planes.get(t.id) ?? null, filasArea: filas.get(t.id) ?? SIN_FILAS }));
 
   let miembros: MiembroPicker[] | null = null;
   if (manda) {
@@ -173,6 +178,8 @@ export type MiTarjetaProduccion = {
   columna: ColumnaProduccion;
   filmacion_fecha: string | null;
   filmacion_hora: string | null;
+  /** Todos los de la tarea por área (lo pone Mi trabajo con `equipoPorArea`). */
+  equipo?: GrupoArea[];
 };
 
 /** «Mi trabajo»: las tarjetas de Producción asignadas a esta persona (las que sigue moviendo:

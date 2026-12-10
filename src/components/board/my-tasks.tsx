@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { STATUS_TOKEN, type AssetStatus } from "@/lib/brand";
 import { actionsFor, waitingLabel, type TaskAction } from "@/lib/task-actions";
 import type { ViewRole } from "@/lib/roles";
+import type { GrupoArea } from "@/lib/equipo-por-area";
+import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { EJECUTA_VERBO, TOAST_VERBO } from "@/components/board/verbos";
 import { Button } from "@/components/ui/button";
 
@@ -39,6 +41,8 @@ export type MyTask = {
   paquete?: { id: string; nombre: string } | null;
   briefLabel?: string | null;
   briefDeGrupo?: string | null;
+  /** Todos los de la tarea por área (Pedro 2026-12-09): Creativo · Diseño · Producción. */
+  equipo?: GrupoArea[];
 };
 
 /**
@@ -161,6 +165,11 @@ export function MyTasks({
               </p>
               {(t.briefLabel ?? t.brief_tab) && (
                 <p className="mt-0.5 text-[10px] text-muted-foreground/70">{t.briefLabel ?? t.brief_tab}</p>
+              )}
+              {/* Todos los de la tarea por área (Pedro 2026-12-09). Encima del link de la fila
+                  para que el nombre salga al pasar el mouse por un círculo. */}
+              {t.equipo && t.equipo.length > 0 && (
+                <EquipoPorArea grupos={t.equipo} vacio={null} className="relative z-10 mt-1 w-fit" />
               )}
             </div>
 

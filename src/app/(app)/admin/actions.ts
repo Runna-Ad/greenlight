@@ -17,6 +17,7 @@ import { MAX_BYTES, EXT_POR_MIME, sniffImageMime } from "@/lib/referencia";
 import { TIPOGRAFIAS_BUCKET, TIPOGRAFIA_MAX_BYTES, TIPOGRAFIAS_POR_CLIENTE_MAX, archivoVisible, faltaTablaTipografias, leerTipografia, rutaTipografia } from "@/lib/prisma/formatos/tipografias";
 import { esRama, esRolGlobal, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
 import { esSlackUserId } from "@/lib/slack-routing";
+import { BUCKET_EQUIPO } from "@/lib/persona-avatar";
 
 const SLACK_ID_INVALIDO = "Ese Slack member ID no es válido: empieza con U y viene en el perfil de Slack ▸ Copy member ID.";
 import { esRangoActividad, rangoFechas } from "@/lib/prisma/formatos/actividad";
@@ -520,8 +521,8 @@ export async function cargarActividad(rango: unknown): Promise<PanelActividad> {
       elementos: filasPro.filter((f) => f.nivel === "elemento" && f.client_id === c.client_id && f.cliente === c.cliente).map(proyecto),
     })),
     totalProyectos: totalPro ? conteosDe(totalPro) : null,
-    linea: ((lin.data ?? []) as { fila_id: string; tipo: string; persona: string; color: string | null; cliente: string; tipo_elemento: "archivo" | "tarea" | null; elemento: string | null; usd: number | string | null; ruta: string | null; de: string | null; a: string | null; override: boolean; detalle: string | null; created_at: string }[]).map((f): LineaActividad => ({
-      id: f.fila_id, tipo: f.tipo, persona: f.persona, color: f.color, cliente: f.cliente, tipoElemento: f.tipo_elemento, elemento: f.elemento,
+    linea: ((lin.data ?? []) as { fila_id: string; tipo: string; persona_id?: string | null; persona: string; color: string | null; cliente: string; tipo_elemento: "archivo" | "tarea" | null; elemento: string | null; usd: number | string | null; ruta: string | null; de: string | null; a: string | null; override: boolean; detalle: string | null; created_at: string }[]).map((f): LineaActividad => ({
+      id: f.fila_id, tipo: f.tipo, personaId: f.persona_id ?? null, persona: f.persona, color: f.color, cliente: f.cliente, tipoElemento: f.tipo_elemento, elemento: f.elemento,
       usd: f.usd === null ? null : Number(f.usd), ruta: f.ruta, de: f.de, a: f.a, override: f.override, detalle: f.detalle, createdAt: f.created_at,
     })),
   };
@@ -1013,8 +1014,16 @@ export async function eliminarMiembro(id: string): Promise<Guardado> {
     return { ok: false, error: "Esta persona tiene tareas o autoría — desactívala en vez de borrarla." };
   }
 
+  // Su foto (0115) se borra con ella: no se queda la cara de alguien que ya no está. Lectura
+  // aparte y sin bloquear: si la columna aún no existe, borrar a la persona sigue funcionando.
+  const { data: conFoto } = await db.from("track_members").select("foto_path").eq("id", id).maybeSingle<{ foto_path: string | null }>();
+
   const { error } = await db.from("track_members").delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
+  if (conFoto?.foto_path) {
+    const { error: errFoto } = await db.storage.from(BUCKET_EQUIPO).remove([conFoto.foto_path]);
+    if (errFoto) console.error("[equipo] borrar foto de la persona borrada:", errFoto.message);
+  }
   revalidatePath("/admin");
   return { ok: true };
 }
