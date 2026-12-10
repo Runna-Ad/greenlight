@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { Crown } from "lucide-react";
 import { inicialesDe } from "@/lib/persona-avatar";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 // El círculo de una persona del equipo (Pedro 2026-12-09): su foto si la subió en Mi perfil,
 // si no sus iniciales sobre su color. Es el ÚNICO dibujo de una persona en la app: tarjetas,
@@ -73,10 +74,9 @@ export function PersonaAvatar({
   const conFoto = !!url && rota !== url;
   const fondo = color || COLOR_NEUTRO;
 
-  return (
+  const circulo = (
     <span
       className={cn("relative inline-flex shrink-0", className)}
-      title={lead ? `${name} · Lead` : name}
       aria-hidden={decorativo || undefined}
     >
       <span
@@ -118,6 +118,24 @@ export function PersonaAvatar({
       )}
     </span>
   );
+  // Con el nombre escrito al lado no hace falta; si no, el nombre sale al pasar el mouse. Con el
+  // tooltip de la app y no con `title`: el del navegador tarda y en algunos no sale (Pedro 2026-12-09).
+  if (decorativo) return circulo;
+  return <ConNombre texto={lead ? `${name} · Lead` : name}>{circulo}</ConNombre>;
+}
+
+/** El nombre al pasar el mouse (o al enfocar). Cada uno trae su Provider: la app no tiene uno arriba. */
+function ConNombre({ texto, children }: { texto: string; children: React.ReactElement }) {
+  return (
+    <TooltipProvider delayDuration={100}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {texto}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
 }
 
 /** Varios círculos encimados (las tarjetas), en el orden en que llegan (leads primero, lo
@@ -147,25 +165,29 @@ export function PersonaAvatares({
   const nombresResto = resto.map((p) => p.name).join(", ");
   return (
     <span role="group" aria-label={etiqueta} className={cn("flex items-center -space-x-1.5", className)}>
-      {vista.map((p) => (
-        <PersonaAvatar
-          key={p.id}
-          id={p.id}
-          name={p.name}
-          color={p.color}
-          lead={p.lead}
-          size={size}
-          className="rounded-full ring-2 ring-card"
-        />
+      {/* El primero (el lead) va ENCIMA de los que siguen: si no, el especialista tapaba al lead
+          y parecía ir primero (Pedro 2026-12-09). */}
+      {vista.map((p, i) => (
+        <span key={p.id} className="relative inline-flex rounded-full" style={{ zIndex: vista.length - i }}>
+          <PersonaAvatar
+            id={p.id}
+            name={p.name}
+            color={p.color}
+            lead={p.lead}
+            size={size}
+            className="rounded-full ring-2 ring-card"
+          />
+        </span>
       ))}
       {resto.length > 0 && (
-        <span
-          title={nombresResto}
-          className={cn("grid place-items-center rounded-full bg-secondary font-semibold text-foreground ring-2 ring-card", TAMANO[size])}
-        >
-          <span aria-hidden>+{resto.length}</span>
-          <span className="sr-only">y {nombresResto}</span>
-        </span>
+        <ConNombre texto={nombresResto}>
+          <span
+            className={cn("relative grid place-items-center rounded-full bg-secondary font-semibold text-foreground ring-2 ring-card", TAMANO[size])}
+          >
+            <span aria-hidden>+{resto.length}</span>
+            <span className="sr-only">y {nombresResto}</span>
+          </span>
+        </ConNombre>
       )}
     </span>
   );
