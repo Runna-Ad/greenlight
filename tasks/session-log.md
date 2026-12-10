@@ -3818,3 +3818,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Legal: sin legales del cliente se manda con aviso; con uno vuelve a ser obligatorio. Vista previa con códigos (ILLUS). Orden A1…A17 por número y paquetes por fecha de entrega (briefs, flechas, portal). Fuera de DiDi: «Video» y el Formato en vez de «Animado». Logo del portal desde la marca. Textos de Ajustes.
 - npm test 9/9; revisión Sonnet: 2 arreglos (falla seguro, logo vacío). Preview revisada pantalla por pantalla.
 - Siguiente: «ship it» → 0116 + main.
+
+## 2026-12-10 · EN VIVO: arreglos de la prueba de Quiksilver
+- «ship it» de Pedro. 0116 aplicada con migrate.mjs --only (revisado en vivo: la función lleva paquete_nombre y v_lead; anon/authenticated no la ejecutan). main f63793d → b67cf36 (incluye el arreglo del año). Deploy dpl_7rXDFF4wChVhRRvrnxrwHGXBjRCF sirviendo en greenlight.runna.agency. Rollback: dpl_ECPY1VfRQBUdqDYX56jE4awpL65E.
+- Revisión en vivo: aviso de legal en WETSUIT, «Video · Ilustración», flechas 3/17; Briefs 1/17…17/17 con «Video», sin «animado»; tableros Quiksilver «Video»/«Imagen estática» y DiDi «Video persona real»/«Video animado».
+- Pendiente: las 17 tareas de QS-JAN se crearon antes de 0116 (sin paquete por tarea ni lead marcado). pedro@runna.com.mx sigue como Lead (antes Master).
+- Siguiente: plan de F5 recortada.
