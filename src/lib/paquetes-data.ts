@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { PaqueteEquipo } from "@/lib/bundle";
 import { conteoPaquete, entregaDePaquete, etiquetaTarea, piezasDeFila } from "@/lib/paquetes";
 import { contarOtroRevisor } from "@/lib/revisor-cliente";
+import { hubDelPaquete, type FilaFechas } from "@/lib/fechas-clave";
 
 export async function cargarPaquetes(clientId: string, ids: (string | null)[]): Promise<Map<string, PaqueteEquipo>> {
   const unicos = [...new Set(ids.filter((x): x is string => !!x))];
@@ -24,6 +25,18 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
     .returns<{ id: string; revisor_cliente_id: string | null }[]>();
   if (eRev) console.error("cargarPaquetes (revisor):", eRev.message);
   const revisorDe = new Map((revs ?? []).map((r) => [r.id, r.revisor_cliente_id]));
+  // Fechas clave (0118), también aparte: sin la tabla (o si falla) los paquetes se ven igual.
+  type FC = { paquete_id: string; division_id: string | null; guiones: string | null; handover: string | null; masters: string | null; adaptaciones: string | null; hub: string | null; editado_a_mano: boolean };
+  const { data: fcs, error: eFc } = await db
+    .from("fechas_clave").select("paquete_id, division_id, guiones, handover, masters, adaptaciones, hub, editado_a_mano")
+    .eq("client_id", clientId).in("paquete_id", unicos).returns<FC[]>();
+  if (eFc) console.error("cargarPaquetes (fechas clave):", eFc.message);
+  const fechasDe = new Map<string, FilaFechas[]>();
+  for (const f of fcs ?? []) {
+    const l = fechasDe.get(f.paquete_id) ?? [];
+    l.push({ divisionId: f.division_id, guiones: f.guiones, handover: f.handover, masters: f.masters, adaptaciones: f.adaptaciones, hub: f.hub, aMano: f.editado_a_mano });
+    fechasDe.set(f.paquete_id, l);
+  }
   const delCliente = (paqs ?? []).map((p) => p.id);
   // Las tareas vivas de esos paquetes, directo de `ideas` (board_tasks no trae paquete_id, ver
   // 0097). Mandar un brief a la papelera sella también sus tareas, así que deleted_at basta.
@@ -32,11 +45,11 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   // tope cuenta como error (mejor no enseñar nada que enseñar un paquete a medias).
   // `assets(count)`: cuántos nombres de archivo (piezas) tiene cada tarea, en la misma lectura.
   // revisor_cliente_id es de 0099 (ya en vivo).
-  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
+  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
   const TOPE = 1000;
   const lotes = Array.from({ length: Math.ceil(delCliente.length / 20) }, (_, i) => delCliente.slice(i * 20, i * 20 + 20));
   const res = await Promise.all(lotes.map((l) =>
-    db.from("ideas").select("paquete_id, status, delivered_at, track, tipo_asset, revisor_cliente_id, assets(count)")
+    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, tipo_asset, revisor_cliente_id, assets(count)")
       .in("paquete_id", l).is("deleted_at", null).limit(TOPE).returns<T[]>()));
   const e2 = res.find((r) => r.error)?.error
     ?? (res.some((r) => (r.data?.length ?? 0) >= TOPE) ? { message: "un lote llegó al tope de filas" } : null);
@@ -63,6 +76,8 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
       driveUrl: p.drive_url,
       revisorId: revisorDe.get(p.id) ?? null,
       tareasOtroRevisor: contarOtroRevisor(revisorDe.get(p.id) ?? null, ts.map((t) => t.revisor_cliente_id)),
+      fechasClave: fechasDe.get(p.id) ?? [],
+      hubClave: hubDelPaquete(fechasDe.get(p.id) ?? [], ts.map((t) => t.division_id)),
     });
   }
   return out;

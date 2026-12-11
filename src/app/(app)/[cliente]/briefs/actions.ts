@@ -11,6 +11,7 @@ import { limpiarLinkDrive, limpiarLinkBrief } from "@/lib/paquetes";
 import { piezaEnPortal } from "@/lib/portal-bucket";
 import { avisarAdminsDeBorrado, type AvisoBorrado } from "@/lib/aviso-borrado";
 import { MSG_REVISOR, puedeAsignarRevisorPaquete, revisorValido } from "@/lib/revisor-cliente";
+import { limpiarFilas } from "@/lib/fechas-clave";
 
 export type EliminarBriefResultado =
   | { ok: true; aviso: AvisoBorrado | null }
@@ -126,7 +127,8 @@ export async function ponerFechaPaquete(
   fecha: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
-  const role = await getViewAs();
+  const [role, soloLectura] = await Promise.all([getViewAs(), esCuentaSoloLectura()]);
+  if (soloLectura) return { ok: false, error: MSG_SOLO_LECTURA };
   if (!canAdmin(role)) return { ok: false, error: "Sólo un admin o master pone la fecha de un paquete." };
   // Una fecha de calendario real (31/02 no) entre 2020 y 2100: el navegador puede mandar
   // "0002-11-20" mientras se teclea el año.
@@ -142,6 +144,10 @@ export async function ponerFechaPaquete(
   // El paquete tiene que ser de ESTE cliente: el id viene del navegador.
   const { data: cli } = await db.from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>();
   if (!cli) return { ok: false, error: "Cliente no encontrado." };
+
+  // Con Entrega en Hub (0118), la fecha del paquete es esa: se cambia en el pop up. Misma regla
+  // que la base y que la caja de la pantalla (hubDelPaquete).
+  if ((await cargarPaquetes(cli.id, [paqueteId])).get(paqueteId)?.hubClave) return { ok: false, error: "Este paquete tiene fechas clave: cambia la Entrega en Hub en «Ver fechas clave»." };
 
   const { data, error } = await db
     .from("paquetes")
@@ -290,4 +296,73 @@ export async function ponerLinkBrief(
 
   revalidatePath(`/${cliente}/briefs`);
   return { ok: true, aviso: limpio.aviso };
+}
+
+/**
+ * Guarda las FECHAS CLAVE (0118, Pedro 2026-12-11): cinco fechas por flujo (DiDi: Real y Normal).
+ * - Desde el brief («Agregar fechas»): van a TODOS los paquetes de sus tareas vivas y pisan lo que
+ *   cada paquete tuviera (el pop up avisa antes si alguno se editó a mano).
+ * - Desde un paquete («Ver fechas clave»): sólo ese paquete; queda marcado «editado a mano».
+ * La «Fecha» del paquete (Entrega en Hub) la recalcula la base con cada guardado.
+ * Admin y master; Admin Jr no.
+ */
+export async function guardarFechasClave(
+  cliente: string,
+  destino: { briefIds: string[] } | { paqueteId: string },
+  filasEntrada: unknown,
+): Promise<{ ok: true; paquetes: number } | { ok: false; error: string }> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  const [role, soloLectura] = await Promise.all([getViewAs(), esCuentaSoloLectura()]);
+  if (soloLectura) return { ok: false, error: MSG_SOLO_LECTURA };
+  if (!canAdmin(role)) return { ok: false, error: "Sólo un admin o master pone las fechas clave." };
+  const filas = limpiarFilas(filasEntrada);
+  if (!filas) return { ok: false, error: "Alguna fecha no es válida." };
+  if (!filas.length) return { ok: true, paquetes: 0 };
+
+  if (!destino || typeof destino !== "object") return { ok: false, error: "Paquete no encontrado." };
+  const desdeBrief = "briefIds" in destino;
+  const pedidos = desdeBrief ? (Array.isArray(destino.briefIds) ? [...new Set(destino.briefIds)] : []) : [destino.paqueteId];
+  if (!pedidos.length || pedidos.length > 50 || !pedidos.every((id) => typeof id === "string" && UUID.test(id))) {
+    return { ok: false, error: desdeBrief ? "Brief no encontrado." : "Paquete no encontrado." };
+  }
+  const actor = (await getCurrentUser())?.userId ?? null;
+  const db = supabaseAdmin();
+  const { data: cli } = await db.from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>();
+  if (!cli) return { ok: false, error: "Cliente no encontrado." };
+
+  let paquetes = pedidos;
+  if (desdeBrief) {
+    // Los briefs tienen que ser de ESTE cliente; sus paquetes = los de sus tareas vivas.
+    const { data: propios, error: eB } = await db
+      .from("briefs").select("id").eq("client_id", cli.id).in("id", pedidos).returns<{ id: string }[]>();
+    if (eB || (propios ?? []).length !== pedidos.length) return { ok: false, error: "Brief no encontrado." };
+    const { data: tareas, error: eT } = await db
+      .from("ideas").select("paquete_id").in("brief_id", pedidos).is("deleted_at", null)
+      .not("paquete_id", "is", null).returns<{ paquete_id: string }[]>();
+    if (eT) {
+      console.error("guardarFechasClave (tareas):", eT.message);
+      return { ok: false, error: "No se pudieron guardar las fechas. Intenta de nuevo." };
+    }
+    paquetes = [...new Set((tareas ?? []).map((t) => t.paquete_id))];
+    if (!paquetes.length) return { ok: false, error: "Este brief aún no tiene paquetes." };
+  }
+
+  const { data: n, error } = await db.rpc("rpc_guardar_fechas_clave", {
+    p_client: cli.id,
+    p_paquetes: paquetes,
+    p_filas: filas,
+    p_por: actor,
+    p_a_mano: !desdeBrief,
+  });
+  if (error) {
+    console.error("guardarFechasClave:", error.message);
+    return { ok: false, error: "No se pudieron guardar las fechas. Intenta de nuevo." };
+  }
+  if (n === null || n === undefined) return { ok: false, error: "Paquete no encontrado." };
+  if (Number(n) < 0) return { ok: false, error: "Ese flujo no es de este cliente. Recarga la página." };
+
+  // Briefs, tablero, portal (la fecha del paquete) y cada tarea: todo lo de este cliente.
+  revalidatePath(`/${cliente}`, "layout");
+  revalidatePath("/mi-trabajo");
+  return { ok: true, paquetes: Number(n) };
 }

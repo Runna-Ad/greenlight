@@ -3183,6 +3183,61 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("el filtro nombra la hoja con su apóstrofo doble", libro.includes("'Pool  de Talentos&apos;&apos;s'!$A$1:$H$3"));
 }
 
+// ── Fechas clave (0118, Pedro 2026-12-11) ──
+{
+  const F = await import("../src/lib/fechas-clave.ts");
+  const R = "11111111-1111-4111-8111-111111111111", N = "22222222-2222-4222-8222-222222222222";
+  const divs = [{ id: R, nombre: "Real", activa: true }, { id: N, nombre: "Normal", activa: true }, { id: "x", nombre: "Vieja", activa: false }];
+  const flujos = F.flujosDe(divs);
+  ok("flujos = divisiones activas en orden", flujos.length === 2 && flujos[0].nombre === "Real" && flujos[1].id === N);
+  ok("sin divisiones hay un solo flujo (null)", F.flujosDe([]).length === 1 && F.flujosDe([])[0].id === null);
+  ok("título de flujo", F.tituloFlujo(flujos[0]) === "Flujo Real" && F.tituloFlujo({ id: null, nombre: "" }) === "Fechas");
+  ok("fecha válida", F.fechaClaveValida("2026-12-18"));
+  ok("31 de febrero no", !F.fechaClaveValida("2026-02-31"));
+  ok("año a medio teclear no", !F.fechaClaveValida("0002-12-18"));
+  ok("2101 no", !F.fechaClaveValida("2101-01-01"));
+  const fila = (div, o = {}) => ({ ...F.VACIAS, divisionId: div, aMano: false, ...o });
+  // Dos paquetes: coinciden en guiones Real; difieren en masters Real; uno sin fila Normal.
+  const porPaquete = [
+    [fila(R, { guiones: "2026-12-15", masters: "2026-12-20" }), fila(N, { hub: "2026-12-30" })],
+    [fila(R, { guiones: "2026-12-15", masters: "2026-12-22" })],
+  ];
+  const ini = F.valoresIniciales(flujos, porPaquete);
+  ok("fecha común se enseña", ini[R].guiones.v === "2026-12-15" && !ini[R].guiones.varia);
+  ok("fechas distintas = varía", ini[R].masters.varia && ini[R].masters.v === "");
+  ok("un paquete sin fila cuenta como vacío (varía)", ini[N].hub.varia);
+  ok("vacía en todos = vacía, no varía", ini[R].hub.v === "" && !ini[R].hub.varia);
+  // Sin tocar nada: se manda todo lo que no varía; lo que varía se queda como está.
+  const g0 = F.filasParaGuardar(flujos, ini, new Set());
+  ok("guardar sin tocar no manda lo que varía", g0.ok && !("masters" in g0.filas[0].campos) && g0.filas[0].campos.guiones === "2026-12-15");
+  ok("vacío se manda como null (quitar)", g0.ok && g0.filas[0].campos.hub === null);
+  ok("flujo con todo variando y sin tocar: se manda lo demás", g0.ok && g0.filas[1].division_id === N && !("hub" in g0.filas[1].campos));
+  // Tocar la que varía: ahora sí se manda.
+  const ini2 = structuredClone(ini);
+  ini2[R].masters.v = "2026-12-21";
+  const g1 = F.filasParaGuardar(flujos, ini2, new Set([F.claveTocado(R, "masters")]));
+  ok("lo que varía y se tocó se manda", g1.ok && g1.filas[0].campos.masters === "2026-12-21");
+  const ini3 = structuredClone(ini);
+  ini3[N].guiones.v = "0002-01-01";
+  const g2 = F.filasParaGuardar(flujos, ini3, new Set());
+  ok("fecha mala = error con su nombre y flujo", !g2.ok && g2.error.includes("Entrega de guiones") && g2.error.includes("Flujo Normal"));
+  // limpiarFilas: lo que llega del navegador
+  ok("limpiarFilas acepta lo bueno", F.limpiarFilas([{ division_id: R, campos: { guiones: "2026-12-15", hub: null } }])?.[0].campos.hub === null);
+  ok("limpiarFilas: sin división (cliente sin divisiones)", F.limpiarFilas([{ division_id: null, campos: {} }])?.length === 1);
+  ok("limpiarFilas rechaza fecha mala", F.limpiarFilas([{ division_id: R, campos: { guiones: "mañana" } }]) === null);
+  ok("limpiarFilas rechaza división que no es uuid", F.limpiarFilas([{ division_id: "real", campos: {} }]) === null);
+  ok("limpiarFilas rechaza no-lista y más de 20", F.limpiarFilas({}) === null && F.limpiarFilas(Array(21).fill({ division_id: null, campos: {} })) === null);
+  ok("limpiarFilas ignora llaves de más", !("drop" in (F.limpiarFilas([{ division_id: R, campos: { drop: "x", hub: "2026-12-30" } }])?.[0].campos ?? {})));
+  ok("paquetes a mano", F.paquetesAMano([[fila(R, { aMano: true })], [fila(R)], []]) === 1);
+  ok("tiene fechas clave", F.tieneFechasClave([fila(R, { guiones: "2026-12-15" })]) && !F.tieneFechasClave([fila(R)]) && !F.tieneFechasClave([]));
+  const dos = [fila(R, { hub: "2027-01-10" }), fila(N, { hub: "2027-01-03" })];
+  ok("Hub de paquete mixto = el más tardío", F.hubDelPaquete(dos, [R, N, N]) === "2027-01-10");
+  ok("Hub de paquete sólo Normal = el de Normal", F.hubDelPaquete(dos, [N]) === "2027-01-03");
+  ok("Hub sólo en Real y paquete sólo Normal → sin Hub (la Fecha sigue a mano)", F.hubDelPaquete([fila(R, { hub: "2027-01-10" })], [N]) === null);
+  ok("sin tareas vivas → sin Hub", F.hubDelPaquete(dos, []) === null);
+  ok("cliente sin divisiones (null)", F.hubDelPaquete([fila(null, { hub: "2027-03-01" })], [null]) === "2027-03-01");
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

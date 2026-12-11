@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -397,7 +397,7 @@ for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reserva
 // 0103: el Pool de Talentos (teléfonos, fechas de nacimiento) igual: sólo el servidor.
 // 0104: quién lleva cada tarjeta en Producción, igual. 0105: los planes de rodaje y sus locaciones.
 // 0109: divisiones, ajustes, equipo y tamaños de cada cliente.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos"]) {
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos", "produccion.fechas_clave"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -4661,6 +4661,137 @@ console.log("\n▶ 0117 — Revisor del cliente por paquete");
   await db.query(`delete from produccion.paquetes where client_id=$1 and brief_date='2026-12-11'`, [DIDI]);
   await db.query(`delete from produccion.profiles where id = any($1::uuid[])`, [[R2, POR, AJENO]]);
   await db.query(`delete from produccion.clients where id=$1`, [OTRO]);
+}
+
+console.log("\n▶ 0118 — Fechas clave por paquete y flujo");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const POR = "aaaaaaaa-0118-4000-8000-000000000001";
+  await db.query(`insert into produccion.profiles (id,email,full_name,role) values ($1,'adm-0118@x.mx','Admin 0118','admin')`, [POR]);
+  // DiDi en la base de prueba: sus divisiones Real y Normal (0109).
+  const REAL = await scalar(`select id::text from produccion.divisiones where client_id=$1 and legacy_track='real'`, [DIDI]);
+  const NORMAL = await scalar(`select id::text from produccion.divisiones where client_id=$1 and legacy_track='normal'`, [DIDI]);
+  const tarea = (letra) => ({
+    family_letter: letra, variant_number: 1, naming_base: `FEC${letra}`, naming_kind: "normal", tipo_asset: "Normal Video",
+    plataformas: ["TT"], tamanos: ["9:16"], duracion: ["15-30s"], concepto: "0118",
+    assets: [{ tamano_code: "9:16", plataforma_code: "TT", duracion_code: "15-30s" }],
+  });
+  const crear = async (code, track, letras, paquete) => {
+    const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({
+      client_id: DIDI, code, title: "Titulo 0118", track, mes_code: "JAN27",
+      brief_date: "2026-12-12", paquete_nombre: paquete, tasks: letras.map(tarea) })])).rows[0].out;
+    return typeof r === "string" ? JSON.parse(r) : r;
+  };
+  // Paquete MIXTO (Real + Normal) y paquete sólo Normal.
+  const bR = await crear("DIDI-0118-R", "real", ["A"], "Mixto 0118");
+  const bN = await crear("DIDI-0118-N", "normal", ["B", "C"], "Mixto 0118");
+  const bS = await crear("DIDI-0118-S", "normal", ["D"], "Solo Normal 0118");
+  const MIX = await scalar(`select distinct paquete_id::text from produccion.ideas where brief_id=$1`, [bR.brief_id]);
+  const SOLO = await scalar(`select distinct paquete_id::text from produccion.ideas where brief_id=$1`, [bS.brief_id]);
+  eq("Real y Normal del mismo día y nombre comparten paquete", await scalar(`select count(distinct paquete_id)::int from produccion.ideas where brief_id = any($1::uuid[])`, [[bR.brief_id, bN.brief_id]]), 1);
+  ok("las tareas Real quedan en la división Real", (await scalar(`select division_id::text from produccion.ideas where brief_id=$1`, [bR.brief_id])) === REAL);
+
+  const guardar = (paqs, filas, aMano = false, cli = DIDI) =>
+    scalar(`select produccion.rpc_guardar_fechas_clave($1,$2::uuid[],$3::jsonb,$4,$5)`, [cli, paqs, JSON.stringify(filas), POR, aMano]);
+  const fila = (div, campos) => ({ division_id: div, campos });
+  const fecha = (paq) => scalar(`select coalesce(fecha_entrega::text,'-') from produccion.paquetes where id=$1`, [paq]);
+  const filaDe = async (paq, div) => (await q(`select guiones::text g, handover::text h, masters::text m, adaptaciones::text a, hub::text hub, editado_a_mano em
+     from produccion.fechas_clave where paquete_id=$1 and division_id is not distinct from $2`, [paq, div]))[0];
+
+  eq("tabla vacía al aplicar", await scalar(`select count(*)::int from produccion.fechas_clave where client_id=$1`, [DIDI]), 0);
+  await db.query(`update produccion.paquetes set fecha_entrega='2026-12-30' where id=$1`, [SOLO]);
+
+  // Guardar desde el brief: los dos flujos en los dos paquetes.
+  const real = { guiones: "2026-12-15", handover: "2026-12-20", masters: "2026-12-28", adaptaciones: "2027-01-05", hub: "2027-01-10" };
+  const normal = { guiones: "2026-12-14", handover: "2026-12-16", masters: "2026-12-22", adaptaciones: "2026-12-29", hub: "2027-01-03" };
+  eq("guardar en 2 paquetes → 2", await guardar([MIX, SOLO], [fila(REAL, real), fila(NORMAL, normal)]), 2);
+  eq("4 filas (2 paquetes × 2 flujos)", await scalar(`select count(*)::int from produccion.fechas_clave where paquete_id = any($1::uuid[])`, [[MIX, SOLO]]), 4);
+  eq("la fila Real del paquete mixto tiene sus 5 fechas", JSON.stringify(await filaDe(MIX, REAL)),
+     JSON.stringify({ g: "2026-12-15", h: "2026-12-20", m: "2026-12-28", a: "2027-01-05", hub: "2027-01-10", em: false }));
+  eq("paquete con Real y Normal → Hub de Real (la tardía)", await fecha(MIX), "2027-01-10");
+  eq("paquete sólo Normal → Hub de Normal (pisa la fecha a mano de antes)", await fecha(SOLO), "2027-01-03");
+
+  // Sólo se tocan las llaves que llegan.
+  await guardar([MIX], [fila(NORMAL, { masters: "2026-12-23" })]);
+  eq("mandar sólo masters no borra las otras fechas", JSON.stringify(await filaDe(MIX, NORMAL)),
+     JSON.stringify({ g: "2026-12-14", h: "2026-12-16", m: "2026-12-23", a: "2026-12-29", hub: "2027-01-03", em: false }));
+  // Vaciar una fecha: la llave con null.
+  await guardar([MIX], [fila(NORMAL, { masters: null })]);
+  eq("una llave con null vacía esa fecha", (await filaDe(MIX, NORMAL)).m, null);
+
+  // «Ver fechas clave» de UN paquete lo marca a mano; el brief lo vuelve a poner y quita la marca.
+  await guardar([SOLO], [fila(NORMAL, { hub: "2027-01-07" })], true);
+  eq("editar un paquete solo lo marca «a mano»", (await filaDe(SOLO, NORMAL)).em, true);
+  eq("…y su Hub mueve la fecha del paquete", await fecha(SOLO), "2027-01-07");
+  eq("…sin tocar el otro paquete", await fecha(MIX), "2027-01-10");
+  await guardar([MIX, SOLO], [fila(NORMAL, { hub: "2027-01-04" })]);
+  eq("guardar desde el brief quita la marca", (await filaDe(SOLO, NORMAL)).em, false);
+  eq("…y reemplaza su Hub", await fecha(SOLO), "2027-01-04");
+
+  // La tarea Real sale del paquete mixto (papelera): ahora manda Normal.
+  const tReal = await scalar(`select id from produccion.ideas where brief_id=$1`, [bR.brief_id]);
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [tReal]);
+  eq("sin tareas Real vivas, el paquete toma el Hub de Normal", await fecha(MIX), "2027-01-04");
+  await db.query(`update produccion.ideas set deleted_at=null where id=$1`, [tReal]);
+  eq("vuelve la tarea Real → vuelve el Hub de Real", await fecha(MIX), "2027-01-10");
+  // Una tarea Real que se MUEVE al paquete sólo Normal lo lleva al Hub de Real… de ESE paquete.
+  await db.query(`update produccion.ideas set paquete_id=$2 where id=$1`, [tReal, SOLO]);
+  eq("mover la tarea Real al otro paquete → ese toma su Hub de Real", await fecha(SOLO), "2027-01-10");
+  eq("…y el paquete que dejó vuelve a Normal", await fecha(MIX), "2027-01-04");
+  await db.query(`update produccion.ideas set paquete_id=$2 where id=$1`, [tReal, MIX]);
+  // Cambiar SÓLO el track: la división la pone el trigger BEFORE de 0109 y el Hub se recalcula igual.
+  await db.query(`update produccion.ideas set track='normal' where id=$1`, [tReal]);
+  eq("cambiar sólo el track a Normal → el paquete toma el Hub de Normal", await fecha(MIX), "2027-01-04");
+  await db.query(`update produccion.ideas set track='real' where id=$1`, [tReal]);
+  eq("…y de vuelta a Real → Hub de Real", await fecha(MIX), "2027-01-10");
+  // Una tarea NUEVA que entra a un paquete con fechas clave también lo recalcula.
+  await guardar([SOLO], [fila(REAL, { hub: "2027-02-15" })]);
+  eq("Hub sólo de Real en un paquete sin tareas Real no mueve su fecha", await fecha(SOLO), "2027-01-04");
+  const bS2 = await crear("DIDI-0118-S2", "real", ["F"], "Solo Normal 0118");
+  ok("la tarea Real nueva cae en el paquete sólo Normal", (await scalar(`select paquete_id::text from produccion.ideas where brief_id=$1`, [bS2.brief_id])) === SOLO);
+  eq("…y el paquete toma el Hub de Real", await fecha(SOLO), "2027-02-15");
+  eq("paquetes repetidos en la lista cuentan una vez", await guardar([SOLO, SOLO], [fila(NORMAL, { hub: "2027-01-04" })]), 1);
+
+  // Un paquete sin fechas clave no cambia su fecha puesta a mano.
+  const bX = await crear("DIDI-0118-X", "normal", ["E"], "Sin fechas 0118");
+  const SIN = await scalar(`select distinct paquete_id::text from produccion.ideas where brief_id=$1`, [bX.brief_id]);
+  await db.query(`update produccion.paquetes set fecha_entrega='2026-12-31' where id=$1`, [SIN]);
+  await db.query(`update produccion.ideas set concepto='x' where brief_id=$1`, [bX.brief_id]);
+  eq("paquete sin fechas clave conserva su fecha a mano", await fecha(SIN), "2026-12-31");
+
+  // Candados: paquete de otro cliente, división de otro cliente o faltante.
+  const OTRO = await scalar(`insert into produccion.clients (name, slug) values ('Otro 0118','otro-0118') returning id`);
+  eq("paquete que no es del cliente → null", await guardar([MIX], [fila(REAL, { hub: "2027-02-01" })], false, OTRO), null);
+  const DOTRA = await scalar(`insert into produccion.divisiones (client_id, nombre, slug) values ($1,'Otra','otra') returning id`, [OTRO]);
+  eq("división de otro cliente → -1", await guardar([MIX], [fila(DOTRA, { hub: "2027-02-01" })]), -1);
+  eq("cliente con divisiones y fila sin división → -1", await guardar([MIX], [fila(null, { hub: "2027-02-01" })]), -1);
+  eq("…y nada cambió", await fecha(MIX), "2027-01-10");
+  let fueraDeRango = false;
+  try { await guardar([MIX], [fila(REAL, { hub: "1999-01-01" })]); } catch { fueraDeRango = true; }
+  ok("una fecha antes de 2020 se rechaza", fueraDeRango);
+
+  // Cliente SIN divisiones: una sola fila por paquete (division_id null).
+  const SINDIV = await scalar(`insert into produccion.clients (name, slug) values ('SinDiv 0118','sindiv-0118') returning id`);
+  const PQ = await scalar(`insert into produccion.paquetes (client_id, brief_date, nombre, clave) values ($1,'2026-12-12','P','p') returning id`, [SINDIV]);
+  eq("cliente sin divisiones: fila sin división → 1", await guardar([PQ], [fila(null, { hub: "2027-03-01" })], false, SINDIV), 1);
+  eq("…y una división ahí → -1", await guardar([PQ], [fila(REAL, { hub: "2027-03-01" })], false, SINDIV), -1);
+  eq("…sin tareas, la fecha del paquete no se toca", await fecha(PQ), "-");
+
+  // Borrar el paquete borra sus fechas clave.
+  await db.query(`delete from produccion.paquetes where id=$1`, [PQ]);
+  eq("borrar el paquete borra sus fechas", await scalar(`select count(*)::int from produccion.fechas_clave where paquete_id=$1`, [PQ]), 0);
+  ok("service_role ejecuta rpc_guardar_fechas_clave", await scalar(`select has_function_privilege('service_role','produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)','execute')`));
+
+  const bs = [bR, bN, bS, bX, bS2].map((r) => r.brief_id);
+  await db.query(`delete from produccion.fechas_clave where client_id=$1`, [DIDI]);
+  await db.query(`delete from produccion.idea_assignments where idea_id in (select id from produccion.ideas where brief_id = any($1::uuid[]))`, [bs]);
+  await db.query(`delete from produccion.assets where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.ideas where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.idea_families where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.paquetes where client_id=$1 and brief_date='2026-12-12'`, [DIDI]);
+  await db.query(`delete from produccion.clients where id = any($1::uuid[])`, [[OTRO, SINDIV]]);
+  await db.query(`delete from produccion.profiles where id=$1`, [POR]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

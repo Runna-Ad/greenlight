@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pill, type PillStatus } from "@/components/ui/pill";
 import { CampoDrive, CampoLinkBrief } from "@/components/paquetes/campo-drive";
-import { ChevronDown, Files, Layers, Package, Sparkles, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronDown, Files, Layers, Package, Sparkles, Trash2 } from "lucide-react";
 
 import { contentType } from "@/lib/iconos";
 import { desgloseDeBundle, gruposPorPaquete, type Bundle, type BundleTask, type PaqueteEquipo } from "@/lib/bundle";
@@ -15,6 +15,8 @@ import { notaEntrega, type TonoEntrega } from "@/lib/paquetes";
 import { asignarRevisorPaquete, eliminarBrief, ponerFechaPaquete } from "@/app/(app)/[cliente]/briefs/actions";
 import { RevisorClientePill } from "@/components/revisor-cliente-pill";
 import { notaOtroRevisor, textoRevisorPaquete, type PersonaCliente } from "@/lib/revisor-cliente";
+import { tieneFechasClave, type Flujo } from "@/lib/fechas-clave";
+import { FechasClaveDialog } from "@/components/briefs/fechas-clave-dialog";
 
 /** Color del texto de la fecha según cómo va el paquete. Tarde = rojo, sólo lo ve el equipo. */
 const TONO_COLOR: Record<TonoEntrega, string> = {
@@ -37,11 +39,14 @@ function PaqueteFila({
   tareas,
   esDidi,
   revisores,
+  flujos,
 }: {
   p: PaqueteEquipo;
   cliente: string;
   puedeFecha: boolean;
   esDidi: boolean;
+  /** Los flujos del cliente (DiDi: Real y Normal): las columnas del pop up de fechas clave. */
+  flujos: Flujo[];
   /** Usuarios activos del portal de este cliente (las opciones del revisor, 0117). */
   revisores: PersonaCliente[];
   /** Las tareas de ESTE card que son de este paquete (el resto del paquete puede vivir en el card Real/Normal hermano). */
@@ -49,7 +54,10 @@ function PaqueteFila({
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
+  const [verFechas, setVerFechas] = useState(false);
   const [fecha, setFecha] = useState(p.fechaEntrega ?? "");
+  // Con Entrega en Hub (0118), la fecha del paquete la pone el pop up: la caja sólo la enseña.
+  const fechaFija = !!p.hubClave;
   const [guardando, startGuardar] = useTransition();
   const nota = notaEntrega({ entregadoEl: p.entregadoEl, diasAntes: p.diasAntes }, p.fechaEntrega, "equipo");
   // Un revisor dado de baja o de otra empresa no está entre los usuarios activos: cuenta como «sin revisor».
@@ -94,6 +102,28 @@ function PaqueteFila({
           <CampoDrive key={p.driveUrl ?? ""} cliente={cliente} paqueteId={p.id} nombre={p.nombre} driveUrl={p.driveUrl} puedeEditar={puedeFecha} />
         )}
         <BotonTareas n={tareas.length} abierto={abierto} onClick={() => setAbierto((v) => !v)} />
+        {(puedeFecha || tieneFechasClave(p.fechasClave)) && (
+          <button
+            type="button"
+            onClick={() => setVerFechas(true)}
+            className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+          >
+            <CalendarDays className="size-3" aria-hidden /> Ver fechas clave
+          </button>
+        )}
+        {verFechas && (
+          <FechasClaveDialog
+            open
+            onOpenChange={setVerFechas}
+            cliente={cliente}
+            destino={{ paqueteId: p.id }}
+            titulo="Fechas clave del paquete"
+            subtitulo={puedeFecha ? `Sólo para ${p.nombre}. Las tareas de cada flujo usan sus fechas.` : p.nombre}
+            flujos={flujos}
+            porPaquete={[p.fechasClave]}
+            editable={puedeFecha}
+          />
+        )}
       </div>
       {(puedeFecha || revisor) && (
         <div className="flex shrink-0 flex-col items-end gap-0.5">
@@ -106,14 +136,19 @@ function PaqueteFila({
               min="2020-01-01"
               max="2100-12-31"
               value={fecha}
+              readOnly={fechaFija}
               onChange={(e) => setFecha(e.target.value)}
-              onBlur={() => guardar(fecha)}
+              onBlur={() => !fechaFija && guardar(fecha)}
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              aria-label={`Fecha de entrega de ${p.nombre}`}
-              className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground"
+              aria-label={fechaFija ? `Fecha de entrega de ${p.nombre} (su Entrega en Hub; se cambia en Ver fechas clave)` : `Fecha de entrega de ${p.nombre}`}
+              title={fechaFija ? "Es la Entrega en Hub. Se cambia en «Ver fechas clave»." : undefined}
+              tabIndex={fechaFija ? -1 : undefined}
+              className={`h-7 rounded-md border border-border px-1.5 text-[11px] text-foreground ${fechaFija ? "cursor-not-allowed bg-secondary/50" : "bg-background"}`}
             />
           </label>
-          {guardando ? (
+          {fechaFija ? (
+            <span className="text-[11px] text-muted-foreground">Entrega en Hub</span>
+          ) : guardando ? (
             <span className="text-[11px] text-muted-foreground">Guardando…</span>
           ) : (
             p.fechaEntrega && (
@@ -256,9 +291,12 @@ export function BundleCard({
   puedeFecha = false,
   esDidi = true,
   revisores = [],
+  flujos = [{ id: null, nombre: "" }],
 }: {
   bundle: Bundle;
   cliente: string;
+  /** Los flujos del cliente (DiDi: Real y Normal): las columnas del pop up de fechas clave. */
+  flujos?: Flujo[];
   /** Usuarios activos del portal de este cliente: las opciones del revisor de cada paquete. */
   revisores?: PersonaCliente[];
   /** Fuera de DiDi el tipo dice «Video», no «Video animado» (contentType). */
@@ -271,6 +309,7 @@ export function BundleCard({
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
+  const [fechasBrief, setFechasBrief] = useState(false);
   const [borrando, startBorrar] = useTransition();
   const primera = bundle.tasks[0];
   const conPaquetes = bundle.paquetes.length > 0;
@@ -350,6 +389,17 @@ export function BundleCard({
                 />
               </div>
             )}
+            {/* Fechas clave del brief (0118): van a todos sus paquetes. Sin paquetes no hay dónde guardarlas. */}
+            {puedeFecha && conPaquetes && (
+              <button
+                type="button"
+                onClick={() => setFechasBrief(true)}
+                className="relative z-10 mt-1 flex w-fit items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-secondary/60"
+              >
+                <CalendarDays className="size-3" aria-hidden />
+                {bundle.paquetes.some((p) => tieneFechasClave(p.fechasClave)) ? "Editar fechas" : "Agregar fechas"}
+              </button>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Brief GREENLIT: todas sus tareas entregadas. Se queda 7 días en la lista y
@@ -387,6 +437,20 @@ export function BundleCard({
         </div>
       </div>
 
+      {fechasBrief && (
+        <FechasClaveDialog
+          open
+          onOpenChange={setFechasBrief}
+          cliente={cliente}
+          destino={{ briefIds: bundle.brief_ids }}
+          titulo="Fechas clave de brief"
+          subtitulo={`Se guardan en ${bundle.paquetes.length === 1 ? "su paquete" : `sus ${bundle.paquetes.length} paquetes`}. Las tareas de cada flujo usan sus fechas.`}
+          flujos={flujos}
+          porPaquete={bundle.paquetes.map((p) => p.fechasClave)}
+          editable
+        />
+      )}
+
       {/* Brief › PAQUETE › Tarea (0097): los paquetes del brief con su fecha. */}
       {conPaquetes && (
         <div className="border-t border-border/60 px-4 py-1.5">
@@ -395,7 +459,7 @@ export function BundleCard({
           </p>
           <ul className="divide-y divide-border/40">
             {bundle.paquetes.map((p) => (
-              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} revisores={revisores} />
+              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} revisores={revisores} flujos={flujos} />
             ))}
             {sinPaquete.length > 0 && <SinPaqueteFila tareas={sinPaquete} cliente={cliente} esDidi={esDidi} />}
           </ul>

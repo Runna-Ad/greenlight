@@ -10,6 +10,7 @@
 import type { ViewRole } from "@/lib/roles";
 import type { AssetStatus } from "@/lib/brand";
 import type { Track } from "@/lib/vocab";
+import type { FilaFechas } from "@/lib/fechas-clave";
 
 export type BundleTask = {
   id: string;
@@ -57,6 +58,10 @@ export type PaqueteEquipo = {
   revisorId: string | null;
   /** Tareas vivas del paquete cuyo revisor no es el del paquete (alguien lo cambió en la tarea). */
   tareasOtroRevisor: number;
+  /** Fechas clave del paquete (0118): una fila por flujo. Vacío = aún sin fechas clave. */
+  fechasClave: FilaFechas[];
+  /** Su Entrega en Hub (hubDelPaquete). Con valor, la «Fecha» del paquete se cambia en el pop up. */
+  hubClave: string | null;
 };
 
 /** La ventana en la que el trabajo ya entregado sigue A LA VISTA antes de vivir sólo

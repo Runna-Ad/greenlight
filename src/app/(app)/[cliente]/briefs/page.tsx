@@ -8,6 +8,7 @@ import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canAdmin, canCreateBrief, canSee } from "@/lib/roles";
 import { cargarBundles } from "@/lib/bundle-data";
 import { usuariosCliente } from "@/lib/revisor-cliente-data";
+import { flujosDe, type Flujo } from "@/lib/fechas-clave";
 import { BundleCard } from "@/components/briefs/bundle-card";
 import { Button } from "@/components/ui/button";
 
@@ -42,15 +43,26 @@ export default async function BriefsPage({
     );
   }
 
-  const [bundles, esDidi, usuarios] = hasSupabase()
+  const cli = hasSupabase()
+    ? (await supabaseAdmin().from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>()).data
+    : null;
+  const [bundles, esDidi, usuarios, flujos] = hasSupabase()
     ? await Promise.all([
         cargarBundles(cliente, role, soy?.id ?? null, soy?.tracks ?? null),
         esDidiPorSlug(supabaseAdmin(), cliente),
         // Usuarios activos del portal de ESTE cliente: los revisores posibles de cada paquete (0117).
-        supabaseAdmin().from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>()
-          .then(({ data }) => (data ? usuariosCliente(data.id) : [])),
+        cli ? usuariosCliente(cli.id) : [],
+        // Los flujos del pop up de fechas clave (0118): las divisiones del cliente, o uno solo.
+        cli
+          ? supabaseAdmin().from("divisiones").select("id, nombre, activa").eq("client_id", cli.id).order("orden").order("created_at")
+              .returns<{ id: string; nombre: string; activa: boolean }[]>()
+              .then(({ data, error }) => {
+                if (error) console.error("briefs (divisiones):", error.message);
+                return flujosDe(data ?? []);
+              })
+          : flujosDe([]),
       ])
-    : [[], true, []];
+    : [[], true, [], flujosDe([]) as Flujo[]];
   // Quien puede asignar ve la lista entera; los demás sólo los nombres ya puestos en sus paquetes
   // (como el tablero, que sólo le pasa la lista a admin/master).
   const puestos = new Set(bundles.flatMap((b) => b.paquetes.map((p) => p.revisorId)).filter(Boolean));
@@ -104,7 +116,7 @@ export default async function BriefsPage({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {bundles.map((b) => (
-            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} esDidi={esDidi} revisores={revisores} />
+            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} esDidi={esDidi} revisores={revisores} flujos={flujos} />
           ))}
         </div>
       )}
