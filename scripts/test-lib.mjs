@@ -3243,7 +3243,8 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("handover Normal abierto hasta Greenlit", F.etapaAbierta("handover", T("completed")) && !F.etapaAbierta("handover", T("delivered")));
   ok("handover de video Real abierto tras Greenlit, hasta Enviar a diseño", F.etapaAbierta("handover", T("delivered", "real")) && !F.etapaAbierta("handover", T("delivered", "real", { produccionEtapa: "handover" })));
   ok("handover de imagen Real se cierra con Greenlit (no pasa por Producción)", !F.etapaAbierta("handover", T("delivered", "real", { namingKind: "static" })));
-  ok("Masters/Adaptaciones/Hub siguen abiertas hasta el paso 5", F.etapaAbierta("masters", T("delivered")) && F.etapaAbierta("hub", T("delivered")));
+  ok("Masters/Adaptaciones/Hub abiertas hasta Entregado", F.etapaAbierta("masters", T("completed")) && F.etapaAbierta("hub", T("in_corrections")));
+  ok("…y cerradas al entregar (no se quedan rojas para siempre)", !F.etapaAbierta("masters", T("delivered")) && !F.etapaAbierta("adaptaciones", T("published")) && !F.etapaAbierta("hub", T("delivered")));
   const filaT = { ...F.VACIAS, guiones: "2026-12-15", handover: "2026-12-20", hub: "2027-01-10" };
   const ft = F.fechasDeTarea(filaT, T("under_review"));
   ok("fechasDeTarea: sólo las puestas, en orden", ft.map((f) => f.campo).join() === "guiones,handover,hub");
@@ -3266,7 +3267,9 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   // Card del brief: manda la tarea más atrasada del flujo.
   const conGuion = [T("todo"), T("delivered")];
   ok("flujo con una tarea en guion → próxima = guiones", F.proximaDelFlujo(filaT, conGuion)?.campo === "guiones");
-  ok("flujo todo Greenlit → próxima = la que sigue a handover (hub)", F.proximaDelFlujo(filaT, [T("delivered")])?.campo === "hub");
+  ok("flujo con todo entregado → nada pendiente", F.proximaDelFlujo(filaT, [T("delivered")]) === null);
+  ok("flujo en revisión → próxima = handover", F.proximaDelFlujo(filaT, [T("under_review")])?.campo === "handover");
+  ok("video Real Greenlit sin enviar a diseño: handover sigue abierto", F.proximaDelFlujo(filaT, [T("delivered", "real")])?.campo === "handover");
   ok("flujo sin fila o sin tareas → nada", F.proximaDelFlujo(null, conGuion) === null && F.proximaDelFlujo(filaT, []) === null);
 }
 

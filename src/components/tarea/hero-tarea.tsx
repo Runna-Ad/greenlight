@@ -132,19 +132,17 @@ export function HeroTarea({
 
       {/* Las 5 fechas clave de su flujo (0118). La siguiente con su etapa abierta va marcada;
           las de etapas ya cerradas, en gris. Nunca en la «Vista cliente». */}
-      {fechas && fechas.length > 0 && !verCliente && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-muted-foreground">Fechas clave</span>
-          {fechas.map((f) => (
-            <FechaClaveChip
-              key={f.campo}
-              f={f}
-              conFecha
-              className={`text-[11px] ${f === proximaFecha(fechas) ? "ring-1 ring-current" : ""}`}
-            />
-          ))}
-        </div>
-      )}
+      {fechas && fechas.length > 0 && !verCliente && (() => {
+        const siguiente = proximaFecha(fechas);
+        return (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">Fechas clave</span>
+            {fechas.map((f) => (
+              <FechaClaveChip key={f.campo} f={f} conFecha className={`text-[11px] ${f === siguiente ? "ring-1 ring-current" : ""}`} />
+            ))}
+          </div>
+        );
+      })()}
 
       {/* notas de guión (SÓLO guión/video — estático y copies no las tienen) + botón
           de entrega del cliente */}

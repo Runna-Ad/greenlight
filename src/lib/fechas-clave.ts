@@ -158,8 +158,8 @@ export type EtapaTarea = { status: string; track: string | null; namingKind: str
  * atrás (y se pone roja si se pasa): un guion entregado a tiempo no se pone rojo después.
  * - Guiones: mientras la tarea está «Por hacer» o «En progreso».
  * - Handover: video Real hasta «Enviar a diseño» en Producción; lo demás hasta Greenlit.
- * - Masters, Adaptaciones, Hub: siempre abiertas por ahora. El Tablero de Diseño (paso 5) les
- *   dará su señal de «hecho» con sus columnas.
+ * - Masters, Adaptaciones, Hub: hasta «Entregado», que es como Greenlight ya decide hoy que un
+ *   paquete se entregó (notaEntrega). El Tablero de Diseño (paso 5) les dará su señal propia.
  */
 export function etapaAbierta(campo: CampoFecha, t: EtapaTarea): boolean {
   if (campo === "guiones") return t.status === "todo" || t.status === "in_progress";
@@ -167,7 +167,7 @@ export function etapaAbierta(campo: CampoFecha, t: EtapaTarea): boolean {
     const realVideo = t.track === "real" && t.namingKind !== "static";
     return realVideo ? t.produccionEtapa !== "handover" : t.status !== "delivered";
   }
-  return true;
+  return t.status !== "delivered" && t.status !== "published";
 }
 
 /** Las fechas puestas de la tarea, en orden, con su etapa abierta o cerrada. */

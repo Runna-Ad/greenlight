@@ -1,6 +1,6 @@
 import { CalendarClock } from "lucide-react";
 
-import { CORTO, LARGO, cuentaRegresiva, fechaCorta, type CampoFecha, type FechaTarea, type TonoCuenta } from "@/lib/fechas-clave";
+import { CORTO, LARGO, cuentaRegresiva, etapaAbierta, fechaCorta, type CampoFecha, type EtapaTarea, type FechaTarea, type TonoCuenta } from "@/lib/fechas-clave";
 import { hoyMexico } from "@/lib/talentos";
 
 // Sin hooks ni "use client": sirve en páginas del servidor y dentro de los tableros (cliente).
@@ -28,16 +28,22 @@ export function FechaClaveChip({ f, conFecha = false, className = "" }: { f: Fec
       className={`inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${estilo} ${className}`}
     >
       <CalendarClock className="size-2.5 shrink-0" aria-hidden />
-      <span className="truncate" suppressHydrationWarning>
+      <span suppressHydrationWarning>
         {CORTO[f.campo]} · {texto}
       </span>
     </span>
   );
 }
 
-/** Las fechas clave ABIERTAS de una tarjeta de tablero, sólo de los campos que ese tablero enseña. */
-export function FechasDeTarjeta({ fechas, campos }: { fechas?: FechaTarea[]; campos: readonly CampoFecha[] }) {
-  const abiertas = (fechas ?? []).filter((f) => f.pendiente && campos.includes(f.campo));
+/**
+ * Las fechas clave ABIERTAS de una tarjeta de tablero, sólo de los campos que ese tablero enseña.
+ * `etapa`: el estado de la tarjeta AHORA (el tablero la mueve antes de recargar): la etapa se
+ * vuelve a decidir con él, para que un guion que pasa a revisión suelte su etiqueta al instante.
+ */
+export function FechasDeTarjeta({ fechas, campos, etapa }: { fechas?: FechaTarea[]; campos: readonly CampoFecha[]; etapa?: EtapaTarea }) {
+  const abiertas = (fechas ?? [])
+    .map((f) => (etapa ? { ...f, pendiente: etapaAbierta(f.campo, etapa) } : f))
+    .filter((f) => f.pendiente && campos.includes(f.campo));
   if (!abiertas.length) return null;
   return (
     <div className="relative z-10 mt-1.5 flex flex-wrap gap-1">

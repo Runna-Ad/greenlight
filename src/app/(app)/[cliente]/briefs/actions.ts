@@ -147,7 +147,10 @@ export async function ponerFechaPaquete(
 
   // Con Entrega en Hub (0118), la fecha del paquete es esa: se cambia en el pop up. Misma regla
   // que la base y que la caja de la pantalla (hubDelPaquete).
-  if ((await cargarPaquetes(cli.id, [paqueteId])).get(paqueteId)?.hubClave) return { ok: false, error: "Este paquete tiene fechas clave: cambia la Entrega en Hub en «Ver fechas clave»." };
+  const paqActual = (await cargarPaquetes(cli.id, [paqueteId])).get(paqueteId);
+  // Sin poder leer sus fechas clave no se sabe si su Hub manda: mejor no dejar cambiarla.
+  if (paqActual && !paqActual.fechasOk) return { ok: false, error: "No se pudo revisar si el paquete tiene fechas clave. Intenta de nuevo." };
+  if (paqActual?.hubClave) return { ok: false, error: "Este paquete tiene fechas clave: cambia la Entrega en Hub en «Ver fechas clave»." };
 
   const { data, error } = await db
     .from("paquetes")

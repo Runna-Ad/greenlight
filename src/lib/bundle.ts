@@ -62,6 +62,8 @@ export type PaqueteEquipo = {
   fechasClave: FilaFechas[];
   /** Su Entrega en Hub (hubDelPaquete). Con valor, la «Fecha» del paquete se cambia en el pop up. */
   hubClave: string | null;
+  /** false = no se pudieron leer sus fechas clave: el servidor no deja cambiar su «Fecha» a mano. */
+  fechasOk: boolean;
   /** La siguiente fecha abierta de cada flujo con tareas vivas en el paquete (proximaDelFlujo). */
   proximas: { divisionId: string | null; f: FechaTarea }[];
 };

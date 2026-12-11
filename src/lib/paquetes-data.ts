@@ -77,6 +77,7 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
       revisorId: revisorDe.get(p.id) ?? null,
       tareasOtroRevisor: contarOtroRevisor(revisorDe.get(p.id) ?? null, ts.map((t) => t.revisor_cliente_id)),
       fechasClave: fechasDe.get(p.id) ?? [],
+      fechasOk: !eFc,
       hubClave: hubDelPaquete(fechasDe.get(p.id) ?? [], ts.map((t) => t.division_id)),
       proximas: [...new Set(ts.map((t) => t.division_id))].flatMap((div) => {
         const f = proximaDelFlujo(
@@ -120,14 +121,17 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
 
   // Fechas clave (0118), aparte: si fallan, las tarjetas salen igual, sin fechas.
   type FC = Fechas & { paquete_id: string; division_id: string | null };
-  const rFc = await Promise.all(lotes([...new Set(paqDe.values())]).map((l) =>
-    db.from("fechas_clave").select("paquete_id, division_id, guiones, handover, masters, adaptaciones, hub").in("paquete_id", l).returns<FC[]>()));
+  const paqIds = [...new Set(paqDe.values())];
+  const [rFc, rPaqs] = await Promise.all([
+    Promise.all(lotes(paqIds).map((l) =>
+      db.from("fechas_clave").select("paquete_id, division_id, guiones, handover, masters, adaptaciones, hub").in("paquete_id", l).returns<FC[]>())),
+    Promise.all(lotes(paqIds).map((l) =>
+      db.from("paquetes").select("id, nombre").in("id", l).returns<{ id: string; nombre: string }[]>())),
+  ]);
   const eFc = rFc.find((r) => r.error)?.error;
   if (eFc) console.error("paquetesDeTareas (fechas clave):", eFc.message);
   const filaDe = new Map((eFc ? [] : rFc.flatMap((r) => r.data ?? [])).map((f) => [`${f.paquete_id}|${f.division_id ?? ""}`, f]));
 
-  const rPaqs = await Promise.all(lotes([...new Set(paqDe.values())]).map((l) =>
-    db.from("paquetes").select("id, nombre").in("id", l).returns<{ id: string; nombre: string }[]>()));
   const ePaqs = rPaqs.find((r) => r.error)?.error;
   if (ePaqs) { console.error("paquetesDeTareas (paquetes):", ePaqs.message); return out; }
   const nombre = new Map(rPaqs.flatMap((r) => r.data ?? []).map((p) => [p.id, p.nombre]));

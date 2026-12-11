@@ -262,7 +262,12 @@ function Tarjeta({
       )}
 
       {/* Fecha clave de Producción (0118): el Handover a diseño, mientras no se envíe (captura 3). */}
-      <FechasDeTarjeta fechas={t.paquete?.fechas} campos={camposDelTablero("produccion", t.track)} />
+      <FechasDeTarjeta
+        fechas={t.paquete?.fechas}
+        campos={camposDelTablero("produccion", t.track)}
+        // Sólo video Real entra a Producción: su handover cierra con «Enviar a diseño».
+        etapa={{ status: t.status, track: t.track, namingKind: null, produccionEtapa: t.etapa }}
+      />
 
       {(fechable || t.filmacion_fecha) && t.columna !== "handover" && (
         <div className="relative z-10 mt-1.5">

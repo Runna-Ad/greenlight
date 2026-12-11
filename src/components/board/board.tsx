@@ -935,7 +935,12 @@ const CardBody = memo(function CardBody({
 
       {/* Fechas clave (0118) bajo los responsables, sólo las de este tablero y con su etapa
           abierta (captura 3 de Pedro): Normal guiones y handover, Real guiones. */}
-      <FechasDeTarjeta fechas={task.paquete?.fechas} campos={camposDelTablero("creativo", task.track)} />
+      <FechasDeTarjeta
+        fechas={task.paquete?.fechas}
+        campos={camposDelTablero("creativo", task.track)}
+        // Guiones y handover de Creativo dependen sólo del estado y el flujo de la tarjeta.
+        etapa={{ status: task.status, track: task.track, namingKind: null, produccionEtapa: null }}
+      />
     </article>
   );
 });
