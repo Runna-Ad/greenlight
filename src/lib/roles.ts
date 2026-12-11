@@ -161,10 +161,11 @@ export const canMoveStatus = (role: ViewRole): boolean => role !== "client";
 
 /**
  * Quién puede CREAR un brief. Aparte de canSee("briefs"): el especialista ahora
- * ve los bundles, pero capturar un brief sigue siendo del lead.
+ * ve los bundles, pero capturar un brief sigue siendo del lead. De Creativo: los leads de
+ * Producción (0104) y de Diseño (0119) no.
  */
 export const canCreateBrief = (role: ViewRole, rama?: string | null): boolean =>
-  (esNivelAdmin(role) || role === "lead") && !esDeProduccionRol({ role, rama: rama ?? null });
+  (esNivelAdmin(role) || role === "lead") && !esDeOtroTablero({ role, rama: rama ?? null });
 
 /** Quién entra al panel de administración. Sólo master/admin. */
 export const canAdmin = (role: ViewRole): boolean => esNivelAdmin(role);

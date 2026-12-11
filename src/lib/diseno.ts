@@ -50,9 +50,14 @@ export function columnaDiseno(i: IdeaDiseno): ColumnaDiseno {
 export const enProduccion = (i: Pick<IdeaDiseno, "status" | "track" | "naming_kind">): boolean =>
   i.status === "delivered" && esRealParaProduccion(i.track, i.naming_kind);
 
-/** Ready for Hub guarda 7 días (como Greenlit en Creativo y Handover en Producción); después sale. */
-export const hubReciente = (etapaAt: string | null, ahora: number = Date.now()): boolean =>
-  !etapaAt || ahora - Date.parse(etapaAt) <= MS_VENTANA_GREENLIT;
+/** Ready for Hub guarda 7 días (como Greenlit en Creativo y Handover en Producción); después sale.
+ *  Cuenta desde lo más reciente entre la llegada a Ready for Hub y el último Greenlit: si Creativo
+ *  reabre la idea y la vuelve a aprobar, Diseño la ve otra vez (igual que handoverReciente). */
+export const hubReciente = (etapaAt: string | null, deliveredAt: string | null = null, ahora: number = Date.now()): boolean => {
+  if (!etapaAt) return true;
+  const desde = Math.max(Date.parse(etapaAt), deliveredAt ? Date.parse(deliveredAt) || 0 : 0);
+  return ahora - desde <= MS_VENTANA_GREENLIT;
+};
 
 /** La etapa que se guarda al dejar la tarjeta en esa columna. */
 export const etapaDeColumna = (c: Exclude<ColumnaDiseno, "wip">): EtapaDiseno | null => (c === "greenlit" ? null : c);

@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { despacharAvisos } from "@/lib/notif-dispatch";
 import { getCurrentUser } from "@/lib/identity";
-import { esDeProduccion } from "@/lib/produccion";
+import { leeCreativoSinCambiar } from "@/lib/diseno";
 import { canCreateBrief, puedeSerAsignado, puedeSerLead } from "@/lib/roles";
 import type { Track } from "@/lib/vocab";
 import { mesToken } from "@/lib/mes-token";
@@ -74,7 +74,7 @@ export async function crearBrief(
   // Server-side gate: una server action es un POST público — el gate de la página
   // no basta. Sólo lead/admin/master crean briefs (crearBrief además manda emails).
   const u = await getCurrentUser();
-  if (!u || !canCreateBrief(u.role) || esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) {
+  if (!u || !canCreateBrief(u.role) || leeCreativoSinCambiar({ role: u.role, rama: u.member?.rama ?? null })) {
     res.errors.push("Sólo un lead de Creativo o un admin puede crear un brief.");
     return res;
   }

@@ -55,9 +55,10 @@ type Extra = {
   produccion_etapa: string | null;
   diseno_etapa: EtapaDiseno | null;
   diseno_etapa_at: string | null;
+  delivered_at: string | null;
   entrega_url: string | null;
 };
-const EXTRA = "id, naming_kind, produccion_etapa, diseno_etapa, diseno_etapa_at, entrega_url";
+const EXTRA = "id, naming_kind, produccion_etapa, diseno_etapa, diseno_etapa_at, delivered_at, entrega_url";
 
 type FilaAsig = { idea_id: string; es_lead: boolean; member_id: string; track_members: { name: string; color: string } | { name: string; color: string }[] | null };
 
@@ -126,7 +127,7 @@ export async function cargarTableroDiseno(
     if (!veTodas && !(deDiseno && yo.memberId && equipo.some((p) => p.id === yo.memberId))) continue;
     const idea = { status: t.status, track: t.track, naming_kind: x.naming_kind, produccion_etapa: x.produccion_etapa, diseno_etapa: x.diseno_etapa };
     const columna = columnaDiseno(idea);
-    if (columna === "hub" && !hubReciente(x.diseno_etapa_at)) continue;
+    if (columna === "hub" && !hubReciente(x.diseno_etapa_at, x.delivered_at)) continue;
     tareas.push({
       id: t.id,
       code: t.code,
@@ -199,7 +200,7 @@ export async function misTarjetasDiseno(memberId: string): Promise<MiTarjetaDise
       const x = extras.get(t.id);
       if (!x) continue;
       const columna = columnaDiseno({ status: t.status, track: t.track, naming_kind: x.naming_kind, produccion_etapa: x.produccion_etapa, diseno_etapa: x.diseno_etapa });
-      if (columna === "hub" && !hubReciente(x.diseno_etapa_at)) continue;
+      if (columna === "hub" && !hubReciente(x.diseno_etapa_at, x.delivered_at)) continue;
       salida.push({ id: t.id, naming_base: t.naming_base, client_slug: t.client_slug, columna });
     }
   }

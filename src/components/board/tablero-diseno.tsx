@@ -90,28 +90,32 @@ export function TableroDiseno({ cliente, datos, soyId }: { cliente: string; dato
       toast.error(hacia === "wip" ? "WiP lo deciden Creativo y Producción." : "Sólo el Lead de Diseño regresa una tarjeta.");
       return;
     }
-    const antes = t.columna;
+    // Si falla, se OLVIDA el cambio local (no se fija la columna vieja): así manda lo que diga el
+    // servidor en el siguiente refresco, aunque la tarjeta se haya movido en medio. (reap 0119)
+    const olvidar = () =>
+      setMovidas((m) => {
+        const n = new Map(m);
+        n.delete(t.id);
+        return n;
+      });
     setMovidas((m) => new Map(m).set(t.id, hacia));
     startTransition(async () => {
       try {
         const r = await moverDiseno(t.id, hacia);
         if (!r.ok) {
-          setMovidas((m) => new Map(m).set(t.id, antes));
+          olvidar();
           toast.error(r.error);
+          startTransition(() => router.refresh());
           return;
         }
         if (r.aviso?.fallo) toast.warning(r.aviso.texto, { duration: 15_000 });
         else toast.success(r.aviso ? `Movida a ${LABEL.get(hacia)}. ${r.aviso.texto}` : `Movida a ${LABEL.get(hacia)}`);
         startTransition(() => {
           router.refresh();
-          setMovidas((m) => {
-            const n = new Map(m);
-            n.delete(t.id);
-            return n;
-          });
+          olvidar();
         });
       } catch {
-        setMovidas((m) => new Map(m).set(t.id, antes));
+        olvidar();
         toast.error("No hubo conexión. La tarjeta no se movió.");
       }
     });

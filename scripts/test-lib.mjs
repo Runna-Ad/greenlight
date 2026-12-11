@@ -3316,8 +3316,11 @@ console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");
   eq("Greenlit no guarda etapa", D.etapaDeColumna("greenlit"), null);
 
   const ahora = Date.parse("2026-12-11T12:00:00Z");
-  ok("Ready for Hub de hace 6 días sigue", D.hubReciente("2026-12-05T12:00:00Z", ahora));
-  ok("…de hace 8 días sale", !D.hubReciente("2026-12-03T12:00:00Z", ahora));
+  ok("Ready for Hub de hace 6 días sigue", D.hubReciente("2026-12-05T12:00:00Z", null, ahora));
+  ok("…de hace 8 días sale", !D.hubReciente("2026-12-03T12:00:00Z", null, ahora));
+  ok("…pero si Creativo la reabrió y volvió a aprobar hace 2 días, vuelve a verse", D.hubReciente("2026-12-01T12:00:00Z", "2026-12-09T12:00:00Z", ahora));
+  ok("lead de Diseño no crea briefs (como Producción)", !(await import("../src/lib/roles.ts")).canCreateBrief("lead", "diseno"));
+  ok("lead de Creativo sí", (await import("../src/lib/roles.ts")).canCreateBrief("lead", "creativo"));
 
   ok("lead de la rama manda", D.mandaEnDiseno({ role: "lead", rama: "diseno" }));
   ok("especialista de la rama no manda", !D.mandaEnDiseno({ role: "creative", rama: "diseno" }));
