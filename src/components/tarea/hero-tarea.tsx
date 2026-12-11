@@ -131,8 +131,9 @@ export function HeroTarea({
       {equipo && equipo.length > 0 && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
 
       {/* Las 5 fechas clave de su flujo (0118). La siguiente con su etapa abierta va marcada;
-          las de etapas ya cerradas, en gris. Nunca en la «Vista cliente». */}
-      {fechas && fechas.length > 0 && !verCliente && (() => {
+          las de etapas ya cerradas, en gris. En Modo Lectura y Edición (como el equipo): el
+          cliente nunca las recibe (la página sólo las manda al equipo; el portal no las pasa). */}
+      {fechas && fechas.length > 0 && (() => {
         const siguiente = proximaFecha(fechas);
         return (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
