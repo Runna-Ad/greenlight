@@ -3068,6 +3068,100 @@ console.log("\n▶ Admin Jr: el candado de sólo lectura");
   eq("con un solo cliente no hay pestañas: el filtro no aplica", I.clienteElegido("didi", cs.slice(0, 1)), null);
 }
 
+console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
+{
+  const X = await import("../src/lib/talentos-excel.ts");
+  const { unzipSync, strFromU8 } = await import("fflate");
+
+  eq("columna 0 = A", X.letraColumna(0), "A");
+  eq("columna 25 = Z", X.letraColumna(25), "Z");
+  eq("columna 26 = AA", X.letraColumna(26), "AA");
+  eq("columna 701 = ZZ", X.letraColumna(701), "ZZ");
+  eq("columna 702 = AAA", X.letraColumna(702), "AAA");
+  eq("fecha de Excel: 1/1/2024 = 45292", X.serialExcel("2024-01-01"), 45292);
+  eq("fecha de Excel: 1/3/1900 = 61", X.serialExcel("1900-03-01"), 61);
+  eq("fecha que no existe = null", X.serialExcel("2026-02-31"), null);
+  eq("fecha mal escrita = null", X.serialExcel("11/12/2026"), null);
+  eq("fecha antes del 1/3/1900 = null (Excel la corre un día)", X.serialExcel("1900-01-15"), null);
+  eq("liga normal", X.ligaValida("https://youtu.be/x"), "https://youtu.be/x");
+  eq("liga con espacios se codifica", X.ligaValida("https://a.com/mi video"), "https://a.com/mi%20video");
+  eq("liga con acentos en el dominio se codifica", X.ligaValida("https://café.com/"), "https://xn--caf-dma.com/");
+  eq("sin http no es liga", X.ligaValida("youtu.be/x"), null);
+  eq("javascript: no es liga", X.ligaValida("javascript:alert(1)"), null);
+  eq("liga rota no es liga", X.ligaValida("https://"), null);
+  eq("liga de más de 2000 letras no es liga", X.ligaValida(`https://a.com/${"x".repeat(2000)}`), null);
+  eq("xml escapa & < > \" '", X.xml(`a&b<c>d"e'f`), "a&amp;b&lt;c&gt;d&quot;e&apos;f");
+  eq("xml quita caracteres de control", X.xml("a\u0001b\u0008c\td"), "abc\td");
+  eq("nombre del archivo lleva la fecha", X.nombreArchivoTalentos("2026-12-11"), "pool-de-talentos_2026-12-11.xlsx");
+
+  const cuentas = [{ id: "c1", name: "DiDi", marcas: [{ id: "m1", name: "Card" }, { id: "m2", name: "Préstamos" }] }];
+  const base = {
+    id: "t", nombres: "Ana", apellidos: null, fecha_nacimiento: null, genero: null, demo_reel_url: null, telefono: null,
+    tipos: [], cuenta_clientes: [], cuenta_marcas: [], disponibilidad: "si", no_disponible_hasta: null, foto_path: null, foto_url: null,
+  };
+  const hoy = "2026-12-11";
+  const [completa] = X.filasTalentos([{
+    ...base, apellidos: "Quintanilla", fecha_nacimiento: "1990-12-12", genero: "mujer", demo_reel_url: "https://youtu.be/x",
+    telefono: "+52 722 322 3985", tipos: ["ugc", "inhouse"], cuenta_marcas: ["m2", "m1"], disponibilidad: "no", no_disponible_hasta: "2027-01-15",
+  }], cuentas, hoy);
+  eq("tantas celdas como columnas", completa.length, X.COLUMNAS_TALENTOS.length);
+  eq("la columna Foto va vacía (la foto se dibuja encima)", completa[0], null);
+  eq("fecha de nacimiento como fecha", completa[3]?.fecha, "1990-12-12");
+  eq("edad cumplida (cumple mañana)", completa[4], 35);
+  eq("género con su nombre", completa[5], "Mujer");
+  eq("demo como liga", completa[6]?.link, "https://youtu.be/x");
+  eq("teléfono como texto", completa[7], "+52 722 322 3985");
+  eq("categoría como en la pantalla", completa[8], "UGC, INHOUSE");
+  eq("aliados con nombre, en el orden de las cuentas", completa[9], "Card, Préstamos");
+  eq("no disponible con fecha futura", completa[10], "No disponible");
+  eq("…y su fecha", completa[11]?.fecha, "2027-01-15");
+  const [vencida] = X.filasTalentos([{ ...base, disponibilidad: "no", no_disponible_hasta: "2026-12-01" }], cuentas, hoy);
+  eq("«No» con fecha pasada vuelve a Disponible", vencida[10], "Disponible");
+  eq("…y la fecha vieja no sale", vencida[11], null);
+  const [vacia] = X.filasTalentos([{ ...base, disponibilidad: "congelado" }], cuentas, hoy);
+  eq("congelado", vacia[10], "Congelado");
+  eq("sin datos: celdas vacías, nunca «null»", vacia.filter((c) => c === null).length, 10);
+
+  const filas = [
+    ["", "=1+1", "+52 1", { fecha: "2024-01-01" }, 34, { link: "https://a.com/?x=1&y=2" }, { link: "javascript:alert(1)" }, null],
+    [null, "Ana & <Bea>", null, { fecha: "no-es-fecha" }, Number.NaN, null, null, null],
+  ];
+  const cols = filas[0].map((_, i) => ({ titulo: `C${i}`, ancho: 10 }));
+  const sinFotos = unzipSync(X.hacerXlsx("Pool de Talentos", cols, filas));
+  const hoja = strFromU8(sinFotos["xl/worksheets/sheet1.xml"]);
+  ok("las partes de un .xlsx", ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml"].every((k) => sinFotos[k]));
+  ok("nunca una fórmula: «=1+1» queda como texto", hoja.includes("<t xml:space=\"preserve\">=1+1</t>") && !hoja.includes("<f>"));
+  ok("«+52 1» queda como texto", hoja.includes(">+52 1</t>"));
+  ok("texto que empieza con = lleva el estilo protegido (sigue texto aunque lo editen)", hoja.includes('<c r="B2" t="inlineStr" s="4">'));
+  ok("texto que empieza con + también", hoja.includes('<c r="C2" t="inlineStr" s="4">'));
+  ok("texto normal sin estilo", hoja.includes('<c r="B3" t="inlineStr"><is>'));
+  ok("el estilo protegido existe en styles.xml", strFromU8(sinFotos["xl/styles.xml"]).includes('cellXfs count="5"') && strFromU8(sinFotos["xl/styles.xml"]).includes('quotePrefix="1"'));
+  ok("fecha guardada como fecha con formato dd/mm/aaaa", hoja.includes('<c r="D2" s="2"><v>45292</v></c>'));
+  ok("número como número", hoja.includes('<c r="E2"><v>34</v></c>'));
+  ok("texto escapado", hoja.includes("Ana &amp; &lt;Bea&gt;"));
+  ok("una fecha inválida queda como texto", hoja.includes(">no-es-fecha</t>"));
+  ok("NaN no se escribe", !hoja.includes("NaN"));
+  ok("celda vacía no se escribe", !hoja.includes('r="H2"'));
+  ok("encabezado fijo y con filtro", hoja.includes('state="frozen"') && hoja.includes('<autoFilter ref="A1:H3"/>'));
+  const relsHoja = strFromU8(sinFotos["xl/worksheets/_rels/sheet1.xml.rels"]);
+  ok("la liga https abre, con & escapado", relsHoja.includes('Target="https://a.com/?x=1&amp;y=2" TargetMode="External"'));
+  ok("javascript: no se vuelve liga", !relsHoja.includes("javascript") && (hoja.match(/<hyperlink /g) ?? []).length === 1);
+  ok("sin fotos no hay dibujo", !sinFotos["xl/drawings/drawing1.xml"] && !strFromU8(sinFotos["[Content_Types].xml"]).includes("drawing") && !hoja.includes("<drawing"));
+  ok("sin fotos las filas no se hacen altas", !hoja.includes("customHeight"));
+
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const conFotos = unzipSync(X.hacerXlsx("Pool: de/Talentos's", cols, filas, [{ fila: 1, jpeg, nombre: "Ana & Bea" }]));
+  const dibujo = strFromU8(conFotos["xl/drawings/drawing1.xml"]);
+  ok("la foto viaja tal cual", conFotos["xl/media/image1.jpeg"]?.length === 4);
+  ok("la foto va en la fila del talento (fila 3 de la hoja = índice 2)", dibujo.includes("<xdr:row>2</xdr:row>"));
+  ok("la foto con su nombre escapado", dibujo.includes('descr="Ana &amp; Bea"'));
+  ok("con fotos las filas son altas", strFromU8(conFotos["xl/worksheets/sheet1.xml"]).includes('ht="48" customHeight="1"'));
+  ok("dibujo declarado", strFromU8(conFotos["[Content_Types].xml"]).includes("/xl/drawings/drawing1.xml"));
+  const libro = strFromU8(conFotos["xl/workbook.xml"]);
+  ok("nombre de hoja sin : ni /", libro.includes('name="Pool  de Talentos&apos;s"'));
+  ok("el filtro nombra la hoja con su apóstrofo doble", libro.includes("'Pool  de Talentos&apos;&apos;s'!$A$1:$H$3"));
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

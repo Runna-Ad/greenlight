@@ -44,8 +44,9 @@ export async function cargarCuentas(): Promise<ClienteCuentas[]> {
 const COLUMNAS =
   "id, nombres, apellidos, fecha_nacimiento, genero, demo_reel_url, telefono, tipos, cuenta_clientes, cuenta_marcas, disponibilidad, no_disponible_hasta, foto_path";
 
-/** Todo el Pool (o sólo `ids`), con las fotos ya firmadas. Lee por páginas de 1000: PostgREST corta en silencio al tope. */
-export async function cargarTalentos(ids?: string[]): Promise<Talento[]> {
+/** Todo el Pool (o sólo `ids`), con las fotos ya firmadas. Lee por páginas de 1000: PostgREST corta en silencio al tope.
+ *  `firmar: false` (Exportar) se salta las ligas de las fotos: ése baja cada foto por su ruta. */
+export async function cargarTalentos(ids?: string[], { firmar = true }: { firmar?: boolean } = {}): Promise<Talento[]> {
   if (ids && !ids.length) return [];
   const db = supabaseAdmin();
   const filas: Omit<Talento, "foto_url">[] = [];
@@ -57,7 +58,7 @@ export async function cargarTalentos(ids?: string[]): Promise<Talento[]> {
     if (!data || data.length < 1000) break;
   }
 
-  const rutas = filas.map((f) => f.foto_path).filter((p): p is string => !!p);
+  const rutas = firmar ? filas.map((f) => f.foto_path).filter((p): p is string => !!p) : [];
   const urls = new Map<string, string>();
   if (rutas.length) {
     const { data, error } = await db.storage.from(BUCKET_TALENTOS).createSignedUrls(rutas, FIRMA_SEG);

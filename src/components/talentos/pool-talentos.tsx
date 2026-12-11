@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Plus, SlidersHorizontal, SquarePen } from "lucide-react";
+import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Loader2, Plus, Share, SlidersHorizontal, SquarePen } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -82,6 +83,7 @@ export function PoolTalentos({ talentos, cuentas, hoy }: { talentos: Talento[]; 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <BotonExportar />
           <FiltroPopover filtro={filtro} cuentas={cuentas} onCambio={cambiarFiltro} activo={hayFiltro} />
           {hayFiltro && (
             <button type="button" className="cursor-pointer text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => cambiarFiltro(FILTRO_VACIO)}>
@@ -186,6 +188,55 @@ export function PoolTalentos({ talentos, cuentas, hoy }: { talentos: Talento[]; 
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Baja TODO el Pool (sin el filtro de la pantalla) como Excel editable. El servidor arma el archivo. */
+function BotonExportar() {
+  const [ocupado, setOcupado] = useState(false);
+  const exportar = async () => {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      const res = await fetch("/api/talentos/exportar", { cache: "no-store" });
+      if (!res.ok) {
+        const cuerpo = (await res.json().catch(() => null)) as { error?: string } | null;
+        toast.error(cuerpo?.error ?? "No se pudo hacer el Excel. Intenta de nuevo.");
+        return;
+      }
+      // El nombre lo pone el servidor (lleva la fecha de México); si no llega, uno de respaldo.
+      const nombre = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "pool-de-talentos.xlsx";
+      const omitidas = Number(res.headers.get("X-Fotos-Omitidas") ?? 0);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nombre;
+      // Dentro de la página: algunos navegadores ignoran el clic en una liga suelta.
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      if (omitidas > 0) toast.warning(`Excel descargado (${nombre}), sin ${omitidas === 1 ? "1 foto" : `${omitidas} fotos`}: no cupieron en el archivo.`);
+      else toast.success(`Excel descargado: ${nombre}`);
+    } catch {
+      toast.error("No hubo conexión. Intenta de nuevo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+  // aria-disabled (no `disabled`) mientras trabaja: el foco no se pierde y el texto «Exportando…» no se apaga.
+  return (
+    <Button
+      variant="outline"
+      className="h-9 min-w-[8.5rem] cursor-pointer border-primary px-3 text-sm text-primary hover:text-primary aria-disabled:cursor-progress"
+      onClick={exportar}
+      aria-disabled={ocupado}
+      aria-busy={ocupado}
+      title="Baja todo el Pool en Excel, sin el filtro"
+    >
+      {ocupado ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Share className="size-4" aria-hidden />}
+      {ocupado ? "Exportando…" : "Exportar"}
+    </Button>
   );
 }
 
