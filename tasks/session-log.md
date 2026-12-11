@@ -1,5 +1,11 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-11 — Borrado de todo el trabajo de prueba antes del go-live real (DiDi + Quiksilver, SIN deploy)
+**Qué cambió:** se borraron en la base en vivo 983 filas de prueba en 33 tablas (5 briefs, 9 paquetes, 33 tareas, 68 planos, 67 nombres de archivo, 5 planes de rodaje, 192 avisos…), en una transacción con `scripts/reset-blank-slate.mjs --content-only --run`. Se quedan clientes, marcas, ajustes por cliente, personas, Pool de Talentos (41), locaciones, HÜE, Slack y las pruebas de Prisma/Formatos.
+**Script:** abortó por 10 tablas nuevas sin clasificar; paquetes + asignaciones_produccion → DELETE, ajustes por cliente, Slack, notif_canales y talentos → KEEP.
+**Pruebas:** dry run 2026-12-10 = 983; recuento 2026-12-11 antes de correr = 983 (idéntico); tras el borrado las 33 tablas en 0 y cada tabla KEEP con el mismo número; greenlight.runna.agency responde 200.
+**Pendiente / decisión de Pedro:** archivos de prueba en storage siguen ahí (paso aparte); 12 solicitudes de acceso siguen en la cola.
+
 ## 2026-12-09 — EN VIVO: gente por área + círculos/fotos del equipo (main 8532fb9, 0115 + bucket APLICADOS)
 **En vivo:** «Ship it» de Pedro. Junto con feat/avatares: bucket `greenlight-equipo` creado (privado, 1 MB, JPEG) con insert en storage.buckets; 0115 ensayada con DO…RAISE y aplicada (`migrate.mjs --only 20261209150001`), comprobada (foto_path existe, la línea de Actividad trae persona_id). main fb38cde → 8532fb9 (avance directo), dpl_6P63a1BPaBgkS5mKMgPh7xTtoXUz READY con alias greenlight.runna.agency. **Para volver:** dpl_ALEiytFUJBa4DPoHkuZzAmhAtWAx (main fb38cde); 0115 sólo agrega y se puede quedar.
 **Pruebas antes de subir (código ya unido con main):** npm test exit 0 (lib 1359/0, db 1190/0, prisma 990/0, formatos 797/0, plan-pdf 44/0, import 90/0, sync 45/0) · tsc 0 · next build exit 0. En vivo como Master: tablero con colores de área, lead encima, nombres en el botón; cabecera de APPBFCOWORKERS; consola y log sin errores.
