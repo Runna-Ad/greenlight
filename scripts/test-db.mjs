@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4537,6 +4537,130 @@ console.log("\n▶ 0116 — Lead y paquete del Nuevo brief");
   await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [bs]);
   await db.query(`delete from produccion.paquetes where client_id=$1 and brief_date='2026-12-10'`, [DIDI]);
   await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[LEAD, ESP]]);
+}
+
+console.log("\n▶ 0117 — Revisor del cliente por paquete");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const OTRO = await scalar(`insert into produccion.clients (name, slug) values ('Otro 0117','otro-0117') returning id`);
+  const R1 = "aaaaaaaa-0117-4000-8000-000000000001";
+  const R2 = "aaaaaaaa-0117-4000-8000-000000000002";
+  const POR = "aaaaaaaa-0117-4000-8000-000000000003";
+  await db.query(`insert into produccion.profiles (id,email,full_name,role,client_id) values
+    ($1,'r1-0117@x.mx','Revisora Uno','client',$4), ($2,'r2-0117@x.mx','Revisor Dos','client',$4), ($3,'adm-0117@x.mx','Admin 0117','admin',null)`, [R1, R2, POR, DIDI]);
+  const tarea = (letra) => ({
+    family_letter: letra, variant_number: 1, naming_base: `REV${letra}`, naming_kind: "normal", tipo_asset: "Normal Video",
+    plataformas: ["TT"], tamanos: ["9:16"], duracion: ["15-30s"], concepto: "0117",
+    assets: [{ tamano_code: "9:16", plataforma_code: "TT", duracion_code: "15-30s" }],
+  });
+  const crear = async (code, letras, paquete = "Paquete 0117") => {
+    const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({
+      client_id: DIDI, code, title: "Titulo 0117", track: "normal", mes_code: "JAN27",
+      brief_date: "2026-12-11", paquete_nombre: paquete, tasks: letras.map(tarea) })])).rows[0].out;
+    return typeof r === "string" ? JSON.parse(r) : r;
+  };
+  const b1 = await crear("DIDI-0117", ["A", "B", "C"]);
+  const P = await scalar(`select distinct paquete_id::text from produccion.ideas where brief_id=$1`, [b1.brief_id]);
+  const ideas = (await q(`select id from produccion.ideas where brief_id=$1 order by code`, [b1.brief_id])).map((r) => r.id);
+  const revisores = async (ids) => (await q(`select coalesce(revisor_cliente_id::text,'-') r from produccion.ideas where id = any($1::uuid[]) order by code`, [ids])).map((x) => x.r).join(",");
+  const rpc = (paq, cli, rev) => scalar(`select produccion.rpc_revisor_paquete($1,$2,$3,$4)`, [paq, cli, rev, POR]);
+
+  const cols = await q(`select column_name from information_schema.columns where table_schema='produccion' and table_name='paquetes' and column_name like 'revisor_cliente%' order by 1`);
+  eq("paquetes tiene las 3 columnas del revisor", cols.map((c) => c.column_name).join(","), "revisor_cliente_at,revisor_cliente_id,revisor_cliente_por");
+  eq("al aplicar, ningún paquete tiene revisor", await scalar(`select count(*)::int from produccion.paquetes where revisor_cliente_id is not null`), 0);
+
+  // Una tarea ya con su propio revisor (puesto a mano) también cambia: el paquete manda en todas.
+  await db.query(`update produccion.ideas set revisor_cliente_id=$2 where id=$1`, [ideas[2], R2]);
+  eq("poner revisor al paquete → cuenta las 3 tareas", await rpc(P, DIDI, R1), 3);
+  eq("…las 3 tareas quedan con ese revisor", await revisores(ideas), [R1, R1, R1].join(","));
+  eq("…y el paquete lo guarda con quién y cuándo",
+    await scalar(`select revisor_cliente_id::text || '/' || revisor_cliente_por::text || '/' || (revisor_cliente_at is not null) from produccion.paquetes where id=$1`, [P]), `${R1}/${POR}/true`);
+
+  // Un paquete de otro cliente no se toca: null, sin escribir nada.
+  eq("paquete con otro cliente → null", await rpc(P, OTRO, null), null);
+  eq("…y nada cambió", await revisores(ideas), [R1, R1, R1].join(","));
+
+  // Segundo candado: el revisor tiene que ser un usuario activo del portal de ESE cliente.
+  const AJENO = "aaaaaaaa-0117-4000-8000-000000000004";
+  await db.query(`insert into produccion.profiles (id,email,full_name,role,client_id) values ($1,'ajeno-0117@x.mx','Ajeno','client',$2)`, [AJENO, OTRO]);
+  eq("revisor de otra empresa → -1", await rpc(P, DIDI, AJENO), -1);
+  eq("revisor que no es cliente (admin) → -1", await rpc(P, DIDI, POR), -1);
+  await db.query(`update produccion.profiles set active=false where id=$1`, [R2]);
+  eq("revisor dado de baja → -1", await rpc(P, DIDI, R2), -1);
+  await db.query(`update produccion.profiles set active=true where id=$1`, [R2]);
+  eq("…y nada cambió con ninguno", await revisores(ideas), [R1, R1, R1].join(","));
+
+  // Elegir al MISMO revisor vuelve a ponerlo en la tarea cambiada a mano, sin tocar quién/cuándo del paquete.
+  const cuandoAntes = await scalar(`select revisor_cliente_at::text from produccion.paquetes where id=$1`, [P]);
+  await db.query(`update produccion.ideas set revisor_cliente_id=$2 where id=$1`, [ideas[0], R2]);
+  eq("mismo revisor otra vez → vuelve a contar las 3", await rpc(P, DIDI, R1), 3);
+  eq("…la tarea cambiada a mano vuelve al del paquete", await revisores(ideas), [R1, R1, R1].join(","));
+  eq("…y el paquete conserva su fecha", await scalar(`select revisor_cliente_at::text from produccion.paquetes where id=$1`, [P]), cuandoAntes);
+
+  // Una tarea en la papelera no se toca.
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [ideas[1]]);
+  eq("cambiar revisor → cuenta sólo las 2 vivas", await rpc(P, DIDI, R2), 2);
+  eq("…la de la papelera se queda con el anterior", await revisores(ideas), [R2, R1, R2].join(","));
+  await db.query(`update produccion.ideas set deleted_at=null where id=$1`, [ideas[1]]);
+
+  // Una tarea NUEVA en el paquete (mismo día, mismo nombre) toma el revisor del paquete.
+  const b2 = await crear("DIDI-0117-B", ["D"]);
+  const nueva = await scalar(`select id from produccion.ideas where brief_id=$1`, [b2.brief_id]);
+  eq("la tarea nueva entra al mismo paquete", await scalar(`select paquete_id::text from produccion.ideas where id=$1`, [nueva]), P);
+  eq("…y toma su revisor", await revisores([nueva]), R2);
+
+  // Mover una tarea DE OTRO paquete a éste: toma el revisor de éste.
+  const b3 = await crear("DIDI-0117-C", ["E"], "Otro paquete 0117");
+  const movida = await scalar(`select id from produccion.ideas where brief_id=$1`, [b3.brief_id]);
+  eq("en un paquete sin revisor arranca sin revisor", await revisores([movida]), "-");
+  await db.query(`update produccion.ideas set paquete_id=$2 where id=$1`, [movida, P]);
+  eq("moverla al paquete con revisor → lo toma", await revisores([movida]), R2);
+  // Moverla a un paquete SIN revisor no le quita el que tiene.
+  const P3 = await scalar(`select id::text from produccion.paquetes where client_id=$1 and nombre='Otro paquete 0117'`, [DIDI]);
+  await db.query(`update produccion.ideas set paquete_id=$2 where id=$1`, [movida, P3]);
+  eq("moverla a un paquete sin revisor → conserva el suyo", await revisores([movida]), R2);
+  // Editar otra cosa de una tarea (no el paquete) no le cambia el revisor.
+  await db.query(`update produccion.ideas set revisor_cliente_id=$2 where id=$1`, [ideas[0], R1]);
+  await db.query(`update produccion.ideas set concepto='otro' where id=$1`, [ideas[0]]);
+  eq("editar otra cosa no toca el revisor puesto a mano", await revisores([ideas[0]]), R1);
+
+  // Quitar: el paquete y TODAS sus tareas vivas quedan sin revisor.
+  eq("quitar revisor del paquete → cuenta las 4 tareas sin revisor", await rpc(P, DIDI, null), 4);
+  eq("…ninguna tarea del paquete conserva revisor", await scalar(`select count(*)::int from produccion.ideas where paquete_id=$1 and revisor_cliente_id is not null`, [P]), 0);
+  eq("…ni el paquete (sin quién ni cuándo)",
+    await scalar(`select coalesce(revisor_cliente_id::text,'-') || coalesce(revisor_cliente_por::text,'-') || coalesce(revisor_cliente_at::text,'-') from produccion.paquetes where id=$1`, [P]), "---");
+
+  // Borrar el perfil deja el paquete sin revisor (no lo borra).
+  await rpc(P, DIDI, R1);
+  await db.query(`delete from produccion.profiles where id=$1`, [R1]);
+  eq("borrar el perfil vacía el revisor del paquete", await scalar(`select coalesce(revisor_cliente_id::text,'null') from produccion.paquetes where id=$1`, [P]), "null");
+
+  // Una tarea de OTRO cliente que apunte a este paquete (la app nunca lo hace) no se toca ni hereda.
+  const bOtro = await scalar(`insert into produccion.briefs (client_id, code, title) values ($1,'OTRO-0117','Otro 0117') returning id`, [OTRO]);
+  await db.query(`update produccion.ideas set brief_id=$2 where id=$1`, [ideas[1], bOtro]);
+  await db.query(`update produccion.ideas set revisor_cliente_id=null, paquete_id=null where id=$1`, [ideas[1]]);
+  await rpc(P, DIDI, R2);
+  await db.query(`update produccion.ideas set paquete_id=$2 where id=$1`, [ideas[1], P]);
+  eq("tarea de otro cliente que entra al paquete → no hereda su revisor", await revisores([ideas[1]]), "-");
+  await rpc(P, DIDI, R2);
+  eq("…ni la toca el revisor del paquete", await revisores([ideas[1]]), "-");
+  await db.query(`update produccion.ideas set brief_id=$2 where id=$1`, [ideas[1], b1.brief_id]);
+  await db.query(`delete from produccion.briefs where id=$1`, [bOtro]);
+
+  // Que sólo el servidor la llame se prueba arriba (candado 0084), antes de la simulación que le
+  // vuelve a dar todas las rutinas a `authenticated`.
+  ok("service_role sí ejecuta rpc_revisor_paquete",
+    await scalar(`select has_function_privilege('service_role','produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)','execute')`));
+
+  const bs = [b1, b2, b3].map((r) => r.brief_id);
+  await db.query(`delete from produccion.idea_assignments where idea_id in (select id from produccion.ideas where brief_id = any($1::uuid[]))`, [bs]);
+  await db.query(`delete from produccion.assets where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.ideas where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.idea_families where brief_id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [bs]);
+  await db.query(`delete from produccion.paquetes where client_id=$1 and brief_date='2026-12-11'`, [DIDI]);
+  await db.query(`delete from produccion.profiles where id = any($1::uuid[])`, [[R2, POR, AJENO]]);
+  await db.query(`delete from produccion.clients where id=$1`, [OTRO]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

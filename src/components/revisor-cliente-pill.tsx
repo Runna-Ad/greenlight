@@ -4,13 +4,16 @@
 // un selector para ponerlo, cambiarlo o quitarlo. UNA sola pieza para el tablero, la tarea y
 // el portal; el servidor (asignarRevisorCliente) vuelve a validar todo.
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Eye, Loader2, UserRound, X } from "lucide-react";
+import { AlertTriangle, Check, Eye, Loader2, UserPlus, UserRound, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { asignarRevisorCliente } from "@/app/(app)/revisor-cliente-actions";
 import { REVISOR_ETIQUETA, REVISOR_VACIO, type PersonaCliente } from "@/lib/revisor-cliente";
+
+/** Lo que devuelve guardar: `aviso` (opcional) sale como toast al salir bien. */
+export type GuardarRevisor = (profileId: string | null) => Promise<{ ok: true; aviso?: string } | { ok: false; error: string }>;
 
 export function RevisorClientePill({
   ideaId,
@@ -20,8 +23,21 @@ export function RevisorClientePill({
   soyId = null,
   alerta = false,
   className = "",
+  guardar,
+  textoVacio,
+  etiqueta = REVISOR_ETIQUETA,
+  reaplicar = false,
 }: {
+  /** Elegir a la MISMA persona también guarda (paquete con tareas que alguien cambió a mano). */
+  reaplicar?: boolean;
+  /** La tarea (con `guardar` no se usa: el paquete manda su propio id en `guardar`). */
   ideaId: string;
+  /** Por defecto guarda el revisor de UNA tarea; el paquete (Briefs, 0117) manda el suyo. */
+  guardar?: GuardarRevisor;
+  /** Sin revisor y editable: el texto del botón (paquete: «Asignar revisor»). */
+  textoVacio?: string;
+  /** El título de la pastilla y del selector. */
+  etiqueta?: string;
   revisor: PersonaCliente | null;
   /** Usuarios activos de la empresa (las opciones). */
   opciones: PersonaCliente[];
@@ -33,6 +49,7 @@ export function RevisorClientePill({
   className?: string;
 }) {
   const router = useRouter();
+  const idLista = useId();
   const [abierto, setAbierto] = useState(false);
   const [pendiente, startTransition] = useTransition();
   // Optimista: se ve el cambio al instante y se regresa si el servidor lo rechaza o falla.
@@ -44,7 +61,7 @@ export function RevisorClientePill({
 
   const elegir = (p: PersonaCliente | null) => {
     setAbierto(false);
-    if (pendiente || (p?.id ?? null) === (actual?.id ?? null)) return;
+    if (pendiente || ((p?.id ?? null) === (actual?.id ?? null) && !(reaplicar && p))) return;
     const antes = actual;
     setLocal({ base: idServidor, valor: p });
     startTransition(async () => {
@@ -53,8 +70,11 @@ export function RevisorClientePill({
         toast.error(msg);
       };
       try {
-        const res = await asignarRevisorCliente(ideaId, p?.id ?? null);
+        const res: Awaited<ReturnType<GuardarRevisor>> = guardar
+          ? await guardar(p?.id ?? null)
+          : await asignarRevisorCliente(ideaId, p?.id ?? null);
         if (!res.ok) return volver(res.error);
+        if (res.aviso) toast.success(res.aviso);
         router.refresh();
       } catch {
         volver("No se pudo guardar el revisor. Revisa tu conexión e intenta de nuevo.");
@@ -64,18 +84,21 @@ export function RevisorClientePill({
 
   const tono = actual
     ? "border-border bg-secondary text-secondary-foreground"
-    : alerta
+    : editable && textoVacio
+      ? "border-dashed border-primary/50 text-primary"
+      : alerta
       ? "border-status-warning/60 bg-status-warning/10 text-[color-mix(in_srgb,var(--status-warning)_70%,#000)]"
       : "border-dashed border-border text-muted-foreground";
-  const Icono = pendiente ? Loader2 : !actual && alerta ? AlertTriangle : Eye;
+  const invita = !actual && editable && !!textoVacio;
+  const Icono = pendiente ? Loader2 : invita ? UserPlus : !actual && alerta ? AlertTriangle : Eye;
   const contenido = (
     <>
       <Icono className={`size-3 shrink-0 ${pendiente ? "animate-spin" : ""}`} aria-hidden />
-      <span className="truncate">{actual ? actual.name : REVISOR_VACIO}</span>
+      <span className="truncate">{actual ? actual.name : invita ? textoVacio : REVISOR_VACIO}</span>
     </>
   );
   const base = `inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${tono} ${className}`;
-  const titulo = `${REVISOR_ETIQUETA}: ${actual ? actual.name : REVISOR_VACIO}`;
+  const titulo = `${etiqueta}: ${actual ? actual.name : REVISOR_VACIO}`;
 
   if (!editable) {
     return (
@@ -95,7 +118,7 @@ export function RevisorClientePill({
           type="button"
           className={`${base} cursor-pointer hover:brightness-95 aria-busy:cursor-progress`}
           title={`${titulo} · cambiar`}
-          aria-label={`${titulo}. Cambiar revisor`}
+          aria-label={invita ? `${textoVacio} (${etiqueta})` : `${titulo}. Cambiar revisor`}
           aria-busy={pendiente}
           onClick={(e) => e.stopPropagation()}
         >
@@ -103,10 +126,10 @@ export function RevisorClientePill({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-60 p-1.5" onClick={(e) => e.stopPropagation()}>
-        <p id={`revisor-${ideaId}`} className="px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {REVISOR_ETIQUETA}
+        <p id={idLista} className="px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {etiqueta}
         </p>
-        <ul aria-labelledby={`revisor-${ideaId}`} className="max-h-64 space-y-0.5 overflow-y-auto">
+        <ul aria-labelledby={idLista} className="max-h-64 space-y-0.5 overflow-y-auto">
           {yo && (
             <li>
               <Opcion activa={actual?.id === yo.id} onClick={() => elegir(yo)}>

@@ -66,6 +66,32 @@ export function equipoPuedeCambiar(role: string | null | undefined, status: Asse
   return role === "admin" && !!status && ESTADOS_REVISOR_EQUIPO.includes(status);
 }
 
+/** «Asignar revisor» de un PAQUETE en Briefs (0117, Pedro 2026-12-11): admin y master en
+ *  CUALQUIER estado («admins can use it anytime»). Pone el revisor en todas las tareas del
+ *  paquete. La regla por tarea (equipoPuedeCambiar) no cambia. */
+export function puedeAsignarRevisorPaquete(role: string | null | undefined): boolean {
+  return role === "master" || role === "admin";
+}
+
+/** Tareas del paquete que no tienen el revisor del paquete. Paquete sin revisor: las que ya
+ *  tienen uno propio (para que «Asignar revisor» no esconda que algunas ya están asignadas). */
+export function contarOtroRevisor(delPaquete: string | null, deTareas: (string | null)[]): number {
+  return deTareas.filter((r) => (delPaquete ? r !== delPaquete : r !== null)).length;
+}
+
+/** La línea gris bajo el revisor del paquete; null si no hace falta. */
+export function notaOtroRevisor(hayRevisorPaquete: boolean, n: number): string | null {
+  if (n <= 0) return null;
+  const t = n === 1 ? "1 tarea" : `${n} tareas`;
+  return hayRevisorPaquete ? `${t} con otro revisor` : `${t} ya ${n === 1 ? "tiene" : "tienen"} revisor`;
+}
+
+/** Texto del aviso al guardar el revisor de un paquete. */
+export function textoRevisorPaquete(nombre: string | null, tareas: number): string {
+  const n = tareas === 1 ? "1 tarea" : `${tareas} tareas`;
+  return nombre ? `${nombre} revisa el paquete (${n}).` : `Paquete sin revisor (${n}).`;
+}
+
 export type PerfilRevisor = { role: string; active: boolean; client_id: string | null };
 
 /** ¿Este perfil puede ser (o seguir siendo) el revisor de una tarea de `clientId`? Se usa al

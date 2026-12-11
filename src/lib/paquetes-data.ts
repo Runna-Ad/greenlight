@@ -5,6 +5,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { PaqueteEquipo } from "@/lib/bundle";
 import { conteoPaquete, entregaDePaquete, etiquetaTarea, piezasDeFila } from "@/lib/paquetes";
+import { contarOtroRevisor } from "@/lib/revisor-cliente";
 
 export async function cargarPaquetes(clientId: string, ids: (string | null)[]): Promise<Map<string, PaqueteEquipo>> {
   const unicos = [...new Set(ids.filter((x): x is string => !!x))];
@@ -16,6 +17,13 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   const { data: paqs, error: e1 } = await db
     .from("paquetes").select("id, nombre, fecha_entrega, drive_url").eq("client_id", clientId).in("id", unicos)
     .returns<{ id: string; nombre: string; fecha_entrega: string | null; drive_url: string | null }[]>();
+  // El revisor del paquete (0117) en su propia lectura: si la columna aún no existe o falla,
+  // los paquetes se ven igual (sin revisor) en vez de desaparecer de Briefs, portal y Entregas.
+  const { data: revs, error: eRev } = await db
+    .from("paquetes").select("id, revisor_cliente_id").eq("client_id", clientId).in("id", unicos)
+    .returns<{ id: string; revisor_cliente_id: string | null }[]>();
+  if (eRev) console.error("cargarPaquetes (revisor):", eRev.message);
+  const revisorDe = new Map((revs ?? []).map((r) => [r.id, r.revisor_cliente_id]));
   const delCliente = (paqs ?? []).map((p) => p.id);
   // Las tareas vivas de esos paquetes, directo de `ideas` (board_tasks no trae paquete_id, ver
   // 0097). Mandar un brief a la papelera sella también sus tareas, así que deleted_at basta.
@@ -23,11 +31,12 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   // aprobar que se cae del corte haría ver el paquete como entregado. Un lote que llega al
   // tope cuenta como error (mejor no enseñar nada que enseñar un paquete a medias).
   // `assets(count)`: cuántos nombres de archivo (piezas) tiene cada tarea, en la misma lectura.
-  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; tipo_asset: string | null; assets: { count: number }[] | null };
+  // revisor_cliente_id es de 0099 (ya en vivo).
+  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
   const TOPE = 1000;
   const lotes = Array.from({ length: Math.ceil(delCliente.length / 20) }, (_, i) => delCliente.slice(i * 20, i * 20 + 20));
   const res = await Promise.all(lotes.map((l) =>
-    db.from("ideas").select("paquete_id, status, delivered_at, track, tipo_asset, assets(count)")
+    db.from("ideas").select("paquete_id, status, delivered_at, track, tipo_asset, revisor_cliente_id, assets(count)")
       .in("paquete_id", l).is("deleted_at", null).limit(TOPE).returns<T[]>()));
   const e2 = res.find((r) => r.error)?.error
     ?? (res.some((r) => (r.data?.length ?? 0) >= TOPE) ? { message: "un lote llegó al tope de filas" } : null);
@@ -52,6 +61,8 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
       diasAntes: e.diasAntes,
       ...conteoPaquete(ts.map((t) => ({ track: t.track, tipoAsset: t.tipo_asset, piezas: piezasDeFila(t) }))),
       driveUrl: p.drive_url,
+      revisorId: revisorDe.get(p.id) ?? null,
+      tareasOtroRevisor: contarOtroRevisor(revisorDe.get(p.id) ?? null, ts.map((t) => t.revisor_cliente_id)),
     });
   }
   return out;

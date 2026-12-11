@@ -12,7 +12,9 @@ import { contentType } from "@/lib/iconos";
 import { desgloseDeBundle, gruposPorPaquete, type Bundle, type BundleTask, type PaqueteEquipo } from "@/lib/bundle";
 import { STATUS_LABEL, STATUS_TOKEN } from "@/lib/brand";
 import { notaEntrega, type TonoEntrega } from "@/lib/paquetes";
-import { eliminarBrief, ponerFechaPaquete } from "@/app/(app)/[cliente]/briefs/actions";
+import { asignarRevisorPaquete, eliminarBrief, ponerFechaPaquete } from "@/app/(app)/[cliente]/briefs/actions";
+import { RevisorClientePill } from "@/components/revisor-cliente-pill";
+import { notaOtroRevisor, textoRevisorPaquete, type PersonaCliente } from "@/lib/revisor-cliente";
 
 /** Color del texto de la fecha según cómo va el paquete. Tarde = rojo, sólo lo ve el equipo. */
 const TONO_COLOR: Record<TonoEntrega, string> = {
@@ -34,11 +36,14 @@ function PaqueteFila({
   puedeFecha,
   tareas,
   esDidi,
+  revisores,
 }: {
   p: PaqueteEquipo;
   cliente: string;
   puedeFecha: boolean;
   esDidi: boolean;
+  /** Usuarios activos del portal de este cliente (las opciones del revisor, 0117). */
+  revisores: PersonaCliente[];
   /** Las tareas de ESTE card que son de este paquete (el resto del paquete puede vivir en el card Real/Normal hermano). */
   tareas: TareaConLugar[];
 }) {
@@ -47,6 +52,14 @@ function PaqueteFila({
   const [fecha, setFecha] = useState(p.fechaEntrega ?? "");
   const [guardando, startGuardar] = useTransition();
   const nota = notaEntrega({ entregadoEl: p.entregadoEl, diasAntes: p.diasAntes }, p.fechaEntrega, "equipo");
+  // Un revisor dado de baja o de otra empresa no está entre los usuarios activos: cuenta como «sin revisor».
+  const revisor = revisores.find((r) => r.id === p.revisorId) ?? null;
+  const puedeRevisor = puedeFecha; // admin y master, en cualquier estado (Pedro 2026-12-11)
+  const guardarRevisor = async (id: string | null) => {
+    const r = await asignarRevisorPaquete(cliente, p.id, id);
+    if (!r.ok) return r;
+    return { ok: true as const, aviso: textoRevisorPaquete(revisores.find((x) => x.id === id)?.name ?? null, r.tareas) };
+  };
 
   // Se guarda al SALIR del campo (o con Enter), no en cada cambio: mientras se teclea el año,
   // el navegador va mandando 0002, 0020, 0202… y cada uno se guardaba.
@@ -82,8 +95,10 @@ function PaqueteFila({
         )}
         <BotonTareas n={tareas.length} abierto={abierto} onClick={() => setAbierto((v) => !v)} />
       </div>
-      {puedeFecha && (
+      {(puedeFecha || revisor) && (
         <div className="flex shrink-0 flex-col items-end gap-0.5">
+          {puedeFecha && (
+          <>
           <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
             Fecha
             <input
@@ -110,6 +125,34 @@ function PaqueteFila({
                 Quitar fecha
               </button>
             )
+          )}
+          </>
+          )}
+          {/* Revisor del cliente del paquete (0117): lo pone en todas sus tareas. Sin usuarios en
+              el portal no hay a quién elegir: se ve apagado en vez de invitar a un selector vacío. */}
+          {(revisor || puedeRevisor) && (
+            <div className="mt-1 flex max-w-44 justify-end">
+              <RevisorClientePill
+                ideaId={p.id}
+                revisor={revisor}
+                opciones={revisores}
+                editable={puedeRevisor && revisores.length > 0}
+                guardar={guardarRevisor}
+                reaplicar={p.tareasOtroRevisor > 0}
+                textoVacio="Asignar revisor"
+                etiqueta="Revisor del paquete"
+                className="min-h-7"
+              />
+            </div>
+          )}
+          {puedeRevisor && !revisor && revisores.length === 0 && (
+            <span className="max-w-44 text-right text-[10px] text-muted-foreground">Este cliente no tiene usuarios en el portal</span>
+          )}
+          {notaOtroRevisor(!!revisor, p.tareasOtroRevisor) && (
+            <span className="max-w-44 text-right text-[10px] text-muted-foreground">
+              {notaOtroRevisor(!!revisor, p.tareasOtroRevisor)}
+              {puedeRevisor && revisor && " · elige al revisor otra vez para ponerlo en todas"}
+            </span>
           )}
         </div>
       )}
@@ -212,9 +255,12 @@ export function BundleCard({
   puedeBorrar = false,
   puedeFecha = false,
   esDidi = true,
+  revisores = [],
 }: {
   bundle: Bundle;
   cliente: string;
+  /** Usuarios activos del portal de este cliente: las opciones del revisor de cada paquete. */
+  revisores?: PersonaCliente[];
   /** Fuera de DiDi el tipo dice «Video», no «Video animado» (contentType). */
   esDidi?: boolean;
   /** master/admin: puede borrar el brief entero (con todas sus tareas). */
@@ -349,7 +395,7 @@ export function BundleCard({
           </p>
           <ul className="divide-y divide-border/40">
             {bundle.paquetes.map((p) => (
-              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} />
+              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} revisores={revisores} />
             ))}
             {sinPaquete.length > 0 && <SinPaqueteFila tareas={sinPaquete} cliente={cliente} esDidi={esDidi} />}
           </ul>

@@ -2410,6 +2410,27 @@ console.log("\n▶ Revisor del cliente (0099): quién lo pone, cuándo y a quié
     eq("equipoPuedeCambiar admin en «En cambios» → sí", equipoPuedeCambiar("admin", "in_corrections"), true);
     eq("equipoPuedeCambiar lead en «Con Cliente» → no", equipoPuedeCambiar("lead", "published"), false);
   }
+  {
+    // 0117: el revisor del PAQUETE (Briefs) — admin y master siempre, nadie más (Pedro 2026-12-11).
+    const { puedeAsignarRevisorPaquete: pp, textoRevisorPaquete: tx } = await import("../src/lib/revisor-cliente.ts");
+    eq("paquete: master → sí", pp("master"), true);
+    eq("paquete: admin → sí, en cualquier estado", pp("admin"), true);
+    eq("paquete: lead → no", pp("lead"), false);
+    eq("paquete: especialista → no", pp("creative"), false);
+    eq("paquete: cliente → no (lo cambia por tarea en su portal)", pp("client"), false);
+    eq("paquete: sin rol → no", pp(null), false);
+    eq("aviso al poner", tx("Ana", 3), "Ana revisa el paquete (3 tareas).");
+    eq("aviso con 1 tarea", tx("Ana", 1), "Ana revisa el paquete (1 tarea).");
+    eq("aviso al quitar", tx(null, 2), "Paquete sin revisor (2 tareas).");
+    const { contarOtroRevisor: co, notaOtroRevisor: no } = await import("../src/lib/revisor-cliente.ts");
+    eq("paquete con revisor: cuenta las tareas con otro o sin revisor", co("a", ["a", "b", null, "a"]), 2);
+    eq("paquete sin revisor: cuenta las que ya tienen uno", co(null, ["a", null, "b"]), 2);
+    eq("todas iguales: 0", co("a", ["a", "a"]), 0);
+    eq("nota con revisor", no(true, 2), "2 tareas con otro revisor");
+    eq("nota sin revisor, 1", no(false, 1), "1 tarea ya tiene revisor");
+    eq("nota sin revisor, 3", no(false, 3), "3 tareas ya tienen revisor");
+    eq("sin diferencias: sin nota", no(true, 0), null);
+  }
   eq("admin en producción → no", motivoNoPuedeAsignar({ role: "admin", clientId: null }, t()), MSG_REVISOR.fueraDeEstado);
   eq("admin en Greenlit → no", motivoNoPuedeAsignar({ role: "admin", clientId: null }, t({ status: "delivered" })), MSG_REVISOR.fueraDeEstado);
   eq("lead → nunca", motivoNoPuedeAsignar({ role: "lead", clientId: null }, t({ status: "published" })), MSG_REVISOR.sinPermiso);

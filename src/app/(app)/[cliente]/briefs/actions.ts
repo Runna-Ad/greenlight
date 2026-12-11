@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { canAdmin } from "@/lib/roles";
-import { getViewAs } from "@/lib/view-as";
+import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
+import { MSG_SOLO_LECTURA } from "@/lib/solo-lectura-reglas";
 import { getCurrentUser } from "@/lib/identity";
 import { cargarPaquetes } from "@/lib/paquetes-data";
 import { limpiarLinkDrive, limpiarLinkBrief } from "@/lib/paquetes";
 import { piezaEnPortal } from "@/lib/portal-bucket";
 import { avisarAdminsDeBorrado, type AvisoBorrado } from "@/lib/aviso-borrado";
+import { MSG_REVISOR, puedeAsignarRevisorPaquete, revisorValido } from "@/lib/revisor-cliente";
 
 export type EliminarBriefResultado =
   | { ok: true; aviso: AvisoBorrado | null }
@@ -156,6 +158,55 @@ export async function ponerFechaPaquete(
   revalidatePath(`/${cliente}/briefs`);
   revalidatePath(`/${cliente}/portal`);
   return { ok: true };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Pone, cambia o quita (con `null`) el REVISOR DEL CLIENTE de un paquete y, en la misma
+ * transacción, de todas sus tareas vivas (0117, rpc_revisor_paquete). Las tareas que entren
+ * después al paquete lo toman solas (trigger). Admin y master en cualquier estado (Pedro
+ * 2026-12-11). El revisor tiene que ser un usuario activo del portal de ESTE cliente.
+ */
+export async function asignarRevisorPaquete(
+  cliente: string,
+  paqueteId: string,
+  profileId: string | null,
+): Promise<{ ok: true; tareas: number } | { ok: false; error: string }> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  if (!UUID.test(paqueteId) || (profileId !== null && !UUID.test(profileId))) return { ok: false, error: "Paquete no encontrado." };
+  const [role, soloLectura] = await Promise.all([getViewAs(), esCuentaSoloLectura()]);
+  if (soloLectura) return { ok: false, error: MSG_SOLO_LECTURA };
+  if (!puedeAsignarRevisorPaquete(role)) return { ok: false, error: "Sólo un admin o master asigna el revisor de un paquete." };
+  const actor = (await getCurrentUser())?.userId ?? null;
+  const db = supabaseAdmin();
+
+  const { data: cli } = await db.from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>();
+  if (!cli) return { ok: false, error: "Cliente no encontrado." };
+  if (profileId !== null) {
+    const { data: perfil } = await db
+      .from("profiles").select("role, active, client_id").eq("id", profileId)
+      .maybeSingle<{ role: string; active: boolean; client_id: string | null }>();
+    if (!revisorValido(perfil, cli.id)) return { ok: false, error: MSG_REVISOR.revisorInvalido };
+  }
+
+  const { data: tareas, error } = await db.rpc("rpc_revisor_paquete", {
+    p_paquete: paqueteId,
+    p_client: cli.id,
+    p_revisor: profileId,
+    p_por: actor,
+  });
+  if (error) {
+    console.error("asignarRevisorPaquete:", error.message);
+    return { ok: false, error: "No se pudo guardar el revisor. Intenta de nuevo." };
+  }
+  if (tareas === null || tareas === undefined) return { ok: false, error: "Paquete no encontrado." };
+  if (Number(tareas) < 0) return { ok: false, error: MSG_REVISOR.revisorInvalido };
+
+  // Briefs, tablero, portal y la página de cada tarea del paquete: todo lo de este cliente.
+  revalidatePath(`/${cliente}`, "layout");
+  revalidatePath("/mi-trabajo");
+  return { ok: true, tareas: Number(tareas) };
 }
 
 /**

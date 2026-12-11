@@ -7,6 +7,7 @@ import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canAdmin, canCreateBrief, canSee } from "@/lib/roles";
 import { cargarBundles } from "@/lib/bundle-data";
+import { usuariosCliente } from "@/lib/revisor-cliente-data";
 import { BundleCard } from "@/components/briefs/bundle-card";
 import { Button } from "@/components/ui/button";
 
@@ -41,9 +42,19 @@ export default async function BriefsPage({
     );
   }
 
-  const [bundles, esDidi] = hasSupabase()
-    ? await Promise.all([cargarBundles(cliente, role, soy?.id ?? null, soy?.tracks ?? null), esDidiPorSlug(supabaseAdmin(), cliente)])
-    : [[], true];
+  const [bundles, esDidi, usuarios] = hasSupabase()
+    ? await Promise.all([
+        cargarBundles(cliente, role, soy?.id ?? null, soy?.tracks ?? null),
+        esDidiPorSlug(supabaseAdmin(), cliente),
+        // Usuarios activos del portal de ESTE cliente: los revisores posibles de cada paquete (0117).
+        supabaseAdmin().from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>()
+          .then(({ data }) => (data ? usuariosCliente(data.id) : [])),
+      ])
+    : [[], true, []];
+  // Quien puede asignar ve la lista entera; los demás sólo los nombres ya puestos en sus paquetes
+  // (como el tablero, que sólo le pasa la lista a admin/master).
+  const puestos = new Set(bundles.flatMap((b) => b.paquetes.map((p) => p.revisorId)).filter(Boolean));
+  const revisores = editaBrief ? usuarios : usuarios.filter((u) => puestos.has(u.id));
   const esEspecialista = role === "creative";
 
   return (
@@ -93,7 +104,7 @@ export default async function BriefsPage({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {bundles.map((b) => (
-            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} esDidi={esDidi} />
+            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} esDidi={esDidi} revisores={revisores} />
           ))}
         </div>
       )}

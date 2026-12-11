@@ -52,6 +52,11 @@ export type PaqueteEquipo = {
   lineaPiezas: string;
   /** La carpeta de Google Drive con sus archivos finales (0100). Se pone ya Greenlit. */
   driveUrl: string | null;
+  /** Revisor del cliente del paquete (0117), tal cual está guardado; la pantalla lo cruza con
+   *  los usuarios activos de la empresa (uno dado de baja cuenta como «sin revisor»). */
+  revisorId: string | null;
+  /** Tareas vivas del paquete cuyo revisor no es el del paquete (alguien lo cambió en la tarea). */
+  tareasOtroRevisor: number;
 };
 
 /** La ventana en la que el trabajo ya entregado sigue A LA VISTA antes de vivir sólo
