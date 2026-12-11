@@ -198,9 +198,9 @@ function PaqueteFila({
           <CalendarDays className="size-3" aria-hidden /> Fechas clave
         </button>
         {cercana && (
+          // Sin el día (cabe junto al botón); el día sale al pasar el mouse y en el pop up.
           <FechaClaveChip
             f={cercana.f}
-            conFecha
             prefijo={cercana.divisionId ? flujos.find((x) => x.id === cercana.divisionId)?.nombre : undefined}
           />
         )}
