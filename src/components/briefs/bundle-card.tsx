@@ -59,6 +59,8 @@ function PaqueteFila({
   const [fecha, setFecha] = useState(p.fechaEntrega ?? "");
   // Con Entrega en Hub (0118), la fecha del paquete la pone el pop up: la caja sólo la enseña.
   const fechaFija = !!p.hubClave;
+  // La más cercana entre las siguientes de cada flujo (empate: la que va antes en el flujo).
+  const cercana = [...p.proximas].sort((a, b) => a.f.fecha.localeCompare(b.f.fecha))[0] ?? null;
   const [guardando, startGuardar] = useTransition();
   const nota = notaEntrega({ entregadoEl: p.entregadoEl, diasAntes: p.diasAntes }, p.fechaEntrega, "equipo");
   // Un revisor dado de baja o de otra empresa no está entre los usuarios activos: cuenta como «sin revisor».
@@ -102,30 +104,7 @@ function PaqueteFila({
         {(puedeFecha || p.driveUrl || p.entregadoEl) && (
           <CampoDrive key={p.driveUrl ?? ""} cliente={cliente} paqueteId={p.id} nombre={p.nombre} driveUrl={p.driveUrl} puedeEditar={puedeFecha} />
         )}
-        {/* La siguiente fecha abierta de cada flujo (0118), con su cuenta regresiva. */}
-        {p.proximas.length > 0 && (
-          <div className="mt-1 flex flex-col items-start gap-0.5">
-            {p.proximas.map(({ divisionId, f }) => {
-              const flujo = flujos.find((x) => x.id === divisionId);
-              return (
-                <span key={divisionId ?? "uno"} className="flex min-w-0 max-w-full items-center gap-1 text-[10px] text-muted-foreground">
-                  {flujo?.id && <span className="shrink-0 font-medium">{flujo.nombre}</span>}
-                  <FechaClaveChip f={f} conFecha />
-                </span>
-              );
-            })}
-          </div>
-        )}
         <BotonTareas n={tareas.length} abierto={abierto} onClick={() => setAbierto((v) => !v)} />
-        {(puedeFecha || tieneFechasClave(p.fechasClave)) && (
-          <button
-            type="button"
-            onClick={() => setVerFechas(true)}
-            className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-          >
-            <CalendarDays className="size-3" aria-hidden /> Ver fechas clave
-          </button>
-        )}
         {verFechas && (
           <FechasClaveDialog
             open
@@ -207,6 +186,26 @@ function PaqueteFila({
         </div>
       )}
     </div>
+    {/* Fechas clave (0118): una sola línea a todo lo ancho, el botón que abre todas y, al lado,
+        sólo la más cercana de sus flujos (Pedro 2026-12-11: nada de bloques altos). */}
+    {(puedeFecha || tieneFechasClave(p.fechasClave)) && (
+      <div className="ml-5.5 mt-1 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setVerFechas(true)}
+          className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-secondary/60"
+        >
+          <CalendarDays className="size-3" aria-hidden /> Fechas clave
+        </button>
+        {cercana && (
+          <FechaClaveChip
+            f={cercana.f}
+            conFecha
+            prefijo={cercana.divisionId ? flujos.find((x) => x.id === cercana.divisionId)?.nombre : undefined}
+          />
+        )}
+      </div>
+    )}
     {abierto && <ListaTareas tareas={tareas} cliente={cliente} esDidi={esDidi} />}
     </li>
   );

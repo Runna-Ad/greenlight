@@ -10,8 +10,8 @@ import { CampoFrameio } from "./campo-frameio";
 import { useWorkspaceView } from "./workspace-provider";
 import { EquipoPorAreaCabecera } from "@/components/ui/equipo-por-area";
 import type { GrupoArea } from "@/lib/equipo-por-area";
-import { proximaFecha, type FechaTarea } from "@/lib/fechas-clave";
-import { FechaClaveChip } from "@/components/fecha-clave-chip";
+import type { FechaTarea } from "@/lib/fechas-clave";
+import { FechasClavePopover } from "@/components/fechas-clave-popover";
 
 /**
  * La HERO de la tarea (mockup): la tarjeta cálida con la identidad de la pieza.
@@ -130,20 +130,10 @@ export function HeroTarea({
 
       {equipo && equipo.length > 0 && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
 
-      {/* Las 5 fechas clave de su flujo (0118). La siguiente con su etapa abierta va marcada;
-          las de etapas ya cerradas, en gris. En Modo Lectura y Edición (como el equipo): el
-          cliente nunca las recibe (la página sólo las manda al equipo; el portal no las pasa). */}
-      {fechas && fechas.length > 0 && (() => {
-        const siguiente = proximaFecha(fechas);
-        return (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-muted-foreground">Fechas clave</span>
-            {fechas.map((f) => (
-              <FechaClaveChip key={f.campo} f={f} conFecha className={`text-[11px] ${f === siguiente ? "ring-1 ring-current" : ""}`} />
-            ))}
-          </div>
-        );
-      })()}
+      {/* Fechas clave (0118): un botón que abre las 5 y, al lado, sólo la más cercana (Pedro
+          2026-12-11). En Modo Lectura y Edición; el cliente nunca las recibe (la página sólo las
+          manda al equipo; el portal no las pasa). */}
+      {fechas && fechas.length > 0 && <FechasClavePopover fechas={fechas} className="mt-2" />}
 
       {/* notas de guión (SÓLO guión/video — estático y copies no las tienen) + botón
           de entrega del cliente */}

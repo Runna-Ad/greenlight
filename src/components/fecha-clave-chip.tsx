@@ -17,7 +17,21 @@ const ESTILO: Record<TonoCuenta, string> = {
  * `hoy` en Ciudad de México; `suppressHydrationWarning` por si el servidor y el navegador
  * cruzan la medianoche entre los dos.
  */
-export function FechaClaveChip({ f, conFecha = false, className = "" }: { f: FechaTarea; conFecha?: boolean; className?: string }) {
+export function FechaClaveChip({
+  f,
+  conFecha = false,
+  sinCampo = false,
+  prefijo,
+  className = "",
+}: {
+  f: FechaTarea;
+  conFecha?: boolean;
+  /** En una lista que ya nombra la fecha a la izquierda. */
+  sinCampo?: boolean;
+  /** El flujo delante («Normal · Guiones · en 2 días») cuando el cliente tiene varios. */
+  prefijo?: string;
+  className?: string;
+}) {
   const c = cuentaRegresiva(f.fecha, hoyMexico());
   const estilo = f.pendiente ? ESTILO[c.tono] : "bg-secondary/60 text-muted-foreground/80";
   const texto = f.pendiente ? (conFecha ? `${fechaCorta(f.fecha)} · ${c.texto}` : c.texto) : fechaCorta(f.fecha);
@@ -25,11 +39,12 @@ export function FechaClaveChip({ f, conFecha = false, className = "" }: { f: Fec
     <span
       suppressHydrationWarning
       title={`${LARGO[f.campo]}: ${fechaCorta(f.fecha)}${f.pendiente ? ` (${c.texto})` : " (etapa cerrada)"}`}
-      className={`inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${estilo} ${className}`}
+      // Nunca se parte en renglones: si no cabe, la etiqueta entera baja de línea (flex-wrap del padre).
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium ${estilo} ${className}`}
     >
       <CalendarClock className="size-2.5 shrink-0" aria-hidden />
       <span suppressHydrationWarning>
-        {CORTO[f.campo]} · {texto}
+        {[prefijo, sinCampo ? null : CORTO[f.campo], texto].filter(Boolean).join(" · ")}
       </span>
     </span>
   );
