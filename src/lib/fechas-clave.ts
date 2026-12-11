@@ -134,3 +134,88 @@ export function hubDelPaquete(filas: FilaFechas[], divisionesVivas: (string | nu
   for (const f of filas) if (f.hub && vivas.has(f.divisionId) && (!max || f.hub > max)) max = f.hub;
   return max;
 }
+
+// ── Dónde se VEN las fechas (Pedro 2026-12-11, opción 1): etiquetas con cuenta regresiva ──
+
+/** Nombre corto para las tarjetas («Handover · en 3 días»). */
+export const CORTO: Record<CampoFecha, string> = {
+  guiones: "Guiones",
+  handover: "Handover",
+  masters: "Masters",
+  adaptaciones: "Adaptaciones",
+  hub: "Hub",
+};
+export const LARGO = Object.fromEntries(CAMPOS_FECHA.map((c) => [c.key, c.label])) as Record<CampoFecha, string>;
+
+/** Una fecha clave de UNA tarea (la de su paquete y su flujo) y si su etapa sigue abierta. */
+export type FechaTarea = { campo: CampoFecha; fecha: string; pendiente: boolean };
+
+/** Lo que hace falta de la tarea para saber en qué etapa va. */
+export type EtapaTarea = { status: string; track: string | null; namingKind: string | null; produccionEtapa: string | null };
+
+/**
+ * ¿La etapa de esa fecha sigue abierta para la tarea? Sólo mientras está abierta cuenta hacia
+ * atrás (y se pone roja si se pasa): un guion entregado a tiempo no se pone rojo después.
+ * - Guiones: mientras la tarea está «Por hacer» o «En progreso».
+ * - Handover: video Real hasta «Enviar a diseño» en Producción; lo demás hasta Greenlit.
+ * - Masters, Adaptaciones, Hub: siempre abiertas por ahora. El Tablero de Diseño (paso 5) les
+ *   dará su señal de «hecho» con sus columnas.
+ */
+export function etapaAbierta(campo: CampoFecha, t: EtapaTarea): boolean {
+  if (campo === "guiones") return t.status === "todo" || t.status === "in_progress";
+  if (campo === "handover") {
+    const realVideo = t.track === "real" && t.namingKind !== "static";
+    return realVideo ? t.produccionEtapa !== "handover" : t.status !== "delivered";
+  }
+  return true;
+}
+
+/** Las fechas puestas de la tarea, en orden, con su etapa abierta o cerrada. */
+export function fechasDeTarea(fila: Fechas | null | undefined, t: EtapaTarea): FechaTarea[] {
+  if (!fila) return [];
+  return CAMPOS_FECHA.flatMap(({ key }) => (fila[key] ? [{ campo: key, fecha: fila[key]!, pendiente: etapaAbierta(key, t) }] : []));
+}
+
+/** La siguiente fecha con su etapa abierta (en el orden del flujo), opcionalmente sólo de `campos`. */
+export function proximaFecha(fs: FechaTarea[], campos?: readonly CampoFecha[]): FechaTarea | null {
+  return fs.find((f) => f.pendiente && (!campos || campos.includes(f.campo))) ?? null;
+}
+
+/** Qué fechas enseña cada tablero (captura 3 de Pedro). Diseño llega con el paso 5. */
+export function camposDelTablero(tablero: "creativo" | "produccion", track: string | null): readonly CampoFecha[] {
+  if (tablero === "produccion") return ["handover"];
+  return track === "real" ? ["guiones"] : ["guiones", "handover"];
+}
+
+export type TonoCuenta = "ok" | "pronto" | "tarde";
+
+/** Días que faltan de `hoy` a `fecha` (YYYY-MM-DD): negativo = ya pasó. */
+export function diasHasta(fecha: string, hoy: string): number {
+  return Math.round((Date.parse(`${fecha}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / 86_400_000);
+}
+
+/** «en 5 días» (gris), «hoy» / «mañana» / «en 2 días» (ámbar), «3 días tarde» (rojo). */
+export function cuentaRegresiva(fecha: string, hoy: string): { dias: number; texto: string; tono: TonoCuenta } {
+  const dias = diasHasta(fecha, hoy);
+  if (dias < 0) return { dias, texto: dias === -1 ? "1 día tarde" : `${-dias} días tarde`, tono: "tarde" };
+  if (dias === 0) return { dias, texto: "hoy", tono: "pronto" };
+  if (dias === 1) return { dias, texto: "mañana", tono: "pronto" };
+  return { dias, texto: `en ${dias} días`, tono: dias <= 2 ? "pronto" : "ok" };
+}
+
+/** 2026-12-18 → «18 dic», sin correr el día por la zona horaria. */
+export function fechaCorta(s: string): string {
+  return new Date(`${s}T12:00:00Z`).toLocaleDateString("es-MX", { day: "numeric", month: "short", timeZone: "UTC" }).replace(".", "");
+}
+
+/**
+ * La siguiente fecha de UN flujo en un paquete (para el card del brief): la primera, en el orden
+ * del flujo, cuya etapa sigue abierta en al menos una de sus tareas vivas (manda la más atrasada).
+ */
+export function proximaDelFlujo(fila: Fechas | null | undefined, tareas: EtapaTarea[]): FechaTarea | null {
+  if (!fila || !tareas.length) return null;
+  for (const { key } of CAMPOS_FECHA) {
+    if (fila[key] && tareas.some((t) => etapaAbierta(key, t))) return { campo: key, fecha: fila[key]!, pendiente: true };
+  }
+  return null;
+}

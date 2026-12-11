@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "./supabase-admin";
 import { diaLocal } from "./paquetes";
 import { paquetesDeTareas } from "./paquetes-data";
+import type { FechaTarea } from "./fechas-clave";
 import { resumenPlanes } from "./plan-rodaje-data";
 import type { Task } from "@/components/board/board";
 import { SIN_FILAS, type FilasTarea, type GrupoArea } from "./equipo-por-area";
@@ -32,7 +33,7 @@ export type TareaProduccion = Pick<
   filmacion_fecha: string | null;
   filmacion_hora: string | null;
   equipo: PersonaProduccion[];
-  paquete: { id: string; nombre: string } | null;
+  paquete: { id: string; nombre: string; fechas?: FechaTarea[] } | null;
   /** Su plan de rodaje (0105): cuántos diálogos ya no son los de Creativo. null = sin plan. */
   plan: { pendientes: number } | null;
   /** Las dos listas de gente, para enseñar a todos por área (Pedro 2026-12-09). */

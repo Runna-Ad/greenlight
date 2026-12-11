@@ -10,6 +10,8 @@ import { CampoFrameio } from "./campo-frameio";
 import { useWorkspaceView } from "./workspace-provider";
 import { EquipoPorAreaCabecera } from "@/components/ui/equipo-por-area";
 import type { GrupoArea } from "@/lib/equipo-por-area";
+import { proximaFecha, type FechaTarea } from "@/lib/fechas-clave";
+import { FechaClaveChip } from "@/components/fecha-clave-chip";
 
 /**
  * La HERO de la tarea (mockup): la tarjeta cálida con la identidad de la pieza.
@@ -30,6 +32,7 @@ export function HeroTarea({
   paqueteNombre,
   revisorSlot,
   equipo,
+  fechas,
   naming,
   status,
   notaGuion,
@@ -51,6 +54,8 @@ export function HeroTarea({
   /** Todos los de la tarea por área (Pedro 2026-12-09). Sólo lo manda la página al equipo (el
    *  cliente nunca lo recibe); se ve en Modo Lectura, Edición y Plan de Rodaje. */
   equipo?: GrupoArea[];
+  /** Las fechas clave de la tarea (0118, su paquete y su flujo). Sólo para el equipo. */
+  fechas?: FechaTarea[];
   naming: string | null;
   status: AssetStatus;
   notaGuion: string | null;
@@ -124,6 +129,22 @@ export function HeroTarea({
       </h1>
 
       {equipo && equipo.length > 0 && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
+
+      {/* Las 5 fechas clave de su flujo (0118). La siguiente con su etapa abierta va marcada;
+          las de etapas ya cerradas, en gris. Nunca en la «Vista cliente». */}
+      {fechas && fechas.length > 0 && !verCliente && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-muted-foreground">Fechas clave</span>
+          {fechas.map((f) => (
+            <FechaClaveChip
+              key={f.campo}
+              f={f}
+              conFecha
+              className={`text-[11px] ${f === proximaFecha(fechas) ? "ring-1 ring-current" : ""}`}
+            />
+          ))}
+        </div>
+      )}
 
       {/* notas de guión (SÓLO guión/video — estático y copies no las tienen) + botón
           de entrega del cliente */}

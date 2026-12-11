@@ -3236,6 +3236,38 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("Hub sólo en Real y paquete sólo Normal → sin Hub (la Fecha sigue a mano)", F.hubDelPaquete([fila(R, { hub: "2027-01-10" })], [N]) === null);
   ok("sin tareas vivas → sin Hub", F.hubDelPaquete(dos, []) === null);
   ok("cliente sin divisiones (null)", F.hubDelPaquete([fila(null, { hub: "2027-03-01" })], [null]) === "2027-03-01");
+  // Dónde se ven (opción 1): etapa abierta, cuenta regresiva, qué enseña cada tablero.
+  const T = (status, track = "normal", o = {}) => ({ status, track, namingKind: "normal", produccionEtapa: null, ...o });
+  ok("guiones abiertos en Por hacer y En progreso", F.etapaAbierta("guiones", T("todo")) && F.etapaAbierta("guiones", T("in_progress")));
+  ok("guiones cerrados desde En revisión", !F.etapaAbierta("guiones", T("under_review")) && !F.etapaAbierta("guiones", T("in_corrections")) && !F.etapaAbierta("guiones", T("delivered")));
+  ok("handover Normal abierto hasta Greenlit", F.etapaAbierta("handover", T("completed")) && !F.etapaAbierta("handover", T("delivered")));
+  ok("handover de video Real abierto tras Greenlit, hasta Enviar a diseño", F.etapaAbierta("handover", T("delivered", "real")) && !F.etapaAbierta("handover", T("delivered", "real", { produccionEtapa: "handover" })));
+  ok("handover de imagen Real se cierra con Greenlit (no pasa por Producción)", !F.etapaAbierta("handover", T("delivered", "real", { namingKind: "static" })));
+  ok("Masters/Adaptaciones/Hub siguen abiertas hasta el paso 5", F.etapaAbierta("masters", T("delivered")) && F.etapaAbierta("hub", T("delivered")));
+  const filaT = { ...F.VACIAS, guiones: "2026-12-15", handover: "2026-12-20", hub: "2027-01-10" };
+  const ft = F.fechasDeTarea(filaT, T("under_review"));
+  ok("fechasDeTarea: sólo las puestas, en orden", ft.map((f) => f.campo).join() === "guiones,handover,hub");
+  ok("…con la etapa de guiones cerrada", ft[0].pendiente === false && ft[1].pendiente === true);
+  ok("sin fila no hay fechas", F.fechasDeTarea(null, T("todo")).length === 0);
+  ok("próxima = la primera abierta", F.proximaFecha(ft)?.campo === "handover");
+  ok("próxima acotada a campos del tablero", F.proximaFecha(ft, ["guiones"]) === null && F.proximaFecha(ft, ["hub"])?.campo === "hub");
+  ok("Creativo Normal: guiones y handover", F.camposDelTablero("creativo", "normal").join() === "guiones,handover");
+  ok("Creativo Real: sólo guiones", F.camposDelTablero("creativo", "real").join() === "guiones");
+  ok("Producción: handover", F.camposDelTablero("produccion", "real").join() === "handover");
+  const hoy = "2026-12-11";
+  ok("en 5 días = gris", JSON.stringify(F.cuentaRegresiva("2026-12-16", hoy)) === JSON.stringify({ dias: 5, texto: "en 5 días", tono: "ok" }));
+  ok("en 3 días = gris", F.cuentaRegresiva("2026-12-14", hoy).tono === "ok");
+  ok("en 2 días = ámbar", F.cuentaRegresiva("2026-12-13", hoy).tono === "pronto");
+  ok("mañana", F.cuentaRegresiva("2026-12-12", hoy).texto === "mañana");
+  ok("hoy = ámbar", F.cuentaRegresiva(hoy, hoy).texto === "hoy" && F.cuentaRegresiva(hoy, hoy).tono === "pronto");
+  ok("1 día tarde = rojo", F.cuentaRegresiva("2026-12-10", hoy).texto === "1 día tarde" && F.cuentaRegresiva("2026-12-10", hoy).tono === "tarde");
+  ok("cruza fin de año y cambio de horario sin perder un día", F.diasHasta("2027-03-15", "2027-03-10") === 5 && F.diasHasta("2027-01-01", "2026-12-31") === 1);
+  ok("fecha corta en español", F.fechaCorta("2026-12-18") === "18 dic");
+  // Card del brief: manda la tarea más atrasada del flujo.
+  const conGuion = [T("todo"), T("delivered")];
+  ok("flujo con una tarea en guion → próxima = guiones", F.proximaDelFlujo(filaT, conGuion)?.campo === "guiones");
+  ok("flujo todo Greenlit → próxima = la que sigue a handover (hub)", F.proximaDelFlujo(filaT, [T("delivered")])?.campo === "hub");
+  ok("flujo sin fila o sin tareas → nada", F.proximaDelFlujo(null, conGuion) === null && F.proximaDelFlujo(filaT, []) === null);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

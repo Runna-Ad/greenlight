@@ -17,6 +17,7 @@ import { RevisorClientePill } from "@/components/revisor-cliente-pill";
 import { notaOtroRevisor, textoRevisorPaquete, type PersonaCliente } from "@/lib/revisor-cliente";
 import { tieneFechasClave, type Flujo } from "@/lib/fechas-clave";
 import { FechasClaveDialog } from "@/components/briefs/fechas-clave-dialog";
+import { FechaClaveChip } from "@/components/fecha-clave-chip";
 
 /** Color del texto de la fecha según cómo va el paquete. Tarde = rojo, sólo lo ve el equipo. */
 const TONO_COLOR: Record<TonoEntrega, string> = {
@@ -100,6 +101,20 @@ function PaqueteFila({
             Los demás sólo la ven si ya hay link o el paquete está Greenlit («pendiente»). */}
         {(puedeFecha || p.driveUrl || p.entregadoEl) && (
           <CampoDrive key={p.driveUrl ?? ""} cliente={cliente} paqueteId={p.id} nombre={p.nombre} driveUrl={p.driveUrl} puedeEditar={puedeFecha} />
+        )}
+        {/* La siguiente fecha abierta de cada flujo (0118), con su cuenta regresiva. */}
+        {p.proximas.length > 0 && (
+          <div className="mt-1 flex flex-col items-start gap-0.5">
+            {p.proximas.map(({ divisionId, f }) => {
+              const flujo = flujos.find((x) => x.id === divisionId);
+              return (
+                <span key={divisionId ?? "uno"} className="flex min-w-0 max-w-full items-center gap-1 text-[10px] text-muted-foreground">
+                  {flujo?.id && <span className="shrink-0 font-medium">{flujo.nombre}</span>}
+                  <FechaClaveChip f={f} conFecha />
+                </span>
+              );
+            })}
+          </div>
         )}
         <BotonTareas n={tareas.length} abierto={abierto} onClick={() => setAbierto((v) => !v)} />
         {(puedeFecha || tieneFechasClave(p.fechasClave)) && (

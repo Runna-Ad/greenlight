@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { PaqueteEquipo } from "@/lib/bundle";
 import { conteoPaquete, entregaDePaquete, etiquetaTarea, piezasDeFila } from "@/lib/paquetes";
 import { contarOtroRevisor } from "@/lib/revisor-cliente";
-import { hubDelPaquete, type FilaFechas } from "@/lib/fechas-clave";
+import { fechasDeTarea, hubDelPaquete, proximaDelFlujo, type Fechas, type FechaTarea, type FilaFechas } from "@/lib/fechas-clave";
 
 export async function cargarPaquetes(clientId: string, ids: (string | null)[]): Promise<Map<string, PaqueteEquipo>> {
   const unicos = [...new Set(ids.filter((x): x is string => !!x))];
@@ -45,11 +45,11 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   // tope cuenta como error (mejor no enseñar nada que enseñar un paquete a medias).
   // `assets(count)`: cuántos nombres de archivo (piezas) tiene cada tarea, en la misma lectura.
   // revisor_cliente_id es de 0099 (ya en vivo).
-  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
+  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; naming_kind: string | null; produccion_etapa: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
   const TOPE = 1000;
   const lotes = Array.from({ length: Math.ceil(delCliente.length / 20) }, (_, i) => delCliente.slice(i * 20, i * 20 + 20));
   const res = await Promise.all(lotes.map((l) =>
-    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, tipo_asset, revisor_cliente_id, assets(count)")
+    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, naming_kind, produccion_etapa, tipo_asset, revisor_cliente_id, assets(count)")
       .in("paquete_id", l).is("deleted_at", null).limit(TOPE).returns<T[]>()));
   const e2 = res.find((r) => r.error)?.error
     ?? (res.some((r) => (r.data?.length ?? 0) >= TOPE) ? { message: "un lote llegó al tope de filas" } : null);
@@ -78,12 +78,20 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
       tareasOtroRevisor: contarOtroRevisor(revisorDe.get(p.id) ?? null, ts.map((t) => t.revisor_cliente_id)),
       fechasClave: fechasDe.get(p.id) ?? [],
       hubClave: hubDelPaquete(fechasDe.get(p.id) ?? [], ts.map((t) => t.division_id)),
+      proximas: [...new Set(ts.map((t) => t.division_id))].flatMap((div) => {
+        const f = proximaDelFlujo(
+          (fechasDe.get(p.id) ?? []).find((x) => x.divisionId === div),
+          ts.filter((t) => t.division_id === div).map((t) => ({ status: t.status, track: t.track, namingKind: t.naming_kind, produccionEtapa: t.produccion_etapa })),
+        );
+        return f ? [{ divisionId: div, f }] : [];
+      }),
     });
   }
   return out;
 }
 
-export type PaqueteDeTarea = { id: string; nombre: string };
+/** `fechas`: las fechas clave de ESA tarea (su paquete y su flujo), con su etapa abierta o no (0118). */
+export type PaqueteDeTarea = { id: string; nombre: string; fechas: FechaTarea[] };
 
 /**
  * El paquete de cada tarea, para las pantallas del equipo que no lo traían (fase 2: tablero,
@@ -101,12 +109,22 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
 
   // Los lotes van en paralelo. Si uno falla, la pantalla sale sin paquetes (todas igual),
   // no con unas tarjetas con paquete y otras sin.
+  type I = { id: string; paquete_id: string; division_id: string | null; status: string; track: string | null; naming_kind: string | null; produccion_etapa: string | null };
   const rIdeas = await Promise.all(lotes(ids).map((l) =>
-    db.from("ideas").select("id, paquete_id").in("id", l).not("paquete_id", "is", null)
-      .returns<{ id: string; paquete_id: string }[]>()));
+    db.from("ideas").select("id, paquete_id, division_id, status, track, naming_kind, produccion_etapa").in("id", l).not("paquete_id", "is", null)
+      .returns<I[]>()));
   const eIdeas = rIdeas.find((r) => r.error)?.error;
   if (eIdeas) { console.error("paquetesDeTareas (ideas):", eIdeas.message); return out; }
-  const paqDe = new Map(rIdeas.flatMap((r) => r.data ?? []).map((r) => [r.id, r.paquete_id]));
+  const ideaDe = new Map(rIdeas.flatMap((r) => r.data ?? []).map((r) => [r.id, r]));
+  const paqDe = new Map([...ideaDe.values()].map((r) => [r.id, r.paquete_id]));
+
+  // Fechas clave (0118), aparte: si fallan, las tarjetas salen igual, sin fechas.
+  type FC = Fechas & { paquete_id: string; division_id: string | null };
+  const rFc = await Promise.all(lotes([...new Set(paqDe.values())]).map((l) =>
+    db.from("fechas_clave").select("paquete_id, division_id, guiones, handover, masters, adaptaciones, hub").in("paquete_id", l).returns<FC[]>()));
+  const eFc = rFc.find((r) => r.error)?.error;
+  if (eFc) console.error("paquetesDeTareas (fechas clave):", eFc.message);
+  const filaDe = new Map((eFc ? [] : rFc.flatMap((r) => r.data ?? [])).map((f) => [`${f.paquete_id}|${f.division_id ?? ""}`, f]));
 
   const rPaqs = await Promise.all(lotes([...new Set(paqDe.values())]).map((l) =>
     db.from("paquetes").select("id, nombre").in("id", l).returns<{ id: string; nombre: string }[]>()));
@@ -116,7 +134,10 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
 
   for (const [ideaId, paqId] of paqDe) {
     const n = nombre.get(paqId);
-    if (n) out.set(ideaId, { id: paqId, nombre: n });
+    const i = ideaDe.get(ideaId)!;
+    const fila = filaDe.get(`${paqId}|${i.division_id ?? ""}`);
+    const fechas = fechasDeTarea(fila, { status: i.status, track: i.track, namingKind: i.naming_kind, produccionEtapa: i.produccion_etapa });
+    if (n) out.set(ideaId, { id: paqId, nombre: n, fechas });
   }
   return out;
 }

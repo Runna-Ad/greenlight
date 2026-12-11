@@ -50,6 +50,8 @@ import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
 import { esRama } from "@/lib/equipo";
 import { equipoPuedeCambiar, faltaRevisor, type PersonaCliente } from "@/lib/revisor-cliente";
+import { camposDelTablero, type FechaTarea } from "@/lib/fechas-clave";
+import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
 
 /** Revisor del cliente (0099): las opciones del selector viajan una vez por tablero, no por
  *  tarjeta. `editable` = admin/master (el servidor vuelve a validar). */
@@ -109,7 +111,7 @@ export type Task = {
   cambiosDelCliente?: boolean;
   /** Su paquete dentro del brief (0097, fase 2). Lo pone el loader desde `ideas`
    *  (board_tasks no lo trae); null = sin paquete. */
-  paquete?: { id: string; nombre: string } | null;
+  paquete?: { id: string; nombre: string; fechas?: FechaTarea[] } | null;
   /** Revisor del cliente (0099), ya validado al leer. null/undefined = sin revisor. */
   revisorCliente?: PersonaCliente | null;
   /** Las dos listas de gente (Creativo y Producción), para enseñar a todos por área (Pedro
@@ -930,9 +932,14 @@ const CardBody = memo(function CardBody({
           </Popover>
         )}
       </div>
+
+      {/* Fechas clave (0118) bajo los responsables, sólo las de este tablero y con su etapa
+          abierta (captura 3 de Pedro): Normal guiones y handover, Real guiones. */}
+      <FechasDeTarjeta fechas={task.paquete?.fechas} campos={camposDelTablero("creativo", task.track)} />
     </article>
   );
 });
+
 
 function PeopleChips({ task }: { task: Task }) {
   // Todos los de la tarea por área (Pedro 2026-12-09). Sin las dos listas (otro loader),

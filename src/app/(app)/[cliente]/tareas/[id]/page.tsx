@@ -29,6 +29,7 @@ import { posicionEnBundle } from "@/lib/bundle";
 import { veTodo } from "@/lib/task-actions";
 import { cargarBundle } from "@/lib/bundle-data";
 import { etiquetaBrief } from "@/lib/paquetes";
+import { paquetesDeTareas } from "@/lib/paquetes-data";
 import { CorreccionesProvider } from "@/components/tarea/correcciones/contexto";
 import { WorkspaceProvider } from "@/components/tarea/workspace-provider";
 import { PanelCorrecciones } from "@/components/tarea/correcciones/panel";
@@ -202,10 +203,10 @@ export default async function TareaPage({
   // fecha; el track de la TAREA dice cuál es. Sin fecha, el nombre propio del brief o su código.
   const briefLabel = brf ? etiquetaBrief({ ...brf, track: idea.track }) : null;
   // Y su paquete, en su propia pastilla (sólo el nombre; el brief ya va al lado).
-  const { data: paq } = idea.paquete_id
-    ? await db.from("paquetes").select("nombre").eq("id", idea.paquete_id).maybeSingle<{ nombre: string }>()
-    : { data: null };
+  // paquetesDeTareas trae también sus fechas clave (0118), las de su paquete y su flujo.
+  const paq = idea.paquete_id ? (await paquetesDeTareas([idea.id])).get(idea.id) ?? null : null;
   const paqueteNombre = paq?.nombre ?? null;
+  const fechasTarea = paq?.fechas ?? [];
 
   // El bundle: las tareas hermanas de este brief, con el MISMO filtro y orden
   // que los cards de /briefs (lib/bundle.ts es la única fuente).
@@ -695,6 +696,7 @@ export default async function TareaPage({
                       plantilla={plantilla}
                       soloLectura
                       equipo={esEquipo ? equipoTarea : undefined}
+                      fechas={esEquipo ? fechasTarea : undefined}
                     />
                   }
                 />
@@ -740,6 +742,7 @@ export default async function TareaPage({
             paqueteNombre={paqueteNombre}
             revisorSlot={revisorSlot}
             equipo={esEquipo ? equipoTarea : undefined}
+            fechas={esEquipo ? fechasTarea : undefined}
             naming={idea.naming_base}
             status={idea.status}
             notaGuion={idea.nota_guion}

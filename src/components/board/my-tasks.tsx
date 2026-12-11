@@ -15,6 +15,8 @@ import type { GrupoArea } from "@/lib/equipo-por-area";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { EJECUTA_VERBO, TOAST_VERBO } from "@/components/board/verbos";
 import { Button } from "@/components/ui/button";
+import { proximaFecha, type FechaTarea } from "@/lib/fechas-clave";
+import { FechaClaveChip } from "@/components/fecha-clave-chip";
 
 export type MyTask = {
   id: string;
@@ -40,7 +42,7 @@ export type MyTask = {
   clienteRespondio?: boolean;
   /** Fase 2 (los pone la página): su paquete, "Brief 30/10 · Real" para la fila y "Brief 30/10"
    *  para el título del grupo. */
-  paquete?: { id: string; nombre: string } | null;
+  paquete?: { id: string; nombre: string; fechas?: FechaTarea[] } | null;
   briefLabel?: string | null;
   briefDeGrupo?: string | null;
   /** Todos los de la tarea por área (Pedro 2026-12-09): Creativo · Diseño · Producción. */
@@ -167,6 +169,11 @@ export function MyTasks({
                   <Files className="size-2.5" />
                   {t.file_count}
                 </span>
+                {/* Su siguiente fecha clave con la etapa abierta (0118): lo que vence primero. */}
+                {(() => {
+                  const f = proximaFecha(t.paquete?.fechas ?? []);
+                  return f ? <FechaClaveChip f={f} conFecha className="relative z-10" /> : null;
+                })()}
               </div>
               <p className="mt-0.5 line-clamp-1 text-[13px] text-muted-foreground">
                 {t.concepto ?? "Sin concepto"}

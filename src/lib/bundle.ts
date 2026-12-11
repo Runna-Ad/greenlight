@@ -10,7 +10,7 @@
 import type { ViewRole } from "@/lib/roles";
 import type { AssetStatus } from "@/lib/brand";
 import type { Track } from "@/lib/vocab";
-import type { FilaFechas } from "@/lib/fechas-clave";
+import type { FechaTarea, FilaFechas } from "@/lib/fechas-clave";
 
 export type BundleTask = {
   id: string;
@@ -62,6 +62,8 @@ export type PaqueteEquipo = {
   fechasClave: FilaFechas[];
   /** Su Entrega en Hub (hubDelPaquete). Con valor, la «Fecha» del paquete se cambia en el pop up. */
   hubClave: string | null;
+  /** La siguiente fecha abierta de cada flujo con tareas vivas en el paquete (proximaDelFlujo). */
+  proximas: { divisionId: string | null; f: FechaTarea }[];
 };
 
 /** La ventana en la que el trabajo ya entregado sigue A LA VISTA antes de vivir sólo

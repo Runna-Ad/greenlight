@@ -23,6 +23,8 @@ import { nombresParaLector } from "@/components/ui/persona-avatar";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { agruparPorArea, gruposDe, personasDeGrupos, type FilaAsignacion } from "@/lib/equipo-por-area";
 import { Radio } from "./board";
+import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
+import { camposDelTablero } from "@/lib/fechas-clave";
 
 const TODOS = "__todos__";
 
@@ -258,6 +260,9 @@ function Tarjeta({
           )}
         </div>
       )}
+
+      {/* Fecha clave de Producción (0118): el Handover a diseño, mientras no se envíe (captura 3). */}
+      <FechasDeTarjeta fechas={t.paquete?.fechas} campos={camposDelTablero("produccion", t.track)} />
 
       {(fechable || t.filmacion_fecha) && t.columna !== "handover" && (
         <div className="relative z-10 mt-1.5">
