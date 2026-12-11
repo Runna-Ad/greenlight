@@ -151,15 +151,22 @@ export const LARGO = Object.fromEntries(CAMPOS_FECHA.map((c) => [c.key, c.label]
 export type FechaTarea = { campo: CampoFecha; fecha: string; pendiente: boolean };
 
 /** Lo que hace falta de la tarea para saber en qué etapa va. */
-export type EtapaTarea = { status: string; track: string | null; namingKind: string | null; produccionEtapa: string | null };
+export type EtapaTarea = {
+  status: string;
+  track: string | null;
+  namingKind: string | null;
+  produccionEtapa: string | null;
+  /** Columna guardada en el Tablero de Diseño (0119): null = todavía no llega a Masters. */
+  disenoEtapa?: string | null;
+};
 
 /**
  * ¿La etapa de esa fecha sigue abierta para la tarea? Sólo mientras está abierta cuenta hacia
  * atrás (y se pone roja si se pasa): un guion entregado a tiempo no se pone rojo después.
  * - Guiones: mientras la tarea está «Por hacer» o «En progreso».
  * - Handover: video Real hasta «Enviar a diseño» en Producción; lo demás hasta Greenlit.
- * - Masters, Adaptaciones, Hub: hasta «Entregado», que es como Greenlight ya decide hoy que un
- *   paquete se entregó (notaEntrega). El Tablero de Diseño (paso 5) les dará su señal propia.
+ * - Masters, Adaptaciones, Hub: con su señal en el Tablero de Diseño (0119). Masters se cierra al
+ *   llegar a «Greenlit for adaptations»; Adaptaciones y Hub, al llegar a «Ready for Hub».
  */
 export function etapaAbierta(campo: CampoFecha, t: EtapaTarea): boolean {
   if (campo === "guiones") return t.status === "todo" || t.status === "in_progress";
@@ -167,7 +174,9 @@ export function etapaAbierta(campo: CampoFecha, t: EtapaTarea): boolean {
     const realVideo = t.track === "real" && t.namingKind !== "static";
     return realVideo ? t.produccionEtapa !== "handover" : t.status !== "delivered";
   }
-  return t.status !== "delivered" && t.status !== "published";
+  const d = t.disenoEtapa ?? null;
+  if (campo === "masters") return d !== "adaptaciones" && d !== "hub";
+  return d !== "hub";
 }
 
 /** Las fechas puestas de la tarea, en orden, con su etapa abierta o cerrada. */
@@ -181,8 +190,9 @@ export function proximaFecha(fs: FechaTarea[], campos?: readonly CampoFecha[]): 
   return fs.find((f) => f.pendiente && (!campos || campos.includes(f.campo))) ?? null;
 }
 
-/** Qué fechas enseña cada tablero (captura 3 de Pedro). Diseño llega con el paso 5. */
-export function camposDelTablero(tablero: "creativo" | "produccion", track: string | null): readonly CampoFecha[] {
+/** Qué fechas enseña cada tablero (captura 3 de Pedro; Diseño, paso 5). */
+export function camposDelTablero(tablero: "creativo" | "produccion" | "diseno", track: string | null): readonly CampoFecha[] {
+  if (tablero === "diseno") return ["masters", "adaptaciones", "hub"];
   if (tablero === "produccion") return ["handover"];
   return track === "real" ? ["guiones"] : ["guiones", "handover"];
 }

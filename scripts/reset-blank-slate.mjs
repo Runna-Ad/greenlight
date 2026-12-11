@@ -78,6 +78,11 @@ const KEEP = new Set([
   "prisma_formatos_lecturas", // lecturas de imagen plana guardadas (0087): caché y biblioteca de lecturas reales
   "prisma_gemini_gastos",     // lo que costó cada llamada a Gemini (0088): historial de gasto
   "prisma_actividad",         // bitácora de lo que hace el navegador en Formatos (0091): historial, como el gasto
+  // Ajustes de cada cliente (0109-0116) y conexiones: configuración, no trabajo (2026-12-10)
+  "divisiones", "cliente_ajustes", "cliente_equipo", "cliente_tamanos",
+  "notif_canales",            // qué canal (correo/Slack) recibe cada aviso (0098)
+  "slack_conexiones", "slack_instalaciones", // Slack de cada cliente (0098)
+  "talentos",                 // Pool de Talentos (0103): personas reales, no tareas
 ]);
 
 // Ordered children→parents is computed automatically from the FK graph; this is
@@ -99,6 +104,10 @@ const DELETE = new Set([
   "referencia_lecturas",          // caché de lo que H.Ü.E leyó de las referencias de las tareas (0064)
   "correccion_respuestas",        // conversación de cada cambio de una tarea (0082)
   "planes_rodaje",                // plan de rodaje de cada idea (0105)
+  "paquetes",                     // Brief › Paquete › Tarea (0097): los paquetes son trabajo
+  "asignaciones_produccion",      // quién de Producción lleva cada idea (0104)
+  "asignaciones_diseno",          // quién de Diseño lleva cada idea (0119)
+  "fechas_clave",                 // fechas clave de cada paquete (0118): trabajo, se van con los paquetes
   "track_members", "profiles",
 ]);
 

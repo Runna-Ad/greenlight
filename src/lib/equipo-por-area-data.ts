@@ -3,7 +3,8 @@ import { supabaseAdmin } from "./supabase-admin";
 import { esRama } from "./equipo";
 import { agruparPorArea, type FilaAsignacion, type FilasTarea, type GrupoArea } from "./equipo-por-area";
 
-// Lee las dos listas de gente (Creativo: idea_assignments; Producción: asignaciones_produccion)
+// Lee las tres listas de gente (Creativo: idea_assignments; Producción: asignaciones_produccion;
+// Diseño: asignaciones_diseno, 0119)
 // de varias tareas a la vez y las devuelve por área. Una sola lectura para todas las pantallas
 // (tableros, tarea, Entregas), así la misma tarea enseña la misma gente en todos lados.
 // Pasa por service_role, como el resto de los loaders; quién ve la TAREA lo decide cada pantalla.
@@ -28,7 +29,7 @@ const aFila = (f: Fila): FilaAsignacion | null => {
   };
 };
 
-/** Las dos listas crudas de cada tarea (las tareas sin nadie no salen: léelo con `?? SIN_FILAS`). */
+/** Las tres listas crudas de cada tarea (las tareas sin nadie no salen: léelo con `?? SIN_FILAS`). */
 export async function filasDeTareas(ideaIds: string[]): Promise<Map<string, FilasTarea>> {
   const ids = [...new Set(ideaIds)];
   const out = new Map<string, FilasTarea>();
@@ -40,17 +41,18 @@ export async function filasDeTareas(ideaIds: string[]): Promise<Map<string, Fila
     lotes.flatMap((l) => [
       db.from("idea_assignments").select(SELECT).in("idea_id", l).returns<Fila[]>(),
       db.from("asignaciones_produccion").select(SELECT).in("idea_id", l).returns<Fila[]>(),
+      db.from("asignaciones_diseno").select(SELECT).in("idea_id", l).returns<Fila[]>(),
     ]),
   );
   const error = res.find((r) => r.error)?.error;
   if (error) throw new Error(`No se pudo leer quién tiene cada tarea: ${error.message}`);
 
   res.forEach((r, i) => {
-    const lista: keyof FilasTarea = i % 2 === 0 ? "creativo" : "produccion";
+    const lista: keyof FilasTarea = (["creativo", "produccion", "diseno"] as const)[i % 3];
     for (const f of r.data ?? []) {
       const fila = aFila(f);
       if (!fila) continue;
-      const t = out.get(f.idea_id) ?? { creativo: [], produccion: [] };
+      const t = out.get(f.idea_id) ?? { creativo: [], produccion: [], diseno: [] };
       t[lista].push(fila);
       out.set(f.idea_id, t);
     }
@@ -62,7 +64,7 @@ export async function filasDeTareas(ideaIds: string[]): Promise<Map<string, Fila
  *  Nunca tumba la pantalla: si la lectura falla, sale sin gente y queda en el log. */
 export async function equipoPorArea(ideaIds: string[]): Promise<Map<string, GrupoArea[]>> {
   const filas = await filasDeTareasOVacio(ideaIds);
-  return new Map([...(filas ?? [])].map(([id, f]) => [id, agruparPorArea(f.creativo, f.produccion)]));
+  return new Map([...(filas ?? [])].map(([id, f]) => [id, agruparPorArea(f.creativo, f.produccion, f.diseno)]));
 }
 
 /** Como `filasDeTareas`, pero un error queda en el log y devuelve null: el tablero de Creativo

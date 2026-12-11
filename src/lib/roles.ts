@@ -256,6 +256,11 @@ export type MiembroAsignable = {
 const esDeProduccionRol = (m: { role: string | null; rama: string | null }): boolean =>
   !esRolGlobal(m.role) && m.rama === "produccion";
 
+/** Diseño (0119) y Producción (0104) tienen su propio tablero y su propia lista por tarea: ni uno
+ *  ni otro sale en los selectores de Creativo. Admin/master son globales. */
+const esDeOtroTablero = (m: { role: string | null; rama: string | null }): boolean =>
+  !esRolGlobal(m.role) && (m.rama === "produccion" || m.rama === "diseno");
+
 /**
  * ¿Puede esta persona trabajar una tarea de `trackTarea` en ALGÚN papel (lead o
  * especialista)? Es la UNIÓN de las dos reglas de abajo — el pool que ofrecen el brief
@@ -273,7 +278,7 @@ export function puedeSerLead(
 ): boolean {
   if (m.active === false) return false;
   if (m.role === "admin" || m.role === "master") return true; // globales, sin track
-  if (m.role !== "lead" || esDeProduccionRol(m)) return false;
+  if (m.role !== "lead" || esDeOtroTablero(m)) return false;
   // Mismo grant multi-track que los especialistas (0059): pertenencia, no igualdad.
   const suyos = m.tracks && m.tracks.length ? m.tracks : m.track ? [m.track] : [];
   return trackTarea !== null && suyos.includes(trackTarea);
@@ -286,7 +291,7 @@ export function puedeSerEspecialista(
   trackTarea: Track | null,
 ): boolean {
   if (m.active === false) return false;
-  if (m.role !== "creative" || esDeProduccionRol(m)) return false;
+  if (m.role !== "creative" || esDeOtroTablero(m)) return false;
   // PERTENENCIA, no igualdad: un creativo puede tener grant de varios tracks (0059).
   // Sin grant se cae a su track HOME — mismo comportamiento que antes.
   const suyos = m.tracks && m.tracks.length ? m.tracks : m.track ? [m.track] : [];

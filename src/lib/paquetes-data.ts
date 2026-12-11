@@ -45,11 +45,11 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   // tope cuenta como error (mejor no enseñar nada que enseñar un paquete a medias).
   // `assets(count)`: cuántos nombres de archivo (piezas) tiene cada tarea, en la misma lectura.
   // revisor_cliente_id es de 0099 (ya en vivo).
-  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; naming_kind: string | null; produccion_etapa: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
+  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; naming_kind: string | null; produccion_etapa: string | null; diseno_etapa: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
   const TOPE = 1000;
   const lotes = Array.from({ length: Math.ceil(delCliente.length / 20) }, (_, i) => delCliente.slice(i * 20, i * 20 + 20));
   const res = await Promise.all(lotes.map((l) =>
-    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, naming_kind, produccion_etapa, tipo_asset, revisor_cliente_id, assets(count)")
+    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, naming_kind, produccion_etapa, diseno_etapa, tipo_asset, revisor_cliente_id, assets(count)")
       .in("paquete_id", l).is("deleted_at", null).limit(TOPE).returns<T[]>()));
   const e2 = res.find((r) => r.error)?.error
     ?? (res.some((r) => (r.data?.length ?? 0) >= TOPE) ? { message: "un lote llegó al tope de filas" } : null);
@@ -82,7 +82,7 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
       proximas: [...new Set(ts.map((t) => t.division_id))].flatMap((div) => {
         const f = proximaDelFlujo(
           (fechasDe.get(p.id) ?? []).find((x) => x.divisionId === div),
-          ts.filter((t) => t.division_id === div).map((t) => ({ status: t.status, track: t.track, namingKind: t.naming_kind, produccionEtapa: t.produccion_etapa })),
+          ts.filter((t) => t.division_id === div).map((t) => ({ status: t.status, track: t.track, namingKind: t.naming_kind, produccionEtapa: t.produccion_etapa, disenoEtapa: t.diseno_etapa })),
         );
         return f ? [{ divisionId: div, f }] : [];
       }),
@@ -110,9 +110,9 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
 
   // Los lotes van en paralelo. Si uno falla, la pantalla sale sin paquetes (todas igual),
   // no con unas tarjetas con paquete y otras sin.
-  type I = { id: string; paquete_id: string; division_id: string | null; status: string; track: string | null; naming_kind: string | null; produccion_etapa: string | null };
+  type I = { id: string; paquete_id: string; division_id: string | null; status: string; track: string | null; naming_kind: string | null; produccion_etapa: string | null; diseno_etapa: string | null };
   const rIdeas = await Promise.all(lotes(ids).map((l) =>
-    db.from("ideas").select("id, paquete_id, division_id, status, track, naming_kind, produccion_etapa").in("id", l).not("paquete_id", "is", null)
+    db.from("ideas").select("id, paquete_id, division_id, status, track, naming_kind, produccion_etapa, diseno_etapa").in("id", l).not("paquete_id", "is", null)
       .returns<I[]>()));
   const eIdeas = rIdeas.find((r) => r.error)?.error;
   if (eIdeas) { console.error("paquetesDeTareas (ideas):", eIdeas.message); return out; }
@@ -140,7 +140,7 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
     const n = nombre.get(paqId);
     const i = ideaDe.get(ideaId)!;
     const fila = filaDe.get(`${paqId}|${i.division_id ?? ""}`);
-    const fechas = fechasDeTarea(fila, { status: i.status, track: i.track, namingKind: i.naming_kind, produccionEtapa: i.produccion_etapa });
+    const fechas = fechasDeTarea(fila, { status: i.status, track: i.track, namingKind: i.naming_kind, produccionEtapa: i.produccion_etapa, disenoEtapa: i.diseno_etapa });
     if (n) out.set(ideaId, { id: paqId, nombre: n, fechas });
   }
   return out;

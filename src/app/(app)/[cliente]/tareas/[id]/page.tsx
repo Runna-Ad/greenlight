@@ -16,6 +16,8 @@ import {
   type ViewRole,
 } from "@/lib/roles";
 import { esDeProduccion, veTableroProduccion } from "@/lib/produccion";
+import { esDeDiseno, veTableroDiseno } from "@/lib/diseno";
+import { contextoDiseno } from "@/lib/diseno-contexto";
 import { contextoProduccion } from "@/lib/produccion-contexto";
 import { cargarDatosPlan, type DatosPlan } from "@/lib/plan-rodaje-data";
 import { canales } from "@/lib/iconos";
@@ -116,10 +118,12 @@ export default async function TareaPage({
   // Producción ve la tarea como un especialista NO asignado: sin pluma, sin asignar, sin
   // aprobar. El servidor ya lo niega (assertCanActOnTask); esto evita ofrecer botones muertos.
   const esProduccion = esDeProduccion({ role, rama: soy?.rama ?? null });
+  // Diseño (0119) igual que Producción: Modo Lectura + Rünna tools + link de Frame.io (Pedro 2026-12-11).
+  const esDiseno = esDeDiseno({ role, rama: soy?.rama ?? null });
   // Admin Jr (0113) igual: ve la tarea entera pero sin pluma, sin asignar, sin aprobar.
   // `rolVista` decide QUÉ ve (Admin Jr = admin); `rolTarea`, qué puede HACER.
-  const soloVer = esProduccion || cuentaSoloLectura;
-  const rolVista: ViewRole = esProduccion ? "creative" : role;
+  const soloVer = esProduccion || esDiseno || cuentaSoloLectura;
+  const rolVista: ViewRole = esProduccion || esDiseno ? "creative" : role;
   const rolTarea: ViewRole = soloVer ? "creative" : role;
 
   // La tarea tiene que ser DEL cliente de la URL: la ruta cargaba por `id` y usaba el
@@ -548,6 +552,11 @@ export default async function TareaPage({
     }
   }
   const puedeEditar = canOverrideStatus(rolTarea);
+  // Diseño pega el link de Frame.io (su Lead o quien lleva la tarjeta), con el mismo candado del servidor.
+  const frameioDiseno =
+    esEquipo && !cuentaSoloLectura && veTableroDiseno({ role, rama: soy?.rama ?? null }) && soloVer
+      ? await contextoDiseno(id).then((d) => d.ok && (d.c.manda || d.c.asignado))
+      : false;
 
   // Plan de rodaje (0105): sólo el guion de una idea Real, y sólo quien manda en Producción o
   // está asignado ahí. Para los demás no se carga nada (ni en el payload).
@@ -728,7 +737,7 @@ export default async function TareaPage({
               <Lock className="size-3.5 shrink-0" />
               {cuentaSoloLectura
                 ? "Sólo lectura: Admin Jr ve todo, pero no cambia nada"
-                : esProduccion
+                : esProduccion || esDiseno
                   ? "Sólo lectura: el guion es de Creativo"
                   : "Cerrada — sólo un lead puede reabrirla"}
             </p>
@@ -750,7 +759,7 @@ export default async function TareaPage({
             plantilla={plantilla}
             // Frame.io (Pedro 2026-11-19): el equipo lo pega en la cabecera; el cliente lo abre.
             frameioUrl={idea.entrega_url}
-            frameioEditable={esEquipo && !soloVer}
+            frameioEditable={esEquipo && (!soloVer || frameioDiseno)}
             soloLectura={soloLectura}
           />
 

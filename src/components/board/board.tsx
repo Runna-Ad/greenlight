@@ -366,7 +366,7 @@ export function Board({
         ...(leadId ? [fila(leadId, true)] : []),
         ...especialistaIds.map((id) => fila(id, false)),
       ].filter((f): f is FilaAsignacion => !!f);
-      const nextFilas: FilasTarea = { creativo: nextCreativo, produccion: task.filasArea?.produccion ?? [] };
+      const nextFilas: FilasTarea = { creativo: nextCreativo, produccion: task.filasArea?.produccion ?? [], diseno: task.filasArea?.diseno ?? [] };
 
       setTasks((prev) =>
         prev.map((t) =>

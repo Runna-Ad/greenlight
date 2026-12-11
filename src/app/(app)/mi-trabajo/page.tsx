@@ -12,6 +12,8 @@ import { etiquetaBrief } from "@/lib/paquetes";
 import { gruposMiTrabajo } from "@/lib/mi-trabajo-grupos";
 import { misTarjetasProduccion, type MiTarjetaProduccion } from "@/lib/tablero-produccion-data";
 import { COLUMNAS_PRODUCCION, esDeProduccion } from "@/lib/produccion";
+import { COLUMNAS_DISENO, esDeDiseno } from "@/lib/diseno";
+import { misTarjetasDiseno, type MiTarjetaDiseno } from "@/lib/tablero-diseno-data";
 import { equipoPorArea } from "@/lib/equipo-por-area-data";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { ClienteMarca, ClienteTabs, franjaCliente } from "@/components/ui/cliente-marca";
@@ -58,13 +60,15 @@ export default async function MiTrabajoPage({
 
   let tasks: MyTask[] = [];
   let produccion: MiTarjetaProduccion[] = [];
+  let diseno: MiTarjetaDiseno[] = [];
   let clientes: IdentidadCliente[] = [];
   let elegido: string | null = null;
   let identidades = new Map<string, IdentidadCliente>();
   if (hasSupabase()) {
     const db = supabaseAdmin();
     // Lo que el Lead de Producción le asignó (0104): vive aparte, sin los botones de Creativo.
-    produccion = await misTarjetasProduccion(soy.id);
+    // Y lo que el Lead de Diseño le asignó (0119), igual: aparte.
+    [produccion, diseno] = await Promise.all([misTarjetasProduccion(soy.id), misTarjetasDiseno(soy.id)]);
     const { data } = await db
       .from("board_tasks")
       .select("*")
@@ -105,12 +109,13 @@ export default async function MiTrabajoPage({
             .returns<{ id: string; brief_date: string | null; brief_name: string | null; code: string | null }[]>()
         : Promise.resolve({ data: [] as { id: string; brief_date: string | null; brief_name: string | null; code: string | null }[] }),
       // Todos los de cada tarea, por área (Pedro 2026-12-09): también en Mi trabajo.
-      equipoPorArea([...tasks.map((t) => t.id), ...produccion.map((t) => t.id)]),
+      equipoPorArea([...tasks.map((t) => t.id), ...produccion.map((t) => t.id), ...diseno.map((t) => t.id)]),
       identidadesClientes(db),
     ]);
     identidades = ids;
     const briefDe = new Map((fechas ?? []).map((b) => [b.id, b]));
     produccion = produccion.map((t) => ({ ...t, equipo: equipoDe.get(t.id) ?? [] }));
+    diseno = diseno.map((t) => ({ ...t, equipo: equipoDe.get(t.id) ?? [] }));
     tasks = tasks.map((t) => {
       const b = briefDe.get(t.brief_id);
       return {
@@ -124,11 +129,12 @@ export default async function MiTrabajoPage({
     });
 
     // Pestañas por cliente (Pedro 2026-12-10): sólo si lo asignado viene de 2 o más clientes.
-    clientes = clientesDe([...tasks, ...produccion], (t) => t.client_slug, identidades);
+    clientes = clientesDe([...tasks, ...produccion, ...diseno], (t) => t.client_slug, identidades);
     elegido = clienteElegido(sp.cliente, clientes);
     if (elegido) {
       tasks = tasks.filter((t) => t.client_slug === elegido);
       produccion = produccion.filter((t) => t.client_slug === elegido);
+      diseno = diseno.filter((t) => t.client_slug === elegido);
     }
   }
 
@@ -150,15 +156,15 @@ export default async function MiTrabajoPage({
             <span className="size-2 rounded-full" style={{ backgroundColor: soy.color }} />
             {soy.name}
             {/* Producción no trabaja por Real/Normal: su etiqueta es la rama. */}
-            {esDeProduccion({ role, rama: soy.rama }) ? " · Producción" : soy.track ? ` · ${soy.track}` : ""}
+            {esDeProduccion({ role, rama: soy.rama }) ? " · Producción" : esDeDiseno({ role, rama: soy.rama }) ? " · Diseño" : soy.track ? ` · ${soy.track}` : ""}
           </p>
           <h1 className="mt-1 text-2xl font-semibold text-foreground">Mi trabajo</h1>
         </div>
         <p className="text-xs text-muted-foreground">
-          {tasks.length === 0 && produccion.length === 0
+          {tasks.length === 0 && produccion.length === 0 && diseno.length === 0
             ? "Sin tareas asignadas"
             : tasks.length === 0
-              ? `${produccion.length} en Producción`
+              ? [produccion.length ? `${produccion.length} en Producción` : "", diseno.length ? `${diseno.length} en Diseño` : ""].filter(Boolean).join(" · ")
               : `${pendientes} pendiente${pendientes === 1 ? "" : "s"} de ${tasks.length}`}
         </p>
       </div>
@@ -166,8 +172,9 @@ export default async function MiTrabajoPage({
       <ClienteTabs clientes={clientes} elegido={elegido} hrefDe={(c) => (c ? `/mi-trabajo?cliente=${c}` : "/mi-trabajo")} />
 
       {produccion.length > 0 && <SeccionProduccion tarjetas={produccion} identidades={identidades} />}
+      {diseno.length > 0 && <SeccionDiseno tarjetas={diseno} identidades={identidades} />}
 
-      {tasks.length === 0 && produccion.length > 0 ? null : tasks.length === 0 ? (
+      {tasks.length === 0 && (produccion.length > 0 || diseno.length > 0) ? null : tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-10 text-center">
           <p className="text-sm text-muted-foreground">
             No tienes tareas asignadas ahora mismo.
@@ -251,6 +258,48 @@ function SeccionProduccion({ tarjetas, identidades }: { tarjetas: MiTarjetaProdu
                   <span className="flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground">
                     {cliente ? <ClienteMarca cliente={cliente} /> : (t.client_slug ?? "")}
                     {t.filmacion_fecha ? ` · Filmación ${t.filmacion_fecha}${t.filmacion_hora ? ` ${t.filmacion_hora}` : ""}` : ""}
+                  </span>
+                  {t.equipo && t.equipo.length > 0 && <EquipoPorArea grupos={t.equipo} vacio={null} className="mt-1" />}
+                </span>
+                {col && (
+                  <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: col.accent, background: `color-mix(in srgb, ${col.accent} 12%, transparent)` }}>
+                    {col.label}
+                  </span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const ETIQUETA_DISENO = new Map(COLUMNAS_DISENO.map((c) => [c.id, c]));
+
+/** Lo que el Lead de Diseño le asignó (0119): abre el Tablero de Diseño. */
+function SeccionDiseno({ tarjetas, identidades }: { tarjetas: MiTarjetaDiseno[]; identidades: Map<string, IdentidadCliente> }) {
+  return (
+    <section className="mb-6">
+      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#de5a5f]">
+        <span className="size-2 rounded-full bg-[#de5a5f]" />
+        Diseño <span className="text-muted-foreground">({tarjetas.length})</span>
+      </h3>
+      <ul className="space-y-2">
+        {tarjetas.map((t) => {
+          const col = ETIQUETA_DISENO.get(t.columna);
+          const cliente = t.client_slug ? identidades.get(t.client_slug) : undefined;
+          return (
+            <li key={t.id}>
+              <Link
+                href={t.client_slug ? `/${t.client_slug}/tablero?vista=diseno` : "/mi-trabajo"}
+                style={franjaCliente(cliente)}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 hover:bg-secondary/40"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">{t.naming_base ?? "Sin nombre"}</span>
+                  <span className="flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground">
+                    {cliente ? <ClienteMarca cliente={cliente} /> : (t.client_slug ?? "")}
                   </span>
                   {t.equipo && t.equipo.length > 0 && <EquipoPorArea grupos={t.equipo} vacio={null} className="mt-1" />}
                 </span>

@@ -11,7 +11,7 @@ import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { canMoveStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getCurrentUser } from "@/lib/identity";
-import { esDeProduccion } from "@/lib/produccion";
+import { leeCreativoSinCambiar } from "@/lib/diseno";
 import { getSoyId } from "@/lib/soy";
 import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
 import { fixSeguro } from "@/lib/ortografia";
@@ -419,7 +419,7 @@ export async function marcarOrtografiaIgnorada(
   // hue_suggestions con un body de hasta 10 MB. (security review 2026-09-21)
   const u = await getCurrentUser();
   if (process.env.AUTH_ENABLED === "true" && !u) return { ok: false };
-  if (u && esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) return { ok: false };
+  if (u && leeCreativoSinCambiar({ role: u.role, rama: u.member?.rama ?? null })) return { ok: false };
   if (!Array.isArray(filas) || filas.length > 200) return { ok: false };
   const role = await getViewAs();
   if (!canMoveStatus(role)) return { ok: false };

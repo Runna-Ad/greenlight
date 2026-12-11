@@ -1708,6 +1708,11 @@ console.log("\n▶ evaluarEquipo() — Resolución + Eficiencia");
   const crea = { role: "creative", track: "real", active: true };
 
   ok("lead es Lead de SU track", puedeSerLead(lead, "real"));
+  // 0119: Diseño tiene su tablero y su lista; no sale en los selectores de Creativo (como Producción).
+  ok("lead de Diseño NO es Lead de Creativo", !puedeSerLead({ ...lead, rama: "diseno" }, "real"));
+  ok("especialista de Diseño NO es especialista de Creativo", !puedeSerEspecialista({ ...crea, rama: "diseno" }, "real"));
+  ok("especialista de Creativo sigue siéndolo", puedeSerEspecialista({ ...crea, rama: "creativo" }, "real"));
+  ok("admin con rama Diseño guardada sigue siendo global", puedeSerLead({ ...admin, rama: "diseno" }, "real"));
   ok("lead NO es Lead de otro track (es departamental)", !puedeSerLead(leadOtro, "real"));
   ok("admin SÍ puede ser Lead (Pedro 2026-09-01)", puedeSerLead(admin, "real"));
   ok("admin puede ser Lead del OTRO track también (es global)", puedeSerLead(admin, "normal"));
@@ -3243,8 +3248,12 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("handover Normal abierto hasta Greenlit", F.etapaAbierta("handover", T("completed")) && !F.etapaAbierta("handover", T("delivered")));
   ok("handover de video Real abierto tras Greenlit, hasta Enviar a diseño", F.etapaAbierta("handover", T("delivered", "real")) && !F.etapaAbierta("handover", T("delivered", "real", { produccionEtapa: "handover" })));
   ok("handover de imagen Real se cierra con Greenlit (no pasa por Producción)", !F.etapaAbierta("handover", T("delivered", "real", { namingKind: "static" })));
-  ok("Masters/Adaptaciones/Hub abiertas hasta Entregado", F.etapaAbierta("masters", T("completed")) && F.etapaAbierta("hub", T("in_corrections")));
-  ok("…y cerradas al entregar (no se quedan rojas para siempre)", !F.etapaAbierta("masters", T("delivered")) && !F.etapaAbierta("adaptaciones", T("published")) && !F.etapaAbierta("hub", T("delivered")));
+  // Paso 5 (0119): Masters/Adaptaciones/Hub se cierran con las columnas del Tablero de Diseño.
+  ok("Masters/Adaptaciones/Hub abiertas antes de Diseño", F.etapaAbierta("masters", T("completed")) && F.etapaAbierta("hub", T("in_corrections")));
+  ok("…siguen abiertas en Greenlit y Con Cliente (antes se cerraban ahí)", F.etapaAbierta("masters", T("delivered")) && F.etapaAbierta("adaptaciones", T("published")));
+  ok("Masters abierta en Masters in progress", F.etapaAbierta("masters", T("delivered", "normal", { disenoEtapa: "masters" })));
+  ok("Masters cerrada en Greenlit for adaptations; Adaptaciones abierta", !F.etapaAbierta("masters", T("delivered", "normal", { disenoEtapa: "adaptaciones" })) && F.etapaAbierta("adaptaciones", T("delivered", "normal", { disenoEtapa: "adaptaciones" })));
+  ok("todo cerrado en Ready for Hub", ["masters", "adaptaciones", "hub"].every((c) => !F.etapaAbierta(c, T("delivered", "normal", { disenoEtapa: "hub" }))));
   const filaT = { ...F.VACIAS, guiones: "2026-12-15", handover: "2026-12-20", hub: "2027-01-10" };
   const ft = F.fechasDeTarea(filaT, T("under_review"));
   ok("fechasDeTarea: sólo las puestas, en orden", ft.map((f) => f.campo).join() === "guiones,handover,hub");
@@ -3255,6 +3264,7 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("Creativo Normal: guiones y handover", F.camposDelTablero("creativo", "normal").join() === "guiones,handover");
   ok("Creativo Real: sólo guiones", F.camposDelTablero("creativo", "real").join() === "guiones");
   ok("Producción: handover", F.camposDelTablero("produccion", "real").join() === "handover");
+  ok("Diseño: masters, adaptaciones, hub", F.camposDelTablero("diseno", "normal").join() === "masters,adaptaciones,hub");
   const hoy = "2026-12-11";
   ok("en 5 días = gris", JSON.stringify(F.cuentaRegresiva("2026-12-16", hoy)) === JSON.stringify({ dias: 5, texto: "en 5 días", tono: "ok" }));
   ok("en 3 días = gris", F.cuentaRegresiva("2026-12-14", hoy).tono === "ok");
@@ -3267,10 +3277,59 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   // Card del brief: manda la tarea más atrasada del flujo.
   const conGuion = [T("todo"), T("delivered")];
   ok("flujo con una tarea en guion → próxima = guiones", F.proximaDelFlujo(filaT, conGuion)?.campo === "guiones");
-  ok("flujo con todo entregado → nada pendiente", F.proximaDelFlujo(filaT, [T("delivered")]) === null);
+  // 0119: entregado ya no cierra el Hub; lo cierra Diseño al llegar a «Ready for Hub».
+  ok("flujo con todo en Greenlit → próxima = hub (Diseño sigue)", F.proximaDelFlujo(filaT, [T("delivered")])?.campo === "hub");
+  ok("flujo con todo en Ready for Hub → nada pendiente", F.proximaDelFlujo(filaT, [T("delivered", "normal", { disenoEtapa: "hub" })]) === null);
   ok("flujo en revisión → próxima = handover", F.proximaDelFlujo(filaT, [T("under_review")])?.campo === "handover");
   ok("video Real Greenlit sin enviar a diseño: handover sigue abierto", F.proximaDelFlujo(filaT, [T("delivered", "real")])?.campo === "handover");
   ok("flujo sin fila o sin tareas → nada", F.proximaDelFlujo(null, conGuion) === null && F.proximaDelFlujo(filaT, []) === null);
+}
+
+console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");
+{
+  const D = await import("../src/lib/diseno.ts");
+  const i = (status, o = {}) => ({ status, track: "normal", naming_kind: "real", produccion_etapa: null, diseno_etapa: null, ...o });
+  eq("Normal sin Greenlit = WiP", D.columnaDiseno(i("published")), "wip");
+  eq("Normal Greenlit = Ideas/Content Greenlit", D.columnaDiseno(i("delivered")), "greenlit");
+  eq("video Real Greenlit sin «Enviar a diseño» = WiP (lo tiene Producción)", D.columnaDiseno(i("delivered", { track: "real" })), "wip");
+  ok("…y dice que está en Producción", D.enProduccion(i("delivered", { track: "real" })));
+  eq("video Real enviado a diseño = Greenlit de Diseño", D.columnaDiseno(i("delivered", { track: "real", produccion_etapa: "handover" })), "greenlit");
+  eq("imagen Real entra directo al aprobarse", D.columnaDiseno(i("delivered", { track: "real", naming_kind: "static" })), "greenlit");
+  eq("etapa guardada = su columna", D.columnaDiseno(i("delivered", { diseno_etapa: "adaptaciones" })), "adaptaciones");
+  eq("si Creativo la reabre, vuelve a WiP aunque tenga etapa", D.columnaDiseno(i("in_corrections", { diseno_etapa: "masters" })), "wip");
+  eq("cliente sin divisiones (track null) entra al Greenlit", D.columnaDiseno(i("delivered", { track: null })), "greenlit");
+
+  ok("asignado mueve hacia adelante", D.puedeMoverDiseno("greenlit", "masters", false, true));
+  ok("asignado salta columnas hacia adelante", D.puedeMoverDiseno("greenlit", "hub", false, true));
+  ok("asignado NO regresa", !D.puedeMoverDiseno("adaptaciones", "masters", false, true));
+  ok("lead regresa", D.puedeMoverDiseno("hub", "greenlit", true, false));
+  ok("nadie saca de WiP ni mete a WiP", !D.puedeMoverDiseno("wip", "greenlit", true, true) && !D.puedeMoverDiseno("masters", "wip", true, true));
+  ok("no asignado y sin mandar no mueve", !D.puedeMoverDiseno("greenlit", "masters", false, false));
+  eq("destinos del asignado desde Masters", D.destinosDiseno("masters", false, true).join(), "adaptaciones,hub");
+  eq("destinos del lead desde Masters", D.destinosDiseno("masters", true, false).join(), "greenlit,adaptaciones,hub");
+  eq("WiP no tiene destinos", D.destinosDiseno("wip", true, true).length, 0);
+
+  eq("llegar a adaptaciones avisa a Diseño", D.avisoAlLlegar("masters", "adaptaciones"), "diseno");
+  eq("llegar a Ready for Hub avisa a admins", D.avisoAlLlegar("greenlit", "hub"), "admins");
+  eq("regresar no avisa", D.avisoAlLlegar("hub", "adaptaciones"), null);
+  eq("llegar a Masters no avisa", D.avisoAlLlegar("greenlit", "masters"), null);
+  eq("Greenlit no guarda etapa", D.etapaDeColumna("greenlit"), null);
+
+  const ahora = Date.parse("2026-12-11T12:00:00Z");
+  ok("Ready for Hub de hace 6 días sigue", D.hubReciente("2026-12-05T12:00:00Z", ahora));
+  ok("…de hace 8 días sale", !D.hubReciente("2026-12-03T12:00:00Z", ahora));
+
+  ok("lead de la rama manda", D.mandaEnDiseno({ role: "lead", rama: "diseno" }));
+  ok("especialista de la rama no manda", !D.mandaEnDiseno({ role: "creative", rama: "diseno" }));
+  ok("lead de Creativo no ve el tablero de Diseño", !D.veTableroDiseno({ role: "lead", rama: "creativo" }));
+  ok("admin con rama Diseño guardada es global (no «de Diseño»)", !D.esDeDiseno({ role: "admin", rama: "diseno" }) && D.mandaEnDiseno({ role: "admin", rama: "diseno" }));
+  ok("Admin Jr nunca es lead de una tarjeta", !D.puedeSerLeadDiseno({ role: "admin_jr", rama: null }));
+  ok("especialista de Diseño inactivo no se asigna", !D.puedeSerEspecialistaDiseno({ role: "creative", rama: "diseno", active: false }));
+  ok("Producción y Diseño leen Creativo sin cambiarlo", D.leeCreativoSinCambiar({ role: "lead", rama: "produccion" }) && D.leeCreativoSinCambiar({ role: "creative", rama: "diseno" }) && !D.leeCreativoSinCambiar({ role: "admin", rama: "diseno" }));
+
+  const { agruparPorArea } = await import("../src/lib/equipo-por-area.ts");
+  const f = (id, rama, lead = false) => ({ member_id: id, es_lead: lead, name: id, color: "#000", role: "creative", rama, sort_order: 0 });
+  eq("la lista de Diseño sale en su grupo", agruparPorArea([f("ana", "creativo")], [], [f("sofi", "diseno", true)]).map((g) => `${g.label}:${g.personas.map((p) => p.id)}`).join(" | "), "Creativo:ana | Diseño:sofi");
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

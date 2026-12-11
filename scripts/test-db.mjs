@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4792,6 +4792,67 @@ console.log("\n▶ 0118 — Fechas clave por paquete y flujo");
   await db.query(`delete from produccion.paquetes where client_id=$1 and brief_date='2026-12-12'`, [DIDI]);
   await db.query(`delete from produccion.clients where id = any($1::uuid[])`, [[OTRO, SINDIV]]);
   await db.query(`delete from produccion.profiles where id=$1`, [POR]);
+}
+
+// ── 0119: Tablero de Diseño ──
+console.log("\n▶ 0119 — tablero de Diseño");
+{
+  const falla = async (sql, params) => { try { await db.query(sql, params); return false; } catch { return true; } };
+  const cols = await q(`select column_name from information_schema.columns where table_schema='produccion' and table_name='ideas'
+     and column_name like 'diseno_etapa%' order by 1`);
+  eq("las 3 columnas de Diseño existen", cols.map((c) => c.column_name).join(","), "diseno_etapa,diseno_etapa_at,diseno_etapa_por");
+
+  const I = await scalar(`select i.id from produccion.ideas i join produccion.briefs b on b.id=i.brief_id where i.deleted_at is null limit 1`);
+  const antes = await q(`select status::text as s, produccion_etapa as p from produccion.ideas where id=$1`, [I]);
+  ok("una etapa inventada se rechaza", await falla(`update produccion.ideas set diseno_etapa='rodaje' where id=$1`, [I]));
+  for (const e of ["masters", "adaptaciones", "hub"]) {
+    ok(`etapa «${e}» pasa`, !(await falla(`update produccion.ideas set diseno_etapa=$2, diseno_etapa_at=now() where id=$1`, [I, e])));
+  }
+  const despues = await q(`select status::text as s, produccion_etapa as p from produccion.ideas where id=$1`, [I]);
+  eq("mover la etapa de Diseño no toca Creativo ni Producción", JSON.stringify(despues), JSON.stringify(antes));
+  ok("el refresco en vivo escucha diseno_etapa",
+    /diseno_etapa/.test(await scalar(`select pg_get_functiondef('produccion.live_ideas_stmt()'::regprocedure)`)));
+
+  const PERFIL = "aaaaaaaa-0119-4000-8000-000000000001";
+  await db.query(`insert into produccion.profiles (id,email,full_name,role) values ($1,'esp-0119@x.mx','Esp 0119','creative')`, [PERFIL]);
+  const nuevo = (nombre, role, perfil = null) => scalar(
+    `insert into produccion.track_members (name, track, role, rama, profile_id) values ($1, 'normal', $2, 'diseno', $3) returning id`, [nombre, role, perfil]);
+  const L = await nuevo("Lead Diseño 0119", "lead");
+  const E1 = await nuevo("Esp Diseño A 0119", "creative", PERFIL);
+  const E2 = await nuevo("Esp Diseño B 0119", "creative");
+  const equipo = async () => (await q(
+    `select member_id::text as m, es_lead from produccion.asignaciones_diseno where idea_id=$1 order by es_lead desc, member_id`, [I]))
+    .map((r) => (r.m === L ? "L" : r.m === E1 ? "E1" : r.m === E2 ? "E2" : "?") + (r.es_lead ? "*" : "")).sort().join(",");
+  const avisos = () => scalar(`select count(*)::int from produccion.notifications where recipient_member_id=$1 and type='task_assigned' and entity_id=$2`, [E1, I]);
+
+  const av0 = await avisos();
+  await db.query(`select produccion.rpc_set_asignados_diseno($1, $2, $3::uuid[], $2)`, [I, L, [E1, E2]]);
+  eq("asignar: un lead y dos especialistas", await equipo(), "E1,E2,L*");
+  eq("quien entra con cuenta recibe «se te asignó»", (await avisos()) - av0, 1);
+  await db.query(`select produccion.rpc_set_asignados_diseno($1, $2, $3::uuid[], null)`, [I, E1, [E2]]);
+  eq("reasignar: el lead cambia y quien sale se borra", await equipo(), "E1*,E2");
+  eq("…seguir en la tarjeta no repite el aviso", (await avisos()) - av0, 1);
+  ok("dos leads en la misma tarjeta se rechaza", await falla(
+    `insert into produccion.asignaciones_diseno (idea_id, member_id, es_lead) values ($1,$2,true)`, [I, L]));
+  ok("la misma persona dos veces se rechaza", await falla(
+    `insert into produccion.asignaciones_diseno (idea_id, member_id) values ($1,$2)`, [I, E2]));
+  // Producción y Diseño no se pisan: cada uno su lista.
+  await db.query(`select produccion.rpc_set_asignados_produccion($1, null, '{}'::uuid[], null)`, [I]);
+  eq("vaciar Producción no toca Diseño", await equipo(), "E1*,E2");
+  await db.query(`select produccion.rpc_set_asignados_diseno($1, null, '{}'::uuid[], null)`, [I]);
+  eq("lista vacía: la tarjeta queda sin nadie", await equipo(), "");
+
+  const q0119 = await scalar(`select string_agg(qual, ' ') from pg_policies where schemaname = 'produccion' and tablename = 'asignaciones_diseno'`);
+  ok("0119: la política directa es sólo del master", /master/.test(q0119) && !/lead|creative|client/.test(q0119));
+  ok("service_role ejecuta rpc_set_asignados_diseno",
+    await scalar(`select has_function_privilege('service_role','produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)','execute')`));
+
+  await db.query(`select produccion.rpc_set_asignados_diseno($1, $2, '{}'::uuid[], null)`, [I, L]);
+  await db.query(`delete from produccion.notifications where recipient_member_id = any($1::uuid[])`, [[L, E1, E2]]);
+  await db.query(`delete from produccion.track_members where id = any($1::uuid[])`, [[L, E1, E2]]);
+  eq("borrar a la persona borra su asignación", Number(await scalar(`select count(*) from produccion.asignaciones_diseno where idea_id=$1`, [I])), 0);
+  await db.query(`delete from produccion.profiles where id=$1`, [PERFIL]);
+  await db.query(`update produccion.ideas set diseno_etapa=null, diseno_etapa_at=null where id=$1`, [I]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

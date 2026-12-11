@@ -7,7 +7,8 @@ import { canDeleteTask, canMoveStatus, canOverrideStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { getCurrentUser } from "@/lib/identity";
-import { esDeProduccion } from "@/lib/produccion";
+import { contextoDiseno } from "@/lib/diseno-contexto";
+import { leeCreativoSinCambiar } from "@/lib/diseno";
 import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
 import { ESTADOS_SOLO_LECTURA, motivoSoloLectura } from "@/lib/plantilla";
 import { urlSegura } from "@/lib/url-segura";
@@ -88,7 +89,13 @@ export async function guardarIntake(
 
   const role = await getViewAs();
   if (!canMoveStatus(role)) return { ok: false, error: "Este rol no edita la plantilla." };
-  const scope = await assertCanActOnTask(ideaId);
+  let scope = await assertCanActOnTask(ideaId);
+  // El link de Frame.io también lo pone Diseño (Pedro 2026-12-11: «design adds the Frame.io link»):
+  // su Lead o quien lleva la tarjeta en Diseño, aunque el guion sea de sólo lectura para ellos.
+  if (!scope.ok && campo === "entrega_url") {
+    const d = await contextoDiseno(ideaId);
+    if (d.ok && !d.c.soloLectura && (d.c.manda || d.c.asignado)) scope = { ok: true };
+  }
   if (!scope.ok) return { ok: false, error: scope.error };
 
   // La liga de entrega se pinta como href — un javascript:/data: sería clicable.
@@ -266,8 +273,8 @@ export async function guardarBrief(
     return { ok: false, error: "Sólo un lead edita el resumen del brief." };
   }
   const yo = await getCurrentUser();
-  if (yo && esDeProduccion({ role: yo.role, rama: yo.member?.rama ?? null })) {
-    return { ok: false, error: "Producción ve lo de Creativo pero no lo cambia." };
+  if (yo && leeCreativoSinCambiar({ role: yo.role, rama: yo.member?.rama ?? null })) {
+    return { ok: false, error: "Tu área ve lo de Creativo pero no lo cambia." };
   }
 
   const db = supabaseAdmin();
@@ -890,7 +897,7 @@ export async function extraerGuion(
   // de las server actions admite 10 MB. (reap pre-lanzamiento 2026-09-02)
   const u = await getCurrentUser();
   if (!u) return { ok: false, error: "Inicia sesión para usar H.Ü.E." };
-  if (!canMoveStatus(u.role) || esDeProduccion({ role: u.role, rama: u.member?.rama ?? null })) return { ok: false, error: "Este rol no edita la plantilla." };
+  if (!canMoveStatus(u.role) || leeCreativoSinCambiar({ role: u.role, rama: u.member?.rama ?? null })) return { ok: false, error: "Este rol no edita la plantilla." };
   if (!texto.trim()) return { ok: false, error: "No hay texto que leer." };
   if (texto.length > MAX_TEXTO_HUE) {
     return { ok: false, error: "El texto es demasiado largo para leerlo de una vez. Pega sólo el guión." };

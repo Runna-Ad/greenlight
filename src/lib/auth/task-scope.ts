@@ -2,10 +2,12 @@ import "server-only";
 import { getCurrentUser } from "@/lib/identity";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { esDeProduccion, esRealParaProduccion } from "@/lib/produccion";
+import { esDeDiseno } from "@/lib/diseno";
 
 export type ScopeResult = { ok: true } | { ok: false; error: string };
 
 export const MSG_PRODUCCION_SOLO_LEE = "Producción ve lo de Creativo pero no lo cambia.";
+export const MSG_DISENO_SOLO_LEE = "Diseño ve lo de Creativo pero no lo cambia.";
 
 /**
  * Quién puede ABRIR (leer) una tarea. Todo el que puede trabajarla (assertCanActOnTask), y
@@ -15,6 +17,22 @@ export const MSG_PRODUCCION_SOLO_LEE = "Producción ve lo de Creativo pero no lo
  */
 export async function assertCanViewTask(ideaId: string): Promise<ScopeResult> {
   const u = await getCurrentUser();
+  // Diseño (0119): su Lead abre cualquier tarea (su tablero las ve todas, también en WiP); su
+  // especialista, las que su lead le asignó (asignaciones_diseno). Sólo leer, como Producción.
+  if (u?.member && esDeDiseno({ role: u.role, rama: u.member.rama })) {
+    const admin = supabaseAdmin();
+    const { data } = await admin.from("ideas").select("id").eq("id", ideaId).maybeSingle();
+    if (!data) return { ok: false, error: "La tarea ya no existe." };
+    if (u.role === "lead") return { ok: true };
+    const { data: asig } = await admin
+      .from("asignaciones_diseno")
+      .select("id")
+      .eq("idea_id", ideaId)
+      .eq("member_id", u.member.id)
+      .limit(1)
+      .maybeSingle();
+    return asig ? { ok: true } : { ok: false, error: "No estás asignado a esta tarea." };
+  }
   if (!u?.member || !esDeProduccion({ role: u.role, rama: u.member.rama })) return assertCanActOnTask(ideaId);
 
   const admin = supabaseAdmin();
@@ -58,6 +76,11 @@ export async function assertCanActOnTask(ideaId: string): Promise<ScopeResult> {
   // TODA escritura creativa; lo que Producción sí hace vive en produccion-actions.ts.
   if (esDeProduccion({ role: u.role, rama: u.member.rama })) {
     return { ok: false, error: MSG_PRODUCCION_SOLO_LEE };
+  }
+  // Diseño igual (Pedro 2026-12-11: abre la tarea en Modo Lectura). Lo que Diseño sí hace vive en
+  // diseno-actions.ts; el link de Frame.io se guarda con contextoDiseno (guardarIntake).
+  if (esDeDiseno({ role: u.role, rama: u.member.rama })) {
+    return { ok: false, error: MSG_DISENO_SOLO_LEE };
   }
 
   const admin = supabaseAdmin();

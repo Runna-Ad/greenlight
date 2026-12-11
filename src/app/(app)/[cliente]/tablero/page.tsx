@@ -15,6 +15,9 @@ import { Board, type BriefOption, type Member, type Task } from "@/components/bo
 import { TableroProduccion } from "@/components/board/tablero-produccion";
 import { cargarTableroProduccion } from "@/lib/tablero-produccion-data";
 import { esDeProduccion, veInterruptorTableros } from "@/lib/produccion";
+import { esDeDiseno } from "@/lib/diseno";
+import { TableroDiseno } from "@/components/board/tablero-diseno";
+import { cargarTableroDiseno } from "@/lib/tablero-diseno-data";
 import { esDidiPorSlug } from "@/lib/formulario-cliente-db";
 
 export const dynamic = "force-dynamic";
@@ -194,11 +197,36 @@ export default async function TableroPage({
     );
   }
 
-  // Qué tablero: la rama Producción SIEMPRE ve el suyo; admin/master eligen con el
-  // interruptor Creativo | Producción (Pedro, P2); todos los demás, Creativo.
+  // Qué tablero: la rama Producción SIEMPRE ve el suyo, y Diseño el suyo (0119); admin/master
+  // eligen con el interruptor Creativo | Producción | Diseño (Pedro, P2); los demás, Creativo.
   const rama = soy?.rama ?? null;
   const conInterruptor = veInterruptorTableros(role);
-  const produccion = esDeProduccion({ role, rama }) || (conInterruptor && vista === "produccion");
+  const diseno = esDeDiseno({ role, rama }) || (conInterruptor && vista === "diseno");
+  const produccion = !diseno && (esDeProduccion({ role, rama }) || (conInterruptor && vista === "produccion"));
+
+  if (diseno) {
+    const datos = hasSupabase() ? await cargarTableroDiseno(cliente, { role, rama, memberId: soy?.id ?? null, soloLectura }) : null;
+    return (
+      <div>
+        <Encabezado cliente={cliente} titulo="Diseño" interruptor={conInterruptor} activo="diseno">
+          {datos === null ? "Base de datos no configurada" : `${datos.tareas.length} tarea${datos.tareas.length === 1 ? "" : "s"}`}
+        </Encabezado>
+        {datos !== null && datos.tareas.length === 0 ? (
+          <EmptyState
+            icon={LayoutGrid}
+            titulo={datos.manda ? "Todavía no hay ideas" : "Todavía no tienes tarjetas"}
+            descripcion={
+              datos.manda
+                ? "Aquí llegan las ideas de este cliente. Las Greenlit (y las de Producción enviadas a diseño) pasan a Ideas/Content Greenlit."
+                : "Cuando tu Lead de Diseño te asigne una tarjeta, aparece aquí."
+            }
+          />
+        ) : datos ? (
+          <TableroDiseno cliente={cliente} datos={datos} soyId={soy?.id ?? null} />
+        ) : null}
+      </div>
+    );
+  }
 
   if (produccion) {
     const datos = hasSupabase() ? await cargarTableroProduccion(cliente, { role, rama, memberId: soy?.id ?? null, soloLectura }) : null;
@@ -283,12 +311,12 @@ function Encabezado({
   cliente: string;
   titulo: string;
   interruptor: boolean;
-  activo: "creativo" | "produccion";
+  activo: "creativo" | "produccion" | "diseno";
   children: React.ReactNode;
 }) {
-  const opcion = (id: "creativo" | "produccion", label: string) => (
+  const opcion = (id: "creativo" | "produccion" | "diseno", label: string) => (
     <Link
-      href={`/${cliente}/tablero${id === "produccion" ? "?vista=produccion" : ""}`}
+      href={`/${cliente}/tablero${id === "creativo" ? "" : `?vista=${id}`}`}
       aria-current={activo === id ? "page" : undefined}
       className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
         activo === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -308,6 +336,7 @@ function Encabezado({
           <nav aria-label="Elegir tablero" className="flex rounded-lg bg-secondary p-0.5">
             {opcion("creativo", "Creativo")}
             {opcion("produccion", "Producción")}
+            {opcion("diseno", "Diseño")}
           </nav>
         )}
         <p className="text-xs text-muted-foreground">{children}</p>

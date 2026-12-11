@@ -15,13 +15,13 @@ import {
   type ColumnaProduccion,
 } from "@/lib/produccion";
 import { asignarProduccion, guardarFilmacion, moverProduccion } from "@/app/(app)/[cliente]/tablero/produccion-actions";
-import type { DatosProduccion, MiembroPicker, TareaProduccion } from "@/lib/tablero-produccion-data";
+import type { DatosProduccion, MiembroPicker, PersonaProduccion, TareaProduccion } from "@/lib/tablero-produccion-data";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { nombresParaLector } from "@/components/ui/persona-avatar";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
-import { agruparPorArea, gruposDe, personasDeGrupos, type FilaAsignacion } from "@/lib/equipo-por-area";
+import { agruparPorArea, gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
 import { Radio } from "./board";
 import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
 import { camposDelTablero } from "@/lib/fechas-clave";
@@ -247,7 +247,8 @@ function Tarjeta({
       {(!enCreativo || datos.manda || t.equipo.length > 0 || t.filasArea.creativo.length > 0) && (
         <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5">
           {datos.manda && datos.miembros ? (
-            <PickerProduccion
+            <PickerArea
+              area="produccion"
               // Datos nuevos del servidor = la selección local vuelve a empezar desde ellos.
               key={t.equipo.map((p) => `${p.id}${p.es_lead ? "*" : ""}`).join(",")}
               t={t}
@@ -309,20 +310,26 @@ function Equipo({ t }: { t: TareaProduccion }) {
   return <EquipoPorArea grupos={gruposDe(t.filasArea)} />;
 }
 
+const NOMBRE_AREA = { produccion: "Producción", diseno: "Diseño" } as const;
+
 /** Mismo dibujo que el picker de Creativo: un Lead (radio) y varios especialistas (casillas).
  *  La selección vive aquí y cada clic manda la lista COMPLETA ya corregida: dos clics rápidos
- *  no se pisan aunque el tablero todavía no se haya refrescado. */
-function PickerProduccion({
+ *  no se pisan aunque el tablero todavía no se haya refrescado. Lo usan Producción (0104) y
+ *  Diseño (0119): cada uno con su propia lista por tarea. */
+export function PickerArea<T extends { equipo: PersonaProduccion[]; filasArea: FilasTarea }>({
+  area,
   t,
   miembros,
   ocupado,
   onAsignar,
 }: {
-  t: TareaProduccion;
+  area: keyof typeof NOMBRE_AREA;
+  t: T;
   miembros: MiembroPicker[];
   ocupado: boolean;
-  onAsignar: (t: TareaProduccion, leadId: string | null, esp: string[]) => void;
+  onAsignar: (t: T, leadId: string | null, esp: string[]) => void;
 }) {
+  const nombreArea = NOMBRE_AREA[area];
   const [leadId, setLeadId] = useState<string | null>(t.equipo.find((p) => p.es_lead)?.id ?? null);
   const [esp, setEsp] = useState<string[]>(t.equipo.filter((p) => !p.es_lead).map((p) => p.id));
   // Quien ya está en la tarjeta sale en la lista aunque hoy no califique (lo desactivaron o
@@ -346,17 +353,20 @@ function PickerProduccion({
     onAsignar(t, leadId, nuevosEsp);
   };
   const seleccion = [...(leadId ? [{ id: leadId, lead: true }] : []), ...esp.map((id) => ({ id, lead: false }))];
-  // Lo elegido aquí es el grupo Producción; los de Creativo y Diseño se enseñan tal como están.
   const filasSel: FilaAsignacion[] = seleccion.map(({ id, lead }, i) => ({
     member_id: id,
     es_lead: lead,
     name: nombre.get(id)?.name ?? "—",
     color: nombre.get(id)?.color ?? "#999999",
     role: "lead",
-    rama: "produccion",
+    rama: area,
     sort_order: i,
   }));
-  const grupos = agruparPorArea(t.filasArea.creativo, filasSel);
+  // Lo elegido aquí es el grupo de esta área; los demás se enseñan tal como están.
+  const grupos =
+    area === "diseno"
+      ? agruparPorArea(t.filasArea.creativo, t.filasArea.produccion, filasSel)
+      : agruparPorArea(t.filasArea.creativo, filasSel, t.filasArea.diseno);
   const personasSel = personasDeGrupos(grupos).map((p) => ({ ...p, lead: p.es_lead }));
 
   return (
@@ -364,7 +374,7 @@ function PickerProduccion({
       <PopoverTrigger asChild>
         <button
           className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-secondary"
-          aria-label={personasSel.length ? `Asignar personas de Producción. Asignados: ${nombresParaLector(personasSel)}` : "Asignar personas de Producción"}
+          aria-label={personasSel.length ? `Asignar personas de ${nombreArea}. Asignados: ${nombresParaLector(personasSel)}` : `Asignar personas de ${nombreArea}`}
         >
           {grupos.length ? (
             <EquipoPorArea grupos={grupos} />
@@ -378,7 +388,7 @@ function PickerProduccion({
       <PopoverContent align="start" className="w-60 p-1.5">
         <fieldset disabled={ocupado} className="disabled:opacity-60">
           <p className="flex items-center gap-1.5 px-1 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-            <Users className="size-3" /> Asignación · Producción
+            <Users className="size-3" /> Asignación · {nombreArea}
           </p>
           <p className="mt-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Lead</p>
           <ul className="space-y-0.5">
@@ -395,7 +405,7 @@ function PickerProduccion({
                   className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-secondary"
                 >
                   <Radio activo={leadId === m.id} /> {m.name}
-                  {!m.puedeLead && <span className="text-[10px] text-muted-foreground">(ya no es lead de Producción)</span>}
+                  {!m.puedeLead && <span className="text-[10px] text-muted-foreground">(ya no es lead de {nombreArea})</span>}
                 </button>
               </li>
             ))}
@@ -403,7 +413,7 @@ function PickerProduccion({
           <p className="mt-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Especialistas</p>
           {especialistas.length === 0 ? (
             <p className="px-1 py-1 text-[11px] text-muted-foreground/70">
-              Aún no hay especialistas en la rama Producción. Se cambia en Configuración › Equipo.
+              Aún no hay especialistas en la rama {nombreArea}. Se cambia en Configuración › Equipo.
             </p>
           ) : (
             <ul className="max-h-40 space-y-0.5 overflow-y-auto">
@@ -419,7 +429,7 @@ function PickerProduccion({
                     </span>
                     <span className="flex-1">
                       {m.name}
-                      {!m.puedeEspecialista && <span className="ml-1 text-[10px] text-muted-foreground">(ya no está en Producción)</span>}
+                      {!m.puedeEspecialista && <span className="ml-1 text-[10px] text-muted-foreground">(ya no está en {nombreArea})</span>}
                     </span>
                   </button>
                 </li>

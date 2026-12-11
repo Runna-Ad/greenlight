@@ -5,9 +5,9 @@
 // De dónde sale cada grupo:
 //   - Producción = la lista de Producción de la tarea (asignaciones_produccion, 0104). Ahí va
 //     también un admin o el Master si lleva el rodaje.
-//   - La lista de Creativo (idea_assignments) se parte por la rama de cada persona: Diseño aún no
-//     tiene lista propia y su gente se asigna con el mismo selector de Creativo. Quien es de la rama
-//     Producción y quedó en la lista de Creativo (de antes de las ramas) sale en Producción.
+//   - Diseño = la lista de Diseño de la tarea (asignaciones_diseno, 0119), como Producción.
+//   - La lista de Creativo (idea_assignments) se parte por la rama de cada persona: quien es de
+//     Diseño o de Producción y quedó en la lista de Creativo (de antes de sus tableros) sale en su área.
 //   - Admin, Master y Admin Jr no tienen rama (`ramaDe`): en la lista de Creativo cuentan como Creativo.
 // Sólo enseña: quién puede asignar o editar no cambia.
 
@@ -28,12 +28,12 @@ export type FilaAsignacion = {
 
 export type GrupoArea = { area: Rama; label: string; personas: PersonaArea[] };
 
-/** Las dos listas de una tarea tal como vienen de la base. Viajan crudas a los tableros para que
+/** Las tres listas de una tarea tal como vienen de la base. Viajan crudas a los tableros para que
  *  asignar desde la tarjeta redibuje los grupos al instante (sin esperar al servidor). */
-export type FilasTarea = { creativo: FilaAsignacion[]; produccion: FilaAsignacion[] };
-export const SIN_FILAS: FilasTarea = { creativo: [], produccion: [] };
+export type FilasTarea = { creativo: FilaAsignacion[]; produccion: FilaAsignacion[]; diseno: FilaAsignacion[] };
+export const SIN_FILAS: FilasTarea = { creativo: [], produccion: [], diseno: [] };
 export const gruposDe = (f: FilasTarea | null | undefined): GrupoArea[] =>
-  f ? agruparPorArea(f.creativo, f.produccion) : [];
+  f ? agruparPorArea(f.creativo, f.produccion, f.diseno) : [];
 
 const areaDeCreativo = (f: FilaAsignacion): Rama => {
   const r = ramaDe({ role: f.role, rama: f.rama });
@@ -46,7 +46,7 @@ const areaDeCreativo = (f: FilaAsignacion): Rama => {
  * lead primero y luego el orden del equipo. Alguien que está en las dos listas con trabajo distinto
  * (p. ej. lead de Creativo y también en el rodaje) sale en los dos grupos: hace las dos cosas.
  */
-export function agruparPorArea(creativo: FilaAsignacion[], produccion: FilaAsignacion[]): GrupoArea[] {
+export function agruparPorArea(creativo: FilaAsignacion[], produccion: FilaAsignacion[], diseno: FilaAsignacion[] = []): GrupoArea[] {
   const porArea = new Map<Rama, Map<string, FilaAsignacion>>();
   const meter = (area: Rama, f: FilaAsignacion) => {
     const m = porArea.get(area) ?? new Map<string, FilaAsignacion>();
@@ -56,6 +56,7 @@ export function agruparPorArea(creativo: FilaAsignacion[], produccion: FilaAsign
   };
   for (const f of creativo) meter(areaDeCreativo(f), f);
   for (const f of produccion) meter("produccion", f);
+  for (const f of diseno) meter("diseno", f);
 
   const grupos: GrupoArea[] = [];
   for (const area of RAMAS) {
