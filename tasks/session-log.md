@@ -1,5 +1,14 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-11 — Plan de 6 pasos (5 capturas de Pedro) + paso 1 «Exportar» Pool de Talentos EN VIVO (main a809ede, sin migración)
+**Qué cambió:** plan completo en tasks/todo.md (Tablero de Diseño, Fechas clave, fechas en tarjetas, revisor por paquete, exportar talentos, Frame.io). Paso 1 en vivo: botón «Exportar» baja todo el Pool en .xlsx (fotos, fechas, ligas), armado con fflate (exceljs descartado por 8 avisos de seguridad).
+**Pruebas:** npm test exit 0 (lib 1466/0), tsc 0, eslint 0, next build 0; muestra en Numbers; preview contra la base: 42 filas, 40 fotos = 41 talentos / 40 con foto; en vivo dpl_95MPVyWxGTFnCB1sA8coDRcC5Vdm READY con alias. **Para volver:** dpl_AcbqWKkR6L4QrhNzp213wVECFNd5 (main 23e59ab).
+**Decisiones de Pedro:** leer todo el texto de cada captura (PEDRO_OVERRIDE); admins asignan revisor por paquete en cualquier momento.
+**En vivo comprobado:** con la sesión de Pedro, la ruta da 200 en 2.6 s, 42 filas y 40 fotos (= base).
+**Sin probar:** abrir en Microsoft Excel; sesión de lead con acceso a talentos.
+**Paso 2 EN VIVO:** «Asignar revisor» por paquete en Briefs (main 7e79b71, 0117 aplicada; dpl_8ap4H1vzJ2dqtqWWxoVwGPcA6jcF). Para volver: dpl_95MPVyWxGTFnCB1sA8coDRcC5Vdm. Pruebas: npm test exit 0 (lib 1482/0, db 1231/0), tsc 0, eslint 0, build 0; ensayo con RAISE; 0117 comprobada en la base. Sin probar con clic (Pedro: «skip the test», la base no tiene briefs): el primer brief real de DiDi es la prueba.
+**Pick up next:** paso 3 (Fechas clave), rama nueva desde main 7e79b71. La carpeta principal sigue 31 commits atrás de main (no se tocó; tiene notas de tasks/ sin commit).
+
 ## 2026-12-11 — Borrado de todo el trabajo de prueba antes del go-live real (DiDi + Quiksilver, SIN deploy)
 **Qué cambió:** se borraron en la base en vivo 983 filas de prueba en 33 tablas (5 briefs, 9 paquetes, 33 tareas, 68 planos, 67 nombres de archivo, 5 planes de rodaje, 192 avisos…), en una transacción con `scripts/reset-blank-slate.mjs --content-only --run`. Se quedan clientes, marcas, ajustes por cliente, personas, Pool de Talentos (41), locaciones, HÜE, Slack y las pruebas de Prisma/Formatos.
 **Script:** abortó por 10 tablas nuevas sin clasificar; paquetes + asignaciones_produccion → DELETE, ajustes por cliente, Slack, notif_canales y talentos → KEEP.
@@ -3843,3 +3852,24 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Elección de Pedro (opción 1 + pestañas sólo con 2+ clientes): `identidad-cliente.ts` (logo del cliente → su única marca con logo → inicial sobre su color, la misma regla que el portal), `cliente-marca.tsx` (logo + nombre, franja, pestañas por liga ?cliente=). Mi trabajo, Performance › Workload, Entregas, buscador y campana. Slack sin cambio (el texto lo arma la base).
 - npm test 9/9 (exit 0). Revisión Sonnet: 1 serio arreglado (Mi trabajo guardaba las filas del filtro anterior al cambiar de pestaña) + franja cede al borde rojo de «Cambios pedidos» + buscador/campana leen sólo los clientes que pintan.
 - Preview: Workload con pestañas Todos · DiDi («D» naranja) · Quiksilver (logo); Quiksilver = 15 tareas de Pedro. Buscador «SUR»: DiDi y Quiksilver con su logo. Entregas: card de DiDi con franja naranja. Campana: avisos con su cliente. Mi trabajo (Master): 3 filas Quiksilver con franja, sin pestañas (un solo cliente). Pestañas de Mi trabajo NO vistas en pantalla: ninguna cuenta de prueba tiene tareas de 2 clientes (cubiertas por pruebas de la lógica).
+
+
+## 2026-12-11 (tarde) — Paso 3 Fechas clave + etiquetas con cuenta regresiva, EN VIVO
+- 0118 ensayada (DO+RAISE) y aplicada con OK de Pedro; probada en la preview como Master con el brief «PRUEBA fechas clave».
+- Pedro: «¿dónde se ven las fechas?» → eligió la opción 1: etiquetas con cuenta regresiva en tableros Creativo/Producción, página de la tarea, card del brief y Mi trabajo.
+- Shipped: main 96baac0, deploy dpl_DfYrDYG7mDuWQJNY6cjEi9gxdANJ; rollback dpl_8ap4H1vzJ2dqtqWWxoVwGPcA6jcF.
+- Pendiente: borrar el brief de prueba (OK de Pedro), clasificar fechas_clave en el reset, paso 5 (Tablero de Diseño) y paso 6 (Frame.io, bloqueado en Pedro).
+
+### 2026-12-11 (tarde, cierre) — fechas clave compactas EN VIVO
+- Pedro «Ship it»: main 96baac0 → 6b7e905 (fast-forward), deploy dpl_ACy7zpnmjqwLMCeHYn5N1XeLGor7 Ready, alias greenlight.runna.agency. Rollback: dpl_DfYrDYG7mDuWQJNY6cjEi9gxdANJ.
+- Revisado en vivo: card del brief = botón «Fechas clave» + «Normal · Guiones · en 2 días» por paquete; en la tarea el botón abre las 5 fechas; consola sin errores.
+- Brief de prueba «PRUEBA fechas clave» en la Papelera (OK de Pedro, botón de la app, sin Slack).
+- Pendiente: clasificar fechas_clave en reset-blank-slate.mjs; paso 5 tablero de Diseño.
+
+### 2026-12-11 (noche) — Paso 5: Tablero de Diseño construido (preview, 0119 sin aplicar)
+- Pedro «Start step 5» → «Option 1» (molde de Producción). Rama feat/tablero-diseno (../greenlight-diseno), 18709ea + ec9d645, empujada.
+- 0119 ensayada en vivo (ENSAYO_0119_OK, nada quedó). Falta OK de Pedro para aplicarla; sin ella la preview no sirve (usa la base en vivo y el código lee diseno_etapa).
+- Revisor Opus: 2 bloqueantes arreglados, 1 no aplica (0 filas). npm test 0, build 0.
+- Siguiente: «Apply 0119» → probar en la preview (Master con interruptor; un brief de prueba Greenlit) → «ship it».
+- 0119 APLICADA (OK de Pedro, «Apply 0119»), verificada en la base. Preview probada como Master con «PRUEBA diseño» (arrastrar, Mover a, fechas); brief de prueba a la Papelera; 0 avisos. Falta «ship it».
+- «Ship it»: main 6b7e905 → ec9d645, dpl_qsUxupVaQ5xTVpNgFBzHpgPgMLJg Ready en greenlight.runna.agency; revisado en vivo (Diseño, Producción, Briefs, sin errores). Rollback dpl_ACy7zpnmjqwLMCeHYn5N1XeLGor7. Siguiente: paso 6 Frame.io (bloqueado en Pedro: proyecto Server-to-Server en Adobe Developer Console + link real de prueba).
