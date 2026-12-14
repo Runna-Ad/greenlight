@@ -1,5 +1,10 @@
 # Greenlight · by Rünna — Build Todo
 
+## ✅ 2026-12-14 — Filtros en Producción y Diseño — EN VIVO (main ca9d783, dpl_EtPZ81c7B3UGpuhPE1PVz4amvZ8w; ROLLBACK dpl_ABiTEePzuAMfms1ib77viD1NU1jz = main 56754f2) (rama `feat/filtros-tableros`, worktree ../greenlight-filtros, sin migración)
+Pedro: «both produccion and design tableros are missing the filters». ca9d783: la barra de Creativo (persona · brief/paquete · plataforma · marca) pasa a src/components/board/filtros-tablero.tsx y la usan los tres; persona = todos los de la tarjeta (las 3 áreas); los loaders traen las pestañas del cliente (tarjeta-data.ts). npm test 0, build 0, tsc 0, eslint 0.
+- [x] Preview como Master: Diseño con 4 filtros (persona Galilea → 2 de 17; paquete LT Relatable → 6 de 17, las AP*; Limpiar vuelve a 17); Producción con los 4 (marca Préstamos → 4 de 11 = base: 4 Préstamos + 7 Card en video Real); consola sin errores.
+- [x] «Ship it» de Pedro 2026-12-14: en vivo los 3 tableros con sus 4 filtros; consola sin errores.
+
 ## ✅ 2026-12-14 — Tarjetas iguales en los 3 tableros — EN VIVO (main 1d4a0f1, dpl_CftMDPfofJcXEKm4v9ZQ6xDTZdJU; ROLLBACK dpl_GLLs4rN9p411Tz9ajjuAViLvtdJL = main a7a9854) (rama `feat/tarjetas-iguales`, worktree ../greenlight-tarjetas, sin migración)
 Pedro (capturas): en Producción/Diseño la tarjeta no traía REAL/NORMAL, # archivos, canales ni «Revisa:». Hecho en 2d438d5: piezas compartidas (src/components/board/tarjeta-partes.tsx) usadas por Creativo, Producción y Diseño; los loaders de Producción/Diseño leen tamaños, revisor del cliente, opciones (admin/master) y si es DiDi (src/lib/tarjeta-data.ts). Cada tablero conserva lo suyo (plan, filmación, Frame.io, Mover a, sus fechas); quitada la línea «Brief 11/12 · …» (Creativo no la tiene).
 - [x] npm test exit 0 (lib 1584/0, db 1295/0), tsc 0, eslint 0, build 0
