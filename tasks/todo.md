@@ -1,5 +1,12 @@
 # Greenlight · by Rünna — Build Todo
 
+## ✅ 2026-12-14 — Tarjetas iguales en los 3 tableros — EN VIVO (main 1d4a0f1, dpl_CftMDPfofJcXEKm4v9ZQ6xDTZdJU; ROLLBACK dpl_GLLs4rN9p411Tz9ajjuAViLvtdJL = main a7a9854) (rama `feat/tarjetas-iguales`, worktree ../greenlight-tarjetas, sin migración)
+Pedro (capturas): en Producción/Diseño la tarjeta no traía REAL/NORMAL, # archivos, canales ni «Revisa:». Hecho en 2d438d5: piezas compartidas (src/components/board/tarjeta-partes.tsx) usadas por Creativo, Producción y Diseño; los loaders de Producción/Diseño leen tamaños, revisor del cliente, opciones (admin/master) y si es DiDi (src/lib/tarjeta-data.ts). Cada tablero conserva lo suyo (plan, filmación, Frame.io, Mover a, sus fechas); quitada la línea «Brief 11/12 · …» (Creativo no la tiene).
+- [x] npm test exit 0 (lib 1584/0, db 1295/0), tsc 0, eslint 0, build 0
+- [x] Preview como Master con tareas reales (APCORKBOARD, CMCARDBENEFITS): Producción, Diseño y Creativo enseñan lo mismo; consola sin errores. Sólo mirar, nada cambiado.
+- [x] Pedro 2026-12-14 (pregunta con opciones): en WiP de Producción y Diseño la tarjeta se ABRE (sólo lectura) y se ASIGNA; el revisor del cliente sólo se lee («Revisa: Sin revisor» como texto). 84b24ea + 1d4a0f1. npm test 0, build 0. Preview: en WiP de Diseño «Sin revisor» es texto y «Asignar personas de Diseño» sigue siendo botón; en Creativo «Cambiar revisor» sigue siendo botón; consola sin errores.
+- [x] «Ship it» de Pedro 2026-12-14: main a7a9854 → 1d4a0f1, Ready en greenlight.runna.agency; revisado en vivo (Diseño con tarjetas nuevas y «Sin revisor» como texto en WiP; Producción carga; consola sin errores).
+
 ## 📝 2026-12-11 — Paquete de cambios de Pedro (5 capturas): Tablero de Diseño, Fechas clave, fechas en tableros, revisor por paquete, Exportar talentos (PLAN, sin código, espera OK de Pedro)
 Capturas en el chat del 2026-12-11. Código leído en main en vivo (origin/main 23e59ab; la carpeta principal va 31 commits atrás, no se toca). Siguiente migración libre: 0117 (revisar todas las ramas antes de nombrar).
 Orden (cada paso sale aparte con su «ship it»):

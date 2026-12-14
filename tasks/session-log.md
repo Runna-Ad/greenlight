@@ -3873,3 +3873,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Siguiente: «Apply 0119» → probar en la preview (Master con interruptor; un brief de prueba Greenlit) → «ship it».
 - 0119 APLICADA (OK de Pedro, «Apply 0119»), verificada en la base. Preview probada como Master con «PRUEBA diseño» (arrastrar, Mover a, fechas); brief de prueba a la Papelera; 0 avisos. Falta «ship it».
 - «Ship it»: main 6b7e905 → ec9d645, dpl_qsUxupVaQ5xTVpNgFBzHpgPgMLJg Ready en greenlight.runna.agency; revisado en vivo (Diseño, Producción, Briefs, sin errores). Rollback dpl_ACy7zpnmjqwLMCeHYn5N1XeLGor7. Siguiente: paso 6 Frame.io (bloqueado en Pedro: proyecto Server-to-Server en Adobe Developer Console + link real de prueba).
+
+### 2026-12-14 — Tarjetas iguales en los 3 tableros, EN VIVO
+- Pedro (capturas): las tarjetas de Producción/Diseño no traían REAL/NORMAL, archivos, canales ni «Revisa:». Piezas compartidas en tarjeta-partes.tsx; PEDRO_OVERRIDE en lessons.
+- Pedro (pregunta con opciones): en WiP la tarjeta se abre (sólo lectura) y se asigna; el revisor sólo se lee.
+- «Ship it»: main 1d4a0f1, dpl_CftMDPfofJcXEKm4v9ZQ6xDTZdJU; rollback dpl_GLLs4rN9p411Tz9ajjuAViLvtdJL. Revisado en vivo.
+- Siguiente: paso 6 Frame.io (bloqueado en Pedro).
