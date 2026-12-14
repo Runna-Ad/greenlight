@@ -12,7 +12,7 @@ import { useWorkspaceView } from "./workspace-provider";
 /**
  * La pestaña "Detalles asset" (mockup): los datos de la pieza que el CLIENTE sí
  * ve. Dos columnas — izquierda los atributos (tipo, canales, tamaño, duración),
- * derecha el resumen del brief + el botón "Ver referencia".
+ * derecha el resumen del brief + la lista de referencias.
  *
  * En "Vista cliente" (o rol cliente) todo es de sólo lectura.
  */
@@ -115,7 +115,7 @@ export function DetallesTab({
         )}
       </div>
 
-      {/* Columna derecha: resumen del brief + ver referencia */}
+      {/* Columna derecha: resumen del brief + referencias */}
       <div className="flex flex-col">
         <Grupo titulo="Resumen de brief (Concepto)">
           <CampoIntake
@@ -130,7 +130,7 @@ export function DetallesTab({
           />
         </Grupo>
 
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3">
           <BotonReferencia ideaId={ideaId} valorInicial={trend} lecturas={lecturas} soloLectura={lectura} />
         </div>
       </div>

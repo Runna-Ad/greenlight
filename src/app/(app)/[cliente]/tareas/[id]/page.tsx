@@ -688,7 +688,7 @@ export default async function TareaPage({
                   canales={canales(idea.plataformas ?? [])}
                   duracion={(idea.duracion ?? []).join(" / ")}
                   nombreArchivo={idea.naming_base ?? idea.code ?? "plan"}
-                  referencia={<BotonReferencia ideaId={idea.id} valorInicial={idea.trend} soloLectura />}
+                  referencia={<BotonReferencia ideaId={idea.id} valorInicial={idea.trend} soloLectura compacto />}
                   hero={
                     <HeroTarea
                       // Nota nueva en el guion = el campo vuelve a leerla (guarda su propio estado).

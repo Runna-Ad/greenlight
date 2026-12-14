@@ -141,7 +141,8 @@ export async function reunirContextoTarea(ideaId: string): Promise<ContextoWrite
 
   // Referencias del Trend (0064): en paralelo con las queries y con tope de tiempo propio.
   // Si algo falla, el guión se escribe igual — sin esa referencia (nunca lanza).
-  const urlsRef = parseReferencias(idea.trend).filter((s) => s.tipo === "ref").map((s) => s.url).slice(0, MAX_REFS_LEIDAS);
+  // Sin repetidas: la misma liga con dos nombres no gasta dos lecturas.
+  const urlsRef = [...new Set(parseReferencias(idea.trend).filter((s) => s.tipo === "ref").map((s) => s.url))].slice(0, MAX_REFS_LEIDAS);
   const referenciasP: Promise<Lectura[]> = urlsRef.length ? lecturasPara(urlsRef).catch(() => []) : Promise.resolve([]);
 
   const [reglasRes, legalesRes, brainRes, kbRes] = await Promise.all([

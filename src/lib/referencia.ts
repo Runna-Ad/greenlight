@@ -84,12 +84,46 @@ export function urlDeLinea(linea: string): string | null {
   return null;
 }
 
+/** Una liga DENTRO de un renglón con texto ("Imagen 1: https://…"). */
+const URL_EN_LINEA = /https?:\/\/[^\s<>"“”«»]+/gi;
+
+/** Más largo que esto no es el nombre de una liga sino una frase (nota del equipo). */
+const NOMBRE_MAX = 40;
+
+/** "Imagen 1:" → "Imagen 1". Quita el separador que el equipo pone antes de la liga. */
+function limpiarEtiqueta(t: string): string {
+  return t.replace(/^[\s\-–—•*·:|[("“'«]+|[\s\-–—•*·:|=>([{\]"“”'«]+$/g, "").trim();
+}
+
 /**
- * Parte el Trend (columna Referencias del sheet) en segmentos. SÓLO una URL
- * real se numera como "Referencia 1", "Referencia 2"… (y se puede abrir); el
- * texto que no es link se deja tal cual, sin inventar una pastilla de
- * referencia. Un "-" (o cualquier centinela de "sin valor" del sheet) no genera
+ * Una liga pegada a un signo final de la frase ("…/abc)." o "…/abc,") pierde ese
+ * signo. Un ")" sólo se quita si sobra: "wiki/Foo_(bar)" es parte de la liga.
+ */
+function limpiarUrl(u: string): string {
+  let url = u;
+  for (;;) {
+    const antes = url;
+    url = url.replace(/[,.;:!?\]'"”’»*]+$/, "");
+    if (url.endsWith(")") && (url.match(/\(/g) ?? []).length < (url.match(/\)/g) ?? []).length) url = url.slice(0, -1);
+    if (url === antes) return url;
+  }
+}
+
+/**
+ * Parte el Trend (columna Referencias del sheet) en segmentos. Cada liga real es
+ * una referencia abrible; el texto que no trae liga se deja tal cual, sin inventar
+ * una referencia. Un "-" (o cualquier centinela de "sin valor" del sheet) no genera
  * NADA — antes producía un falso "Referencia 1".
+ *
+ * NOMBRE de cada liga (2026-12-14, Pedro): el que el equipo le pone en el sheet.
+ * DiDi escribe varias referencias así, una por renglón:
+ *     Referencia 1: https://…
+ *     Imagen 1: https://…
+ *     Video para Imagen: https://…
+ * Antes sólo contaba un renglón que era SÓLO la liga, así que estas tres se
+ * perdían y la tarea salía sin referencias. Ahora el texto antes de la liga es su
+ * nombre; también vale el nombre solo en un renglón que acaba en ":" con la liga en
+ * el siguiente. Una liga sin nombre se llama "Referencia N" (N = su lugar en la lista).
  *
  * Se parte por SALTO DE LÍNEA — no por espacios — porque un nombre de archivo
  * de referencia puede llevar espacios ("...IDEA 1_TT...").
@@ -104,10 +138,47 @@ export function parseReferencias(texto: string | null | undefined): TrendSegment
 
   let n = 0;
   const out: TrendSegmento[] = [];
+  const ref = (url: string, nombre: string) => {
+    n++;
+    // Una frase larga antes de la liga no es un nombre: se queda como texto y la
+    // liga toma el nombre de siempre.
+    if (nombre.length > NOMBRE_MAX) {
+      out.push({ tipo: "texto", texto: nombre });
+      nombre = "";
+    }
+    out.push({ tipo: "ref", label: nombre || `Referencia ${n}`, url });
+  };
+  // "Imagen 1:" solo en su renglón: nombre de la liga del renglón siguiente.
+  // Se guarda el renglón tal cual por si no llega liga (entonces es texto).
+  let pendiente: string | null = null;
+  const soltar = () => {
+    if (pendiente !== null) out.push({ tipo: "texto", texto: pendiente });
+    pendiente = null;
+  };
+
   for (const linea of lineas) {
-    const url = urlDeLinea(linea);
-    if (url) out.push({ tipo: "ref", label: `Referencia ${++n}`, url });
+    const sola = urlDeLinea(linea);
+    if (sola) {
+      const nombre = pendiente !== null ? limpiarEtiqueta(pendiente) : "";
+      pendiente = null;
+      ref(sola, nombre);
+      continue;
+    }
+    const urls = [...linea.matchAll(URL_EN_LINEA)];
+    if (urls.length) {
+      soltar();
+      // El nombre de cada liga es el texto entre la liga anterior y ella.
+      let desde = 0;
+      for (const m of urls) {
+        ref(limpiarUrl(m[0]), limpiarEtiqueta(linea.slice(desde, m.index)));
+        desde = (m.index ?? 0) + m[0].length;
+      }
+      continue;
+    }
+    soltar();
+    if (/:\s*$/.test(linea) && limpiarEtiqueta(linea)) pendiente = linea;
     else out.push({ tipo: "texto", texto: linea });
   }
+  soltar();
   return out;
 }

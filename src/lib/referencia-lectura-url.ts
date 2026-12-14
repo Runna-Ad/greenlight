@@ -219,7 +219,7 @@ export const TIPO_LABEL: Record<TipoLectura, string> = {
   otro: "Liga",
 };
 
-/** Qué le decimos al equipo sobre cada referencia (badge bajo "Ver referencia"). */
+/** Qué le decimos al equipo sobre cada referencia (bajo cada liga de Referencias). */
 export function etiquetaLectura(l: Lectura | null, tipo: TipoLectura): { texto: string; tono: "ok" | "aviso" | "neutro" } {
   const nombre = TIPO_LABEL[tipo];
   if (!l) {

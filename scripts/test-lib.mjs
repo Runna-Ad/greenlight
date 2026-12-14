@@ -532,6 +532,35 @@ eq("el texto se conserva tal cual",
   eq("chip: conserva la URL completa de Drive", segs[1].url, drive);
 }
 
+// 2026-12-14 (Pedro: "varias ligas de referencia salen vacías"): DiDi escribe varias
+// referencias como "Nombre: liga", una por renglón. Antes sólo contaba un renglón que
+// era SÓLO la liga → estas salían como texto y la tarea no enseñaba ninguna.
+{
+  const celda = "Referencia 1: https://s3-mxpu.didiglobal.com/a/4311 \n\nImagen 1: https://s3-mxpu.didiglobal.com/a/64f1 \n\nImagen 2: https://s3-mxpu.didiglobal.com/a/983a";
+  const refs = parseReferencias(celda).filter((s) => s.tipo === "ref");
+  eq("nombre: liga → 3 referencias abribles", refs.length, 3);
+  eq("el nombre del sheet es su nombre", refs.map((r) => r.label).join("|"), "Referencia 1|Imagen 1|Imagen 2");
+  eq("la liga queda sin el nombre", refs[1].url, "https://s3-mxpu.didiglobal.com/a/64f1");
+  eq("nombre con espacios", parseReferencias("Video para Imagen: https://a.com/v")[0].label, "Video para Imagen");
+  const sep = parseReferencias("Imagen 1:\nhttps://a.com/x");
+  eq("nombre en un renglón y liga en el siguiente → 1 referencia", sep.length, 1);
+  eq("…con ese nombre", sep[0].label, "Imagen 1");
+  const solo = parseReferencias("Nota suelta:");
+  eq("un 'Nombre:' sin liga se queda como texto tal cual", solo[0].texto, "Nota suelta:");
+  const frase = parseReferencias("Creativo: podemos retomar la Red Flag y que el mismo actor lo haga: https://www.tiktok.com/@d/video/1");
+  eq("una frase larga antes de la liga no es nombre: texto + Referencia 1", frase.map((s) => s.tipo).join(","), "texto,ref");
+  eq("…y la liga se llama Referencia 1", frase[1].label, "Referencia 1");
+  eq("signo final pegado a la liga se quita", parseReferencias("Mira (https://a.com/x).")[0].url, "https://a.com/x");
+  eq("…y el paréntesis no queda en el nombre", parseReferencias("Mira (https://a.com/x).")[0].label, "Mira");
+  const dos = parseReferencias("A: https://a.com/1 B: https://b.com/2").filter((s) => s.tipo === "ref");
+  eq("dos ligas en un renglón → dos referencias con su nombre", dos.map((r) => r.label).join("|"), "A|B");
+  eq("un ')' que es parte de la liga se queda", parseReferencias("Imagen 1: https://en.wikipedia.org/wiki/Foo_(bar)")[0].url, "https://en.wikipedia.org/wiki/Foo_(bar)");
+  eq("comillas alrededor de la liga se quitan", parseReferencias("Imagen 1: “https://x.com/a”")[0].url, "https://x.com/a");
+  eq("…y del nombre", parseReferencias("Imagen 1: “https://x.com/a”")[0].label, "Imagen 1");
+  eq("[Nombre](liga) → nombre sin corchetes", parseReferencias("[Imagen](https://x.com/a)")[0].label, "Imagen");
+  eq("sin nombre después de una con nombre → Referencia 2", parseReferencias("Imagen 1: https://a.com/1\nhttps://b.com/2")[1].label, "Referencia 2");
+}
+
 const { urlDeLinea } = await import("../src/lib/referencia.ts");
 eq("http se abre tal cual", urlDeLinea("https://drive.google.com/x"), "https://drive.google.com/x");
 eq("www. se le antepone https", urlDeLinea("www.tiktok.com/@x"), "https://www.tiktok.com/@x");

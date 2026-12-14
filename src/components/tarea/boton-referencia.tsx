@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PlayCircle, Pencil, Check, BookOpenCheck, EyeOff, Info } from "lucide-react";
+import { ExternalLink, Pencil, Check, BookOpenCheck, EyeOff, Info } from "lucide-react";
 
 import { parseReferencias, type TrendSegmento } from "@/lib/referencia";
 import { clasificarReferencia, etiquetaLectura, type Lectura } from "@/lib/referencia-lectura-url";
@@ -10,16 +10,17 @@ import { CampoIntake } from "./campo-intake";
 type RefLink = Extract<TrendSegmento, { tipo: "ref" }>;
 
 /**
- * El "Trend / Referencias" del mockup, ahora como BOTÓN (Pedro): "Ver referencia"
- * abre la liga en otra pestaña. La agencia edita las ligas con el lápiz (que
- * revela el textarea crudo — lo que se guarda en `ideas.trend`). El cliente y la
- * vista de lectura sólo ven el botón. Si hay varias referencias, una por botón.
+ * El "Trend / Referencias": una lista corta de ligas, cada una con el nombre que el
+ * equipo le puso en el sheet ("Imagen 1", "Video para Imagen"); abre en otra pestaña.
+ * La agencia edita las ligas con el lápiz (que revela el textarea crudo — lo que se
+ * guarda en `ideas.trend`). El cliente y la vista de lectura sólo ven la lista.
  */
 export function BotonReferencia({
   ideaId,
   valorInicial,
   lecturas,
   soloLectura,
+  compacto,
 }: {
   ideaId: string;
   valorInicial: string | null;
@@ -28,6 +29,8 @@ export function BotonReferencia({
    *  `soloLectura` NO sirve de gate: una tarea abierta no es de sólo lectura para el cliente). */
   lecturas?: Lectura[];
   soloLectura?: boolean;
+  /** En un renglón de pastillas (plan de rodaje): las ligas en línea, sin encabezado. */
+  compacto?: boolean;
 }) {
   const [valor, setValor] = useState(valorInicial ?? "");
   const [editando, setEditando] = useState(false);
@@ -67,64 +70,86 @@ export function BotonReferencia({
     );
   }
 
+  const lapiz = !soloLectura && (
+    <button
+      type="button"
+      onClick={() => setEditando(true)}
+      aria-label={refs.length ? "Editar referencias" : "Agregar referencia"}
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70 hover:text-foreground"
+    >
+      <Pencil className="size-3" /> {refs.length ? null : "Agregar"}
+    </button>
+  );
+
+  // Plan de rodaje: renglón de pastillas → la lista va en línea, sin encabezado.
+  if (compacto) {
+    if (!refs.length) return null;
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <span className="font-bold uppercase tracking-wide text-muted-foreground">Referencias</span>
+        {refs.map((r, i) => (
+          <LigaReferencia key={`${i}-${r.url}`} r={r} />
+        ))}
+      </span>
+    );
+  }
+
+  // Lista corta de ligas con su nombre (Pedro 2026-12-14: con 3-5 ligas, un botón
+  // grande por cada una amontonaba la tarea).
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {refs.map((r, i) => (
-        <a
-          key={`${i}-${r.url}`}
-          href={r.url}
-          target="_blank"
-          rel="noreferrer"
-          title={r.url}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
-        >
-          {refs.length > 1 ? r.label : "Ver referencia"} <PlayCircle className="size-4" />
-        </a>
-      ))}
-      {refs.length === 0 && !soloLectura && (
-        <button
-          type="button"
-          onClick={() => setEditando(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:border-primary/45 hover:text-foreground"
-        >
-          <Pencil className="size-3.5" /> Agregar referencia
-        </button>
-      )}
-      {refs.length > 0 && !soloLectura && (
-        <button
-          type="button"
-          onClick={() => setEditando(true)}
-          aria-label="Editar referencia"
-          className="text-muted-foreground/60 hover:text-foreground"
-        >
-          <Pencil className="size-3.5" />
-        </button>
-      )}
-      {/* Qué pudo leer H.Ü.E (0064): sólo para el equipo — `lecturas` sólo llega si lo eres. */}
-      {refs.length > 0 && lecturas !== undefined && (
-        <ul role="list" className="basis-full space-y-0.5" aria-label="Lectura de referencias por H.Ü.E">
+    <div className="min-w-0 leading-tight">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Referencias</span>
+        {lapiz}
+      </div>
+      {refs.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Sin referencias.</p>
+      ) : (
+        <ul role="list" className="space-y-1">
           {refs.map((r, i) => {
-            const c = clasificarReferencia(r.url);
-            const l = lecturas.find((x) => x.url === c.canonica) ?? null;
-            const e = etiquetaLectura(l, c.tipo);
-            const Icono = e.tono === "ok" ? BookOpenCheck : e.tono === "aviso" ? EyeOff : Info;
-            return (
-              <li
-                key={`${i}-${r.url}`}
-                className={`flex items-start gap-1.5 text-[11px] leading-snug ${
-                  e.tono === "ok" ? "text-emerald-700 dark:text-emerald-400" : e.tono === "aviso" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
-                }`}
-              >
-                <Icono className="mt-0.5 size-3 shrink-0" aria-hidden />
-                <span>
-                  {refs.length > 1 && <span className="font-semibold">{r.label} · </span>}
+            // Qué pudo leer H.Ü.E (0064): sólo para el equipo — `lecturas` sólo llega si lo eres.
+            let lectura: React.ReactNode = null;
+            if (lecturas !== undefined) {
+              const c = clasificarReferencia(r.url);
+              const l = lecturas.find((x) => x.url === c.canonica) ?? null;
+              const e = etiquetaLectura(l, c.tipo);
+              const Icono = e.tono === "ok" ? BookOpenCheck : e.tono === "aviso" ? EyeOff : Info;
+              lectura = (
+                <span
+                  className={`flex items-start gap-1 text-[11px] leading-snug ${
+                    e.tono === "ok" ? "text-emerald-700 dark:text-emerald-400" : e.tono === "aviso" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
+                  }`}
+                >
+                  <Icono className="mt-0.5 size-3 shrink-0" aria-hidden />
                   {e.texto}
                 </span>
+              );
+            }
+            return (
+              <li key={`${i}-${r.url}`} className="min-w-0">
+                <LigaReferencia r={r} />
+                {lectura && <div className="pl-5">{lectura}</div>}
               </li>
             );
           })}
         </ul>
       )}
     </div>
+  );
+}
+
+/** Una referencia: su nombre del sheet ("Imagen 1") es la liga; abre en otra pestaña. */
+function LigaReferencia({ r }: { r: RefLink }) {
+  return (
+    <a
+      href={r.url}
+      target="_blank"
+      rel="noreferrer"
+      title={r.url}
+      className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+    >
+      <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{r.label}</span>
+    </a>
   );
 }
