@@ -123,9 +123,11 @@ export function DatosTarjeta({ t }: { t: TareaTarjeta }) {
 export function RevisaTarjeta({ t, dragging, soloVer }: { t: TareaTarjeta; dragging?: boolean; soloVer?: boolean }) {
   const ui = useContext(RevisorCtx);
   const revisor = t.revisorCliente ?? null;
-  const editable = !soloVer && ui.editable && equipoPuedeCambiar(ui.role, t.status);
+  // Quién lo ve es la misma regla en todos lados; en WiP sólo deja de poder cambiarse.
+  const podria = ui.editable && equipoPuedeCambiar(ui.role, t.status);
+  const editable = podria && !soloVer;
   const alerta = editable && faltaRevisor(t.status, !!revisor);
-  if (!revisor && !editable) return null;
+  if (!revisor && !podria) return null;
   return (
     <div className="relative z-10 mt-2 flex min-w-0 items-center gap-1">
       <span className="shrink-0 text-[10px] text-muted-foreground">Revisa:</span>
