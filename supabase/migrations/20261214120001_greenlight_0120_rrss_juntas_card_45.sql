@@ -45,6 +45,7 @@ with pares as (
      and fb.storage_path is null and gg.storage_path is null
      and not exists (select 1 from produccion.asset_versions v where v.asset_id in (fb.id, gg.id))
      and not exists (select 1 from produccion.comments c where c.asset_id in (fb.id, gg.id))
+     and not exists (select 1 from produccion.status_events s where s.asset_id in (fb.id, gg.id))
 ), borradas as (
   delete from produccion.assets a using pares p where a.id = p.gg_id returning p.fb_id
 )

@@ -128,7 +128,9 @@ export function plataformasDelTamano(
   const sueltas = validas.filter((p) => !regida(p));
   const pos = (p: string) => {
     const i = (ORDEN_RRSS as readonly string[]).indexOf(p);
-    return i === -1 ? ORDEN_RRSS.length + unicas.indexOf(p) : i;
+    // Fuera de FB/TT/GG manda el orden de la lista del cliente, no el de la tarea:
+    // "IG,YT" y "YT,IG" deben dar el mismo nombre.
+    return i === -1 ? ORDEN_RRSS.length + reglas.conRegla.indexOf(p) : i;
   };
   const out = juntas.length ? [[...juntas].sort((a, b) => pos(a) - pos(b)).join("")] : [];
   return [...out, ...sueltas];

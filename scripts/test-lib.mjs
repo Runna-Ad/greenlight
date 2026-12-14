@@ -944,6 +944,9 @@ const reglasBaseDiDi = {
   const reglasOtro = { porMarca: {}, base: { video: { "9:16": ["IG"] }, static: {} }, conRegla: ["IG", "GG"] };
   const d = draft({ tipoAsset: ["RP Video"], tamano: ["9:16", "1:1"], plataforma: ["IG", "GG"] });
   eq("otro cliente: 9:16 sólo IG, GG abierto en 1:1 (tamaño sin regla)", firma(d, reglasOtro), "1:1:GG 1:1:IG 9:16:IG");
+  const reglasIgYt = { porMarca: {}, base: { video: { "9:16": ["YT", "IG"] }, static: {} }, conRegla: ["IG", "YT"] };
+  eq("fuera de FB/TT/GG el orden es el de la lista del cliente (YT,IG → IGYT)",
+    firma(draft({ tipoAsset: ["RP Video"], tamano: ["9:16"], plataforma: ["YT", "IG"] }), reglasIgYt), "9:16:IGYT");
   eq("sin plataformas con regla: todo abierto", firma(d, { porMarca: {}, base: null, conRegla: [] }), "1:1:GG 1:1:IG 9:16:GG 9:16:IG");
   eq("marca con acentos/mayúsculas encuentra su tabla",
     firma(draft({ tipoAsset: ["RP Video"], marca: ["PRÉSTAMOS"], tamano: ["1:1"], plataforma: ["GG", "FB"] }), reglasBaseDiDi), "1:1:GG");
