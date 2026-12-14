@@ -24,6 +24,7 @@ import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { agruparPorArea, gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
 import { Radio } from "./board";
 import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
+import { CabeceraTarjeta, DatosTarjeta, EsDidiCtx, RevisaTarjeta, RevisorCtx } from "./tarjeta-partes";
 import { camposDelTablero } from "@/lib/fechas-clave";
 
 const TODOS = "__todos__";
@@ -78,6 +79,8 @@ export function TableroProduccion({ cliente, datos, soyId }: { cliente: string; 
   };
 
   return (
+    <EsDidiCtx.Provider value={datos.esDidi}>
+    <RevisorCtx.Provider value={datos.revisor}>
     <div className={pendiente ? "cursor-progress" : undefined}>
       {briefs.length > 1 && (
         <div className="mb-3 flex items-center gap-2">
@@ -116,6 +119,8 @@ export function TableroProduccion({ cliente, datos, soyId }: { cliente: string; 
         ))}
       </div>
     </div>
+    </RevisorCtx.Provider>
+    </EsDidiCtx.Provider>
   );
 }
 
@@ -209,26 +214,16 @@ function Tarjeta({
         aria-label={`Abrir ${t.naming_base ?? "tarea"}`}
         className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
-      <div className="flex items-center gap-1.5">
-        {t.marca_logo_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={t.marca_logo_url} alt={t.marca ?? "Marca"} className="h-8 w-auto max-w-[120px] object-contain object-left" />
-        ) : t.marca ? (
-          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-secondary-foreground">{t.marca}</span>
-        ) : null}
-        {enCreativo && (
-          <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground" title="Creativo todavía la trabaja">
-            <Lock className="size-3" /> Guion sólo lectura
-          </span>
-        )}
-      </div>
-
-      <p className="mt-1.5 line-clamp-2 text-[13px] font-semibold leading-snug text-foreground">{t.naming_base ?? "Sin nombre"}</p>
-      {t.concepto && <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{t.concepto}</p>}
-      <p className="mt-1 truncate text-[10px] text-muted-foreground">
-        {t.brief_title ?? "Sin brief"}
-        {t.paquete ? ` · ${t.paquete.nombre}` : ""}
-      </p>
+      {/* Lo mismo que la tarjeta de Creativo (Pedro 2026-12-14): marca, tipo, archivos,
+          paquete, nombre, concepto, canales y quién revisa del cliente. */}
+      <CabeceraTarjeta t={t} />
+      {enCreativo && (
+        <p className="mt-1 inline-flex items-center gap-1 text-[10px] text-muted-foreground" title="Creativo todavía la trabaja">
+          <Lock className="size-3" /> Guion sólo lectura
+        </p>
+      )}
+      <DatosTarjeta t={t} />
+      <RevisaTarjeta t={t} />
 
       {t.plan && (
         <div className="mt-1.5 flex flex-wrap gap-1">

@@ -7,6 +7,9 @@ import { resumenPlanes } from "./plan-rodaje-data";
 import type { Task } from "@/components/board/board";
 import { SIN_FILAS, type FilasTarea, type GrupoArea } from "./equipo-por-area";
 import { filasDeTareas } from "./equipo-por-area-data";
+import { datosDeTarjeta, SIN_REVISOR } from "./tarjeta-data";
+import type { PersonaCliente } from "./revisor-cliente";
+import type { RevisorUi } from "@/components/board/tarjeta-partes";
 import {
   columnaProduccion,
   esDeProduccion,
@@ -26,8 +29,10 @@ export type PersonaProduccion = { id: string; name: string; color: string; es_le
 
 export type TareaProduccion = Pick<
   Task,
-  "id" | "code" | "status" | "naming_base" | "concepto" | "tipo_asset" | "plataformas" | "marca" | "marca_logo_url" | "brief_id" | "brief_title" | "file_count" | "track"
+  "id" | "code" | "status" | "naming_base" | "concepto" | "tipo_asset" | "plataformas" | "tamanos" | "marca" | "marca_logo_url" | "brief_id" | "brief_title" | "file_count" | "track"
 > & {
+  /** Revisor del cliente (0099): la misma pastilla «Revisa:» que en Creativo. */
+  revisorCliente: PersonaCliente | null;
   columna: ColumnaProduccion;
   etapa: EtapaProduccion | null;
   filmacion_fecha: string | null;
@@ -49,6 +54,9 @@ export type DatosProduccion = {
   manda: boolean;
   hoy: string;
   marcaColor: string | null;
+  /** Lo mismo que el tablero de Creativo pasa a sus tarjetas (tarjeta-partes). */
+  revisor: RevisorUi;
+  esDidi: boolean;
 };
 
 const LOTE = 100;
@@ -74,7 +82,7 @@ export async function cargarTableroProduccion(
   // mover; Admin Jr (0113) no.
   const veTodas = mandaEnProduccion(yo);
   const manda = veTodas && !yo.soloLectura;
-  const vacio: DatosProduccion = { tareas: [], miembros: manda ? [] : null, manda, hoy, marcaColor: null };
+  const vacio: DatosProduccion = { tareas: [], miembros: manda ? [] : null, manda, hoy, marcaColor: null, revisor: SIN_REVISOR, esDidi: true };
 
   const { data: client } = await db
     .from("clients")
@@ -136,6 +144,8 @@ export async function cargarTableroProduccion(
       concepto: t.concepto,
       tipo_asset: t.tipo_asset,
       plataformas: t.plataformas,
+      tamanos: t.tamanos,
+      revisorCliente: null,
       marca: t.marca,
       marca_logo_url: t.marca_logo_url,
       brief_id: t.brief_id,
@@ -153,8 +163,20 @@ export async function cargarTableroProduccion(
   }
 
   const visibles = tareas.map((t) => t.id);
-  const [paq, planes, filas] = await Promise.all([paquetesDeTareas(visibles), resumenPlanes(visibles), filasDeTareas(visibles)]);
-  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, plan: planes.get(t.id) ?? null, filasArea: filas.get(t.id) ?? SIN_FILAS }));
+  const [paq, planes, filas, extrasTarjeta] = await Promise.all([
+    paquetesDeTareas(visibles),
+    resumenPlanes(visibles),
+    filasDeTareas(visibles),
+    datosDeTarjeta(db, visibles, client.id, yo),
+  ]);
+  const { revisores, revisor, esDidi } = extrasTarjeta;
+  tareas = tareas.map((t) => ({
+    ...t,
+    paquete: paq.get(t.id) ?? null,
+    plan: planes.get(t.id) ?? null,
+    filasArea: filas.get(t.id) ?? SIN_FILAS,
+    revisorCliente: revisores[t.id] ?? null,
+  }));
 
   let miembros: MiembroPicker[] | null = null;
   if (manda) {
@@ -169,7 +191,7 @@ export async function cargarTableroProduccion(
       .filter((m) => m.puedeLead || m.puedeEspecialista);
   }
 
-  return { tareas, miembros, manda, hoy, marcaColor: client.brand_color };
+  return { tareas, miembros, manda, hoy, marcaColor: client.brand_color, revisor, esDidi };
 }
 
 export type MiTarjetaProduccion = {

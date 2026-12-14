@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, memo, useCallback, useContext, useMemo, useState, useTransition, type CSSProperties } from "react";
+import { memo, useCallback, useMemo, useState, useTransition, type CSSProperties } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Files, Plus, X, GripVertical, Users, Crown, Check, AlertTriangle } from "lucide-react";
+import { Plus, X, GripVertical, Users, Crown, Check, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -39,25 +39,21 @@ import {
   puedeSerEspecialista,
   type ViewRole,
 } from "@/lib/roles";
-import { contentType, canales } from "@/lib/iconos";
 import { gruposFiltroBrief, pasaFiltroBrief, type GrupoFiltro } from "@/lib/filtro-tablero";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Pill, type PillStatus } from "@/components/ui/pill";
-import { RevisorClientePill } from "@/components/revisor-cliente-pill";
+import { CabeceraTarjeta, DatosTarjeta, EsDidiCtx, RevisaTarjeta, RevisorCtx, usePideRevisor } from "./tarjeta-partes";
 import { PersonaAvatares, nombresParaLector } from "@/components/ui/persona-avatar";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
 import { esRama } from "@/lib/equipo";
-import { equipoPuedeCambiar, faltaRevisor, type PersonaCliente } from "@/lib/revisor-cliente";
+import type { PersonaCliente } from "@/lib/revisor-cliente";
 import { camposDelTablero, type FechaTarea } from "@/lib/fechas-clave";
 import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
 
-/** Revisor del cliente (0099): las opciones del selector viajan una vez por tablero, no por
- *  tarjeta. `editable` = admin/master (el servidor vuelve a validar). */
-/** Fuera de DiDi la tarjeta dice «Video», no «Video animado» (contentType). */
-const EsDidiCtx = createContext(true);
-const RevisorCtx = createContext<{ opciones: PersonaCliente[]; editable: boolean; role?: string }>({ opciones: [], editable: false });
+// El logo, el tipo, los archivos, el paquete, los canales y «Revisa:» son las MISMAS partes en
+// los tres tableros (tarjeta-partes.tsx, Pedro 2026-12-14).
 
 export type Member = {
   id: string;
@@ -687,16 +683,10 @@ const CardBody = memo(function CardBody({
   handleProps?: Record<string, unknown>;
   dragging?: boolean;
 }) {
-  const typeToken = task.track === "real" ? "real" : "normal";
-  const tipo = contentType(task.tipo_asset, useContext(EsDidiCtx));
-  const IconoTipo = tipo.icon;
   const enCorrecciones = task.status === "in_corrections";
-  // Revisor del cliente (0099): admin/master lo cambian en «Con Cliente» / «En cambios»; la
-  // tarjeta en «Con Cliente» sin revisor brilla, sólo para ellos (Pedro 2026-11-17).
-  const revisorUi = useContext(RevisorCtx);
-  const revisor = task.revisorCliente ?? null;
-  const revisorEditable = revisorUi.editable && equipoPuedeCambiar(revisorUi.role, task.status);
-  const pideRevisor = revisorUi.editable && faltaRevisor(task.status, !!revisor);
+  // Revisor del cliente (0099): la tarjeta en «Con Cliente» sin revisor brilla, sólo para
+  // admin/master (Pedro 2026-11-17). La pastilla «Revisa:» vive en RevisaTarjeta.
+  const pideRevisor = usePideRevisor(task);
   // Un no-lead sólo ve destinos de DOER (empezar/mandar a revisión/retomar/devolver);
   // aprobar/enviar-a-cliente/entregar son del lead (el server también lo bloquea). Así
   // el menú "Mover" no ofrece un movimiento que el servidor rechazaría. (reap C1)
@@ -748,109 +738,27 @@ const CardBody = memo(function CardBody({
           Cambios pedidos
         </p>
       ) : null}
-      <div className="flex items-center gap-1.5">
-        {/* Only the handle starts a drag, so the chips below stay clickable. */}
-        <button
-          {...handleProps}
-          aria-label="Arrastrar tarea"
-          className="relative z-10 -ml-1 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-secondary active:cursor-grabbing"
-        >
-          <GripVertical className="size-3.5" />
-        </button>
-
-        {/* La MARCA en lugar del código A2/B1: si tiene logo, SÓLO el logo (más
-            grande, sin repetir el nombre); si no, el nombre como pastilla. */}
-        {task.marca_logo_url ? (
-          // Logo por card → un <img> plano es más ligero que next/image; el
-          // archivo ya es chico y público.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={task.marca_logo_url}
-            alt={task.marca ?? "Marca"}
-            className="h-9 w-auto max-w-[132px] object-contain object-left"
-          />
-        ) : task.marca ? (
-          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-secondary-foreground">
-            {task.marca}
-          </span>
-        ) : null}
-        {/* Tipo (real/animado/estático) + conteo de archivos van a la DERECHA,
-            para dejarle todo el ancho de la izquierda al logo de la marca. */}
-        <span
-          className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase"
-          title={tipo.label}
-          style={{
-            color: `var(--type-${typeToken})`,
-            backgroundColor: `color-mix(in srgb, var(--type-${typeToken}) 12%, transparent)`,
-          }}
-        >
-          <IconoTipo className="size-3" />
-          {task.track}
-        </span>
-
-        {/* Files this ONE task delivers — a count, never separate cards. */}
-        <span
-          className="flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground"
-          title={`${(task.tamanos ?? []).join(", ")} × ${(task.plataformas ?? []).join(", ")}`}
-        >
-          <Files className="size-2.5" />
-          {task.file_count}
-        </span>
-      </div>
-
-      {/* Toda la tarjeta es el link (arriba); el título es sólo texto para no
-          anidar un <a> dentro de otro. */}
-      {/* El PAQUETE de la tarea (fase 2): de qué tema del brief es, de un vistazo. */}
-      {task.paquete && (
-        <p
-          className="mt-1.5 truncate text-[10px] font-semibold uppercase tracking-wide text-primary"
-          title={`Paquete: ${task.paquete.nombre}`}
-        >
-          {task.paquete.nombre}
-        </p>
-      )}
-      <p className={`${task.paquete ? "mt-0.5" : "mt-1.5"} font-mono text-[11px] font-semibold text-foreground`}>
-        {task.naming_base ?? "Abrir tarea"}
-      </p>
-      <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted-foreground">
-        {task.concepto ?? "Sin concepto"}
-      </p>
-
-      {/* Los CANALES a los que va la pieza (Google / Facebook / TikTok), cada uno
-          en su color — más útil de un vistazo que tipo/formato/duración. */}
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        {canales(task.plataformas ?? []).map((c) => (
-          <span
-            key={c.code}
-            className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-            style={{
-              color: c.color,
-              backgroundColor: `color-mix(in srgb, ${c.color} 14%, transparent)`,
-            }}
+      <CabeceraTarjeta
+        t={task}
+        asa={
+          // Only the handle starts a drag, so the chips below stay clickable.
+          <button
+            {...handleProps}
+            aria-label="Arrastrar tarea"
+            className="relative z-10 -ml-1 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-secondary active:cursor-grabbing"
           >
-            {c.label}
-          </span>
-        ))}
-      </div>
+            <GripVertical className="size-3.5" />
+          </button>
+        }
+      />
+      {/* Toda la tarjeta es el link (arriba); el título es sólo texto para no anidar un <a>. */}
+      <DatosTarjeta t={task} />
 
       {/* Sin botones de flujo aquí: en el tablero el trabajo se empuja
           arrastrando (o con "Mover"), y el auto-move + la barra del workspace
           los hacían redundantes. (Decisión de Pedro.) */}
 
-      {/* Revisor del cliente: se ve si hay uno (aunque lo haya puesto el cliente en producción)
-          y, para admin/master, en «Con Cliente» / «En cambios» aunque falte. */}
-      {(revisor || revisorEditable) && (
-        <div className="relative z-10 mt-2 flex min-w-0 items-center gap-1">
-          <span className="shrink-0 text-[10px] text-muted-foreground">Revisa:</span>
-          <RevisorClientePill
-            ideaId={task.id}
-            revisor={revisor}
-            opciones={revisorUi.opciones}
-            editable={revisorEditable && !dragging}
-            alerta={pideRevisor}
-          />
-        </div>
-      )}
+      <RevisaTarjeta t={task} dragging={dragging} />
 
       {/* people + the no-drag way to change status (mobile, keyboard).
           relative z-10: por encima del link estirado, para seguir clicables. */}

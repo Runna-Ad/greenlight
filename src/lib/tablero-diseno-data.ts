@@ -5,6 +5,9 @@ import type { FechaTarea } from "./fechas-clave";
 import type { Task } from "@/components/board/board";
 import { SIN_FILAS, type FilasTarea, type GrupoArea } from "./equipo-por-area";
 import { filasDeTareas } from "./equipo-por-area-data";
+import { datosDeTarjeta, SIN_REVISOR } from "./tarjeta-data";
+import type { PersonaCliente } from "./revisor-cliente";
+import type { RevisorUi } from "@/components/board/tarjeta-partes";
 import {
   columnaDiseno,
   enProduccion,
@@ -23,8 +26,10 @@ import type { MiembroPicker, PersonaProduccion } from "./tablero-produccion-data
 
 export type TareaDiseno = Pick<
   Task,
-  "id" | "code" | "status" | "naming_base" | "concepto" | "tipo_asset" | "plataformas" | "marca" | "marca_logo_url" | "brief_id" | "brief_title" | "file_count" | "track"
+  "id" | "code" | "status" | "naming_base" | "concepto" | "tipo_asset" | "plataformas" | "tamanos" | "marca" | "marca_logo_url" | "brief_id" | "brief_title" | "file_count" | "track"
 > & {
+  /** Revisor del cliente (0099): la misma pastilla «Revisa:» que en Creativo. */
+  revisorCliente: PersonaCliente | null;
   columna: ColumnaDiseno;
   etapa: EtapaDiseno | null;
   /** En WiP: la trabaja Producción (no Creativo). Sólo para la etiqueta. */
@@ -44,6 +49,9 @@ export type DatosDiseno = {
   miembros: MiembroPicker[] | null;
   manda: boolean;
   marcaColor: string | null;
+  /** Lo mismo que el tablero de Creativo pasa a sus tarjetas (tarjeta-partes). */
+  revisor: RevisorUi;
+  esDidi: boolean;
 };
 
 const LOTE = 100;
@@ -94,7 +102,7 @@ export async function cargarTableroDiseno(
   // regresar; Admin Jr (0113) no.
   const veTodas = mandaEnDiseno(yo);
   const manda = veTodas && !yo.soloLectura;
-  const vacio: DatosDiseno = { tareas: [], miembros: manda ? [] : null, manda, marcaColor: null };
+  const vacio: DatosDiseno = { tareas: [], miembros: manda ? [] : null, manda, marcaColor: null, revisor: SIN_REVISOR, esDidi: true };
 
   const { data: client } = await db
     .from("clients")
@@ -137,6 +145,8 @@ export async function cargarTableroDiseno(
       concepto: t.concepto,
       tipo_asset: t.tipo_asset,
       plataformas: t.plataformas,
+      tamanos: t.tamanos,
+      revisorCliente: null,
       marca: t.marca,
       marca_logo_url: t.marca_logo_url,
       brief_id: t.brief_id,
@@ -155,8 +165,12 @@ export async function cargarTableroDiseno(
   }
 
   const visibles = tareas.map((t) => t.id);
-  const [paq, filas] = await Promise.all([paquetesDeTareas(visibles), filasDeTareas(visibles)]);
-  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, filasArea: filas.get(t.id) ?? SIN_FILAS }));
+  const [paq, filas, { revisores, revisor, esDidi }] = await Promise.all([
+    paquetesDeTareas(visibles),
+    filasDeTareas(visibles),
+    datosDeTarjeta(db, visibles, client.id, yo),
+  ]);
+  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, filasArea: filas.get(t.id) ?? SIN_FILAS, revisorCliente: revisores[t.id] ?? null }));
 
   let miembros: MiembroPicker[] | null = null;
   if (manda) {
@@ -171,7 +185,7 @@ export async function cargarTableroDiseno(
       .filter((m) => m.puedeLead || m.puedeEspecialista);
   }
 
-  return { tareas, miembros, manda, marcaColor: client.brand_color };
+  return { tareas, miembros, manda, marcaColor: client.brand_color, revisor, esDidi };
 }
 
 export type MiTarjetaDiseno = {
