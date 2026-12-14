@@ -100,6 +100,40 @@ export function isAllowed(
   return allowed.includes(plat);
 }
 
+/** Orden de los códigos dentro de un RRSS juntado (DiDi, 2026-12-14): FB, luego TT, luego GG. */
+export const ORDEN_RRSS = ["FB", "TT", "GG"] as const;
+
+/**
+ * Los códigos de plataforma que lleva UN tamaño: uno por archivo.
+ *
+ * Las plataformas de la tarea que la tabla del cliente pone en ese tamaño van JUNTAS
+ * en un solo archivo (9:16 con Facebook + Google → "FBGG", nunca un archivo de FB y
+ * otro de GG), en el orden de ORDEN_RRSS. Lo que queda ABIERTO (una plataforma sin
+ * regla, como EC de DiDi, o un tamaño que la tabla no conoce) sigue siendo un archivo
+ * por plataforma, como antes. Lo usan el brief a mano y el import del sheet.
+ */
+export function plataformasDelTamano(
+  media: "video" | "static",
+  size: string,
+  plats: readonly string[],
+  marca: string | null | undefined,
+  reglas: ReglasTamano,
+): string[] {
+  const unicas = [...new Set(plats.map((p) => p.trim()).filter(Boolean))];
+  const tabla = reglas.porMarca[fold(marca ?? "")] ?? reglas.base;
+  const conTabla = !!tabla?.[media]?.[size];
+  const validas = unicas.filter((p) => isAllowed(media, size, p, marca, reglas));
+  const regida = (p: string) => conTabla && reglas.conRegla.includes(p);
+  const juntas = validas.filter(regida);
+  const sueltas = validas.filter((p) => !regida(p));
+  const pos = (p: string) => {
+    const i = (ORDEN_RRSS as readonly string[]).indexOf(p);
+    return i === -1 ? ORDEN_RRSS.length + unicas.indexOf(p) : i;
+  };
+  const out = juntas.length ? [[...juntas].sort((a, b) => pos(a) - pos(b)).join("")] : [];
+  return [...out, ...sueltas];
+}
+
 // ── El borrador de una tarea, tal cual lo edita el BriefBuilder ──
 // Los campos de ChipSelect son arrays (los single-select traen 0 o 1 elemento,
 // igual que el intake-form original). Los de texto libre son strings.
@@ -226,8 +260,7 @@ export function combosDeTarjeta(t: TaskDraft, reglas: ReglasTamano): AssetCombo[
   const durs = media === "static" ? [""] : cleanDurs.length ? cleanDurs : [""];
   const out: AssetCombo[] = [];
   for (const size of t.tamano.map(cleanSize).filter(Boolean)) {
-    for (const plat of t.plataforma) {
-      if (!isAllowed(media, size, plat, first(t.marca), reglas)) continue;
+    for (const plat of plataformasDelTamano(media, size, t.plataforma, first(t.marca), reglas)) {
       for (const dur of durs) {
         out.push({ tamano_code: size, plataforma_code: plat, duracion_code: dur });
       }

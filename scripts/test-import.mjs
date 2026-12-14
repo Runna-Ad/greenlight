@@ -176,7 +176,7 @@ function conFixtures() {
   return db;
 }
 
-/** Una fila de video válida: 1 tamaño × 2 plataformas × 2 duraciones = 4 assets. */
+/** Una fila de video válida: 1 tamaño (Card 9:16, FB+TT juntas → FBTT) × 2 duraciones = 2 assets. */
 function fila(i, over = {}, tab = TAB_REAL) {
   const data = {
     Marca: "Card",
@@ -207,7 +207,9 @@ let consultas40;
   consultas40 = db.estado.consultas;
   eq("ok", r.ok, true);
   eq("40 creadas", r.created, 40);
-  eq("4 assets por fila (1 tamaño × 2 plat × 2 duraciones)", r.assets, 160);
+  eq("2 assets por fila (9:16 FBTT × 2 duraciones)", r.assets, 80);
+  eq("el 9:16 lleva UN código juntado (FBTT), no uno por plataforma",
+    [...new Set(db.t.assets.map((a) => a.plataforma_code))].join(","), "FBTT");
   eq("0 saltadas", r.skipped, 0);
   eq("1 brief para la pestaña", db.t.briefs.length, 1);
   eq("1 familia (todas 'A')", db.t.idea_families.length, 1);
@@ -309,6 +311,19 @@ console.log("\n▶ Copies no generan assets");
   eq("staged igual marcado", db.t.staged_rows.length, 1);
 }
 
+// ── El caso de DiDi (2026-12-14): CMCOMBOIPHONE desde la hoja ───────────────────
+console.log("\n▶ CMCOMBOIPHONE: Card video, FB + GG, 4 tamaños");
+{
+  const db = conFixtures();
+  const r = await ejecutarImport(db, ctx, [fila(1, {
+    Naming: "CMCOMBOIPHONE", Plataforma: "GG, FB", "Tamaño": "1:1, 16:9, 9:16, 4:5", "Duración": "15-30s",
+  })]);
+  eq("ok", r.ok, true);
+  eq("1:1 FB · 16:9 GG · 9:16 FBGG · 4:5 FB",
+    db.t.assets.map((a) => `${a.tamano_code}:${a.plataforma_code}`).sort().join(" "),
+    "16:9:GG 1:1:FB 4:5:FB 9:16:FBGG");
+}
+
 // ── 7. Aislamiento: una fila mala no tumba el lote ───────────────────────────
 console.log("\n▶ Un insert en lote que falla se reintenta fila a fila");
 {
@@ -316,7 +331,7 @@ console.log("\n▶ Un insert en lote que falla se reintenta fila a fila");
   db.fallar({ tabla: "assets", cuando: (r) => r?.naming_base === "NAM3", msg: "boom assets" });
   const r = await ejecutarImport(db, ctx, filas(5));
   eq("5 ideas creadas", r.created, 5);
-  eq("assets de las otras 4 entraron", r.assets, 16);
+  eq("assets de las otras 4 entraron", r.assets, 8);
   eq("1 error, nombra a la mala", r.errors.filter((e) => e.startsWith("assets de NAM3")).length, 1);
   eq("ok=false (hubo error)", r.ok, false);
   eq("las 5 quedan marcadas como importadas", db.t.staged_rows.length, 5);
@@ -329,7 +344,7 @@ console.log("\n▶ Un insert en lote que falla se reintenta fila a fila");
   eq("idea mala: 3 creadas", r.created, 3);
   eq("la mala NO tiene assets ni staged", db.t.staged_rows.length + db.t.assets.filter((a) => a.naming_base === "NAM2").length, 3);
   eq("error nombra la idea", r.errors.filter((e) => e.startsWith("NAM2: idea:")).length, 1);
-  eq("las 3 buenas tienen sus 12 assets", r.assets, 12);
+  eq("las 3 buenas tienen sus 6 assets", r.assets, 6);
 }
 {
   const db = conFixtures();

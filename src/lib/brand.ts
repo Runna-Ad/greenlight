@@ -95,8 +95,9 @@ export type Pod = (typeof PODS)[number];
 // DiDi product lines (marcas) — each has its own deck template + legales.
 export type Marca = "Card" | "Préstamos";
 
-// Size↔platform validity: which platforms get a file for each size. Cada plataforma
-// sigue siendo SU archivo (un código por nombre); esto sólo decide cuáles existen.
+// Size↔platform validity: which platforms a size serves. Las plataformas de la tarea
+// que un tamaño sirve van en UN archivo con el código juntado (9:16 con FB+GG → "FBGG",
+// orden FB, TT, GG; ver plataformasDelTamano en intake-crear.ts, DiDi 2026-12-14).
 // Fuente: tablas "Formatos por red" de DiDi en Notion (2026-11-12). Los videos cambian
 // por línea (Préstamos / Card); los estáticos son iguales para las dos. Un tamaño que
 // la línea no lleva va con lista vacía (no "abierto"). EC no tiene regla: DiDi lo pide
@@ -116,7 +117,8 @@ export const SIZE_PLATFORMS_POR_MARCA: Record<Marca, TablaTamanos> = {
     static: ESTATICOS,
   },
   Card: {
-    video: { "1:1": ["FB"], "9:16": ["FB", "TT", "GG"], "4:5": [], "16:9": ["GG"] },
+    // 4:5 → FB lo agregó DiDi el 2026-12-14 (antes vacío: el 4:5 de Card no salía).
+    video: { "1:1": ["FB"], "9:16": ["FB", "TT", "GG"], "4:5": ["FB"], "16:9": ["GG"] },
     static: ESTATICOS,
   },
 };

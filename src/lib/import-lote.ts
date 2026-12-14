@@ -30,7 +30,7 @@ import { puedeSerLead } from "./roles.ts";
 import type { Track } from "./vocab.ts";
 import { namingKindForTipo } from "./filename.ts";
 import { generatesFiles, missingRequired } from "./required.ts";
-import { list, cleanSize, labelToCode, splitIdeaCode, fold, isAllowed } from "./intake-crear.ts";
+import { list, cleanSize, labelToCode, splitIdeaCode, fold, plataformasDelTamano } from "./intake-crear.ts";
 import { claveDePaquete, fechaDeDateSort } from "./paquetes.ts";
 import { REGLAS_DIDI } from "./brand.ts";
 import { mesToken } from "./mes-token.ts";
@@ -590,9 +590,9 @@ export async function ejecutarImport(
     // un 1:1 de Card no lleva archivo de GG, aunque la fila pida GG para otro tamaño.
     const media = namingKind === "static" ? "static" : "video";
     for (const size of generatesFiles(tipo) ? sizes : []) {
-      for (const plat of plats) {
-        // La hoja hoy sólo es de DiDi: sus reglas, explícitas, hasta la fase 8.
-        if (!isAllowed(media, size, plat, v("Marca"), REGLAS_DIDI)) continue;
+      // La hoja hoy sólo es de DiDi: sus reglas, explícitas, hasta la fase 8. Las
+      // plataformas que la tabla pone en el mismo tamaño van en UN archivo (FBGG).
+      for (const plat of plataformasDelTamano(media, size, plats, v("Marca"), REGLAS_DIDI)) {
         for (const dur of durCodes) {
           out.push({
             idea_id: c.ideaId,

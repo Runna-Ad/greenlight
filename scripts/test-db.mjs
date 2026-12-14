@@ -3991,6 +3991,12 @@ console.log("\n▶ 0109 — clientes a medida: cimientos");
   // En PGlite DiDi se siembra DESPUÉS de las migraciones: el relleno se corre aquí, igual que en vivo.
   await db.query(`select produccion._rellenar_cliente_didi()`);
   await db.query(`select produccion._rellenar_cliente_didi()`); // idempotente
+  // 0120 (Card video 4:5 → FB) corrió en vivo DESPUÉS de este relleno; aquí igual. Dos veces: idempotente.
+  const sql0120 = readFileSync(join(migDir, readdirSync(migDir).find((f) => f.includes("_0120_"))), "utf8");
+  await db.exec(sql0120);
+  await db.exec(sql0120);
+  eq("0120: Card video 4:5 = FB", JSON.stringify(await scalar(
+    `select t.tabla #> '{video,4:5}' from produccion.cliente_tamanos t join produccion.marcas m on m.id=t.marca_id where t.client_id=$1 and m.slug='card'`, [DIDI])), '["FB"]');
 
   const divs = await q(`select slug, nombre, entra_produccion, legacy_track::text as lt from produccion.divisiones where client_id=$1 order by orden`, [DIDI]);
   eq("DiDi tiene dos divisiones: Real y Normal", divs.map((d) => d.nombre).join(","), "Real,Normal");

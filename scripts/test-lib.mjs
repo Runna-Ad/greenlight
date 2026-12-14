@@ -748,26 +748,55 @@ eq("normalizar recorta espacios", normalizarDuracion("  20-30s  "), "20-30s");
 
 // combosDeTarjeta — WYSIWYG del preview y de los assets
 const video = draft({ tipoAsset: ["RP Video"], tamano: ["9:16", "1:1"], plataforma: ["GG", "FB"] });
-eq("video 2 tamaños × 2 plataformas válidas → 4 combos", combosDeTarjeta(video, REGLAS_DIDI).length, 4);
+eq("video 2 tamaños × 2 plataformas (juntas por tamaño) → 2 combos", combosDeTarjeta(video, REGLAS_DIDI).length, 2);
 eq("video sin duración → combo con duracion_code vacío", combosDeTarjeta(video, REGLAS_DIDI)[0].duracion_code, "");
 const copies = draft({ tipoAsset: ["Copies"], tamano: ["9:16"], plataforma: ["GG"] });
 eq("Copies no genera archivos → 0 combos", combosDeTarjeta(copies, REGLAS_DIDI).length, 0);
 const staticBad = draft({ tipoAsset: ["Images"], tamano: ["4:5"], plataforma: ["TT"] });
 eq("estático 4:5×TT no es válido → 0 combos", combosDeTarjeta(staticBad, REGLAS_DIDI).length, 0);
 
-// Reglas DiDi por línea (2026-11-12): un archivo por plataforma, sólo las que lleva el tamaño.
+// Reglas DiDi por línea (2026-11-12) + RRSS juntado (2026-12-14): UN archivo por tamaño,
+// con el código de todas las plataformas de la tarea que ese tamaño sirve (FB, TT, GG).
 const platsDe = (d) => combosDeTarjeta(d, REGLAS_DIDI).map((c) => `${c.tamano_code}:${c.plataforma_code}`).sort().join(" ");
 const todas = ["FB", "TT", "GG"];
 eq(
-  "video Préstamos → 1:1 GG · 9:16 FB TT GG · 4:5 FB · 16:9 GG",
+  "video Préstamos → 1:1 GG · 9:16 FBTTGG · 4:5 FB · 16:9 GG",
   platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Préstamos"], tamano: ["1:1", "9:16", "4:5", "16:9"], plataforma: todas })),
-  "16:9:GG 1:1:GG 4:5:FB 9:16:FB 9:16:GG 9:16:TT",
+  "16:9:GG 1:1:GG 4:5:FB 9:16:FBTTGG",
 );
 eq(
-  "video Card → 1:1 FB · 9:16 FB TT GG · 16:9 GG · 4:5 nada",
+  "video Card → 1:1 FB · 9:16 FBTTGG · 16:9 GG · 4:5 FB (nuevo 2026-12-14)",
   platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Card"], tamano: ["1:1", "9:16", "4:5", "16:9"], plataforma: todas })),
-  "16:9:GG 1:1:FB 9:16:FB 9:16:GG 9:16:TT",
+  "16:9:GG 1:1:FB 4:5:FB 9:16:FBTTGG",
 );
+// El caso que reportó DiDi: CMCOMBOIPHONE (Card, Real video, Facebook + Google).
+{
+  const combo = draft({
+    tipoAsset: ["RP Video"], marca: ["Card"], naming: "CMCOMBOIPHONE", numIdea: "A", version: "V1",
+    genero: ["WOMAN"], formato: ["REAL"], tamano: ["1:1", "16:9", "9:16", "4:5"], plataforma: ["GG", "FB"],
+    duracion: ["15-30s"],
+  });
+  eq(
+    "CMCOMBOIPHONE → exactamente 1:1 FB · 16:9 GG · 9:16 FBGG · 4:5 FB",
+    nombresDeTarjeta(combo, "JAN27", REGLAS_DIDI).join("\n"),
+    [
+      "CMCOMBOIPHONE_1X1_15-30S_WOMAN_REAL_VIDEO_IDEAA_FB_V1_JAN27_RN",
+      "CMCOMBOIPHONE_16X9_15-30S_WOMAN_REAL_VIDEO_IDEAA_GG_V1_JAN27_RN",
+      "CMCOMBOIPHONE_9X16_15-30S_WOMAN_REAL_VIDEO_IDEAA_FBGG_V1_JAN27_RN",
+      "CMCOMBOIPHONE_4X5_15-30S_WOMAN_REAL_VIDEO_IDEAA_FB_V1_JAN27_RN",
+    ].join("\n"),
+  );
+  eq("el orden de las plataformas de la tarea no cambia el código (GG,FB → FBGG)",
+    platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Card"], tamano: ["9:16"], plataforma: ["GG", "FB"] })), "9:16:FBGG");
+  eq("TT en medio: GG,TT,FB → FBTTGG",
+    platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Préstamos"], tamano: ["9:16"], plataforma: ["GG", "TT", "FB"] })), "9:16:FBTTGG");
+  eq("EC sigue siendo su propio archivo junto al juntado",
+    platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Card"], tamano: ["9:16"], plataforma: ["GG", "EC", "FB"] })), "9:16:EC 9:16:FBGG");
+  eq("una sola plataforma válida → su código solo (16:9 con FB+GG → GG)",
+    platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Card"], tamano: ["16:9"], plataforma: ["FB", "GG"] })), "16:9:GG");
+  eq("tamaño que la tabla no conoce: abierto, un archivo por plataforma (como antes)",
+    platsDe(draft({ tipoAsset: ["RP Video"], marca: ["Card"], tamano: ["2736 x 1260"], plataforma: ["FB", "GG"] })), "2736 x 1260:FB 2736 x 1260:GG");
+}
 for (const marca of ["Préstamos", "Card"]) {
   eq(
     `estático ${marca} → 1:1 GG · 9:16 FB · 4:5 FB · 1.91:1 GG`,
@@ -781,9 +810,9 @@ eq(
   "4:5:EC",
 );
 eq(
-  "sin Marca → suma de las dos líneas (video 1:1 GG y FB)",
+  "sin Marca → suma de las dos líneas (video 1:1 GG y FB, juntas)",
   platsDe(draft({ tipoAsset: ["RP Video"], tamano: ["1:1"], plataforma: todas })),
-  "1:1:FB 1:1:GG",
+  "1:1:FBGG",
 );
 
 // Fan-out por duración: cada pastilla multiplica los entregables (tamaño × plat × dur).
@@ -791,11 +820,11 @@ const videoDur = draft({
   tipoAsset: ["RP Video"], tamano: ["9:16", "1:1"], plataforma: ["GG", "FB"],
   duracion: ["15-30s", "40s"],
 });
-eq("video 2×2 × 2 duraciones → 8 combos", combosDeTarjeta(videoDur, REGLAS_DIDI).length, 8);
+eq("video 2 tamaños (FBGG cada uno) × 2 duraciones → 4 combos", combosDeTarjeta(videoDur, REGLAS_DIDI).length, 4);
 ok(
   "cada combo lleva su duracion_code",
-  combosDeTarjeta(videoDur, REGLAS_DIDI).filter((c) => c.duracion_code === "40s").length === 4 &&
-    combosDeTarjeta(videoDur, REGLAS_DIDI).filter((c) => c.duracion_code === "15-30s").length === 4,
+  combosDeTarjeta(videoDur, REGLAS_DIDI).filter((c) => c.duracion_code === "40s").length === 2 &&
+    combosDeTarjeta(videoDur, REGLAS_DIDI).filter((c) => c.duracion_code === "15-30s").length === 2,
 );
 // El estático NO se despliega por duración (una imagen no dura). EC es una
 // plataforma abierta (sin regla de tamaño), así el combo existe sí o sí.
@@ -806,7 +835,7 @@ eq("estático ignora duraciones → 1 combo", combosDeTarjeta(staticDur, REGLAS_
 eq("estático → duracion_code vacío", combosDeTarjeta(staticDur, REGLAS_DIDI)[0].duracion_code, "");
 // nombresDeTarjeta despliega un nombre por combo, y la duración entra en el token.
 const nombres = nombresDeTarjeta(videoDur, "AUG", REGLAS_DIDI);
-eq("fan-out → 8 nombres", nombres.length, 8);
+eq("fan-out → 4 nombres", nombres.length, 4);
 ok("un nombre lleva el token 40S", nombres.some((n) => n.includes("_40S_")));
 ok("un nombre lleva el token 15-30S", nombres.some((n) => n.includes("_15-30S_")));
 
