@@ -1,5 +1,14 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-14 — Nombres de archivo de DiDi: un archivo por tamaño con RRSS juntado (9:16 FB+GG → FBGG) + Card video 4:5 → FB, EN VIVO (main e4e2dd7, 0120 aplicada)
+**Qué cambió:** el contacto de DiDi reportó CMCOMBOIPHONE (Card, Real video, FB + GG): 9:16 salía en dos archivos (FB y GG) y 4:5 no salía. Ahora `plataformasDelTamano` (src/lib/intake-crear.ts) junta en UN nombre las plataformas de la tarea que la tabla pone en ese tamaño, orden FB, TT, GG; lo usan el Nuevo brief y el import del sheet. EC y tamaños fuera de la tabla siguen un archivo por plataforma. Sólo DiDi tiene reglas (Quiksilver: `plataformas_con_regla` vacío). Card video 4:5 = ["FB"] en brand.ts y en la base.
+**0120 (aplicada con el OK de Pedro):** tabla de Card + datos vivos: CMCOMBOIPHONE A5/B2 (9:16 → FBGG, se borró el 9:16 GG, se agregó 4:5 FB) y CMIMAGETOVIDEO A3/B2 (4:5 FB). Ningún archivo estaba empezado. Ensayada dos veces con DO…RAISE.
+**Pruebas:** npm test exit 0 (lib 1608/0, plan-pdf 44/0, prisma 990/0, formatos 797/0, db 1297/0, import 93/0, sync 45/0), next build exit 0. Revisión Opus: merge, sin bloqueos (se aplicaron 2 opcionales). En vivo: la tarea A5 enseña los 4 nombres de DiDi; un borrador sin guardar del Nuevo brief (Card, RP Video, GG+FB, 4 tamaños) dio 1X1 FB / 16X9 GG / 9X16 FBGG / 4X5 FB; no se creó nada (0 filas PRUEBARRSS).
+**En vivo:** «Ship it» de Pedro: fix/rrss-juntas avanzó main a e4e2dd7, dpl_9fSVtL95r7KocYB6bMNqq8d5Y78E READY con alias. **Para volver:** dpl_FZPrgjNAC7aQa85Mgdxur1hmmaVt (main 8b75f8f).
+**Sin probar:** la página de B2 (sólo por consulta); el import del sheet con una hoja real.
+**Abierto (menor):** tarea de DiDi sin Marca → 1:1 video sale FBGG (tabla base 1:1 = GG+FB); Formatos al exportar EC sólo cambia códigos de una plataforma (hoy no pasa).
+**Pick up next:** nada pendiente de este arreglo. La carpeta principal ../greenlight sigue en 8b75f8f (no se jaló: la comparten otras sesiones). Estas notas viven en la rama fix/rrss-juntas, no en main (un commit de docs en main es otro deploy).
+
 ## 2026-12-11 — Plan de 6 pasos (5 capturas de Pedro) + paso 1 «Exportar» Pool de Talentos EN VIVO (main a809ede, sin migración)
 **Qué cambió:** plan completo en tasks/todo.md (Tablero de Diseño, Fechas clave, fechas en tarjetas, revisor por paquete, exportar talentos, Frame.io). Paso 1 en vivo: botón «Exportar» baja todo el Pool en .xlsx (fotos, fechas, ligas), armado con fflate (exceljs descartado por 8 avisos de seguridad).
 **Pruebas:** npm test exit 0 (lib 1466/0), tsc 0, eslint 0, next build 0; muestra en Numbers; preview contra la base: 42 filas, 40 fotos = 41 talentos / 40 con foto; en vivo dpl_95MPVyWxGTFnCB1sA8coDRcC5Vdm READY con alias. **Para volver:** dpl_AcbqWKkR6L4QrhNzp213wVECFNd5 (main 23e59ab).
