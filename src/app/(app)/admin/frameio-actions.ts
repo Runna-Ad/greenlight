@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
 import { canAdmin } from "@/lib/roles";
 import { dominioDeEstaPeticion } from "@/lib/dominios-app";
 import { COLUMNAS_CONEXION, fio, fioTodo, frameioConfigurado, urlLoginAdobe, type ConexionFrameio } from "@/lib/frameio-api";
-import { revisarConexion } from "@/lib/frameio-sync";
+import { drenarPendientes, revisarConexion } from "@/lib/frameio-sync";
 import { reglasValidas, type ReglaFrameio } from "@/lib/frameio";
 
 // Admin ▸ Integraciones ▸ Frame.io (paso 6, 0121). Sólo admin/master, en la pantalla Y aquí.
@@ -60,7 +61,7 @@ export async function estadoFrameio(): Promise<{ ok: true; datos: EstadoFrameio 
   for (const c of filas) {
     const [p, e] = await Promise.all([
       db.from("frameio_archivos").select("file_id", { count: "exact", head: true }).eq("conexion_id", c.id).not("idea_id", "is", null).eq("borrado", false),
-      db.from("frameio_eventos").select("id", { count: "exact", head: true }).eq("conexion_id", c.id),
+      db.from("frameio_eventos").select("id", { count: "exact", head: true }).eq("client_id", c.client_id),
     ]);
     conexiones.push({
       clienteId: c.client_id, cliente: c.clients?.name ?? "—", cuenta: c.cuenta_nombre, email: c.usuario_email,
@@ -71,9 +72,9 @@ export async function estadoFrameio(): Promise<{ ok: true; datos: EstadoFrameio 
   return { ok: true, datos: { configurado: frameioConfigurado(), conexiones, clientes: (cliRes.data ?? []) as { id: string; name: string }[] } };
 }
 
-/** Empieza «Conectar Frame.io»: un `state` de un solo uso (10 min) y la página de Adobe. El regreso
- *  cae en el MISMO dominio (en vivo o la preview de la rama), que tiene que estar dado de alta en
- *  la credencial de Adobe. */
+/** Empieza «Conectar Frame.io» (o «Volver a entrar» si el login guardado dejó de servir): un
+ *  `state` de un solo uso (10 min) y la página de Adobe. El regreso cae en el MISMO dominio (en
+ *  vivo o la preview de la rama), que tiene que estar dado de alta en la credencial de Adobe. */
 export async function iniciarFrameio(clienteId: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const g = await gate();
   if (!g) return { ok: false, error: "Sólo un admin conecta Frame.io." };
@@ -98,7 +99,8 @@ async function conexionDe(clienteId: string): Promise<ConexionFrameio | null> {
 }
 
 /** Quita la conexión: borra los avisos en Frame.io (lo que se pueda) y el login guardado. Lo que ya
- *  se guardó de piezas y eventos se va con ella. */
+ *  se guardó de sus piezas se va con ella; la bitácora de avisos se queda (es del cliente, para
+ *  el score de Diseño). */
 export async function desconectarFrameio(clienteId: string): Promise<Res> {
   const g = await gate();
   if (!g) return { ok: false, error: "Sólo un admin desconecta Frame.io." };
@@ -154,14 +156,25 @@ export async function guardarReglasFrameio(clienteId: string, reglas: unknown): 
   return { ok: true };
 }
 
-/** «Revisar ahora»: lo mismo que el reloj de cada hora, para un cliente. */
-export async function revisarFrameioAhora(clienteId: string): Promise<{ ok: true; guardados: number; movidos: number } | { ok: false; error: string }> {
+/** «Revisar ahora»: lo mismo que el reloj de cada hora, para un cliente. Corre después de
+ *  contestar, dentro del tope de la página de Admin (60 s): unos 45 s de trabajo. Lo que no
+ *  alcance sigue al picarle otra vez (va primero lo nuevo) o en la revisión de cada hora. El
+ *  resultado se ve en «revisado …» o en el error de la fila. */
+export async function revisarFrameioAhora(clienteId: string): Promise<Res> {
   const g = await gate();
   if (!g) return { ok: false, error: "Sólo un admin revisa Frame.io." };
   const con = await conexionDe(clienteId);
   if (!con) return { ok: false, error: "Ese cliente no tiene Frame.io conectado." };
-  const r = await revisarConexion(supabaseAdmin(), con);
-  if (r.error) return { ok: false, error: r.error };
-  revalidatePath("/admin");
-  return { ok: true, guardados: r.guardados, movidos: r.movidos };
+  after(async () => {
+    const db = supabaseAdmin();
+    try {
+      const hasta = Date.now() + 45_000;
+      await drenarPendientes(db, con, Date.now() + 10_000);
+      await revisarConexion(db, con, hasta);
+    } catch (e) {
+      console.error("[frameio] revisar ahora:", e instanceof Error ? e.message : e);
+      await db.from("frameio_conexiones").update({ ultimo_error: "La revisión falló; vuelve a intentar en unos minutos." }).eq("id", con.id);
+    }
+  });
+  return { ok: true };
 }

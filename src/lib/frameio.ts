@@ -58,13 +58,21 @@ export function leerLinkFrameio(raw: string): LinkFrameio | null {
  * extensión y sin espacios a los lados. `CMX_4x5_…_RN.png` = `CMX_4X5_…_RN`.
  */
 export function claveNombre(nombre: string): string {
-  return nombre.trim().replace(/\.[A-Za-z0-9]{2,5}$/, "").toUpperCase();
+  return nombre.normalize("NFC").trim().replace(EXTENSIONES, "").trim().toUpperCase();
 }
+
+/** Sólo extensiones de archivos de medios/diseño: «Spot_v1.10» NO pierde su «.10». */
+const EXTENSIONES = /\.(png|jpe?g|gif|webp|heic|tiff?|psd|psb|ai|pdf|svg|mp4|mov|m4v|avi|webm|mxf|wav|mp3|aac|aep|prproj|zip)$/i;
 
 // ── Estado de una pieza en Frame.io ──────────────────────────────────────────────────────────
 
-/** El valor de un campo de Frame.io tal como lo guardamos: texto de la opción o sí/no (switch). */
-export type ValorCampo = string | boolean | null;
+/** El valor de un campo de Frame.io tal como lo guardamos: texto de la opción, varias opciones
+ *  (select_multi), o sí/no (switch). */
+export type ValorCampo = string | string[] | boolean | null;
+
+/** Para enseñar un valor (las opciones múltiples unidas con « · »). */
+export const textoValor = (v: ValorCampo): string =>
+  v === true ? "Sí" : v === false ? "No" : Array.isArray(v) ? v.join(" · ") : v ?? "—";
 
 /** Los campos de una pieza, por NOMBRE del campo en Frame.io («Fase del Proyecto»…). */
 export type CamposPieza = Record<string, ValorCampo>;
@@ -77,8 +85,8 @@ const TIPOS_GUARDADOS = new Set(["select", "select_multi", "toggle", "text"]);
 
 /**
  * La respuesta de metadata → { nombre del campo: valor }. Select = el texto de la opción
- * (select_multi: las opciones unidas con « · »); toggle = sí/no; texto = el texto. Lo demás
- * (fechas, números, usuarios) no decide nada y no se guarda.
+ * (select_multi: la lista de opciones); toggle = sí/no; texto = el texto. Lo demás (fechas,
+ * números, usuarios) no decide nada y no se guarda.
  */
 export function camposDeMetadata(metadata: unknown): CamposPieza {
   const out: CamposPieza = {};
@@ -94,7 +102,8 @@ export function camposDeMetadata(metadata: unknown): CamposPieza {
       const opciones = (Array.isArray(v) ? v : v ? [v] : [])
         .map((o) => (o && typeof o === "object" && typeof (o as { display_name?: unknown }).display_name === "string" ? (o as { display_name: string }).display_name.trim() : ""))
         .filter(Boolean);
-      out[nombre] = opciones.length ? opciones.join(" · ").slice(0, 200) : null;
+      const lista = opciones.slice(0, 20).map((o) => o.slice(0, 120));
+      out[nombre] = !lista.length ? null : tipo === "select_multi" ? lista : lista[0];
     }
   }
   return out;
@@ -122,8 +131,14 @@ export function reglasValidas(x: unknown): ReglaFrameio[] {
   }).slice(0, 50);
 }
 
-const mismoValor = (a: ValorCampo, b: string | boolean): boolean =>
-  typeof b === "boolean" ? a === b : typeof a === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+const igualTexto = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Un switch compara sí/no; una lista compara texto (en una de varias opciones, basta una). */
+const mismoValor = (a: ValorCampo, b: string | boolean): boolean => {
+  if (typeof b === "boolean") return a === b;
+  if (Array.isArray(a)) return a.some((x) => igualTexto(x, b));
+  return typeof a === "string" && igualTexto(a, b);
+};
 
 /** La columna a la que manda UNA pieza (la más avanzada de las reglas que cumple), o null. */
 export function columnaDePieza(campos: CamposPieza, reglas: ReglaFrameio[]): EtapaDiseno | null {
@@ -164,3 +179,28 @@ export function movimientoPorCambio(
   if (despues === antes || despues === null) return null;
   return despues === actual ? null : despues;
 }
+
+/**
+ * Lo que dice la pantalla al regresar del login de Adobe. La liga de regreso sólo lleva el CÓDIGO
+ * (?frameio=…): un texto libre en la liga dejaría a cualquiera mandar una liga de Greenlight con
+ * un mensaje falso (revisión de seguridad 2026-12-14).
+ */
+export const MENSAJES_FRAMEIO: Record<string, { ok: boolean; texto: string }> = {
+  ok: { ok: true, texto: "Frame.io conectado. Greenlight ya lo está leyendo." },
+  "ok-sin-avisos": { ok: true, texto: "Frame.io conectado. Desde esta prueba no llegan avisos al momento: usa «Revisar ahora» (en vivo llegan solos)." },
+  cancelado: { ok: false, texto: "Se canceló el login de Adobe. No se conectó nada." },
+  liga: { ok: false, texto: "Liga de regreso inválida. Vuelve a dar Conectar." },
+  config: { ok: false, texto: "Falta configurar Frame.io en Vercel." },
+  sesion: { ok: false, texto: "Inicia sesión como admin para conectar Frame.io." },
+  vencido: { ok: false, texto: "Este intento ya se usó o venció (10 min). Vuelve a dar Conectar." },
+  dominio: { ok: false, texto: "El regreso no coincide con el dominio de inicio." },
+  adobe: { ok: false, texto: "Adobe no aceptó el login. Vuelve a intentar." },
+  "cuenta-leer": { ok: false, texto: "Frame.io no dejó leer la cuenta de ese login." },
+  "varias-cuentas": { ok: false, texto: "Ese login ve varias cuentas de Frame.io; entra con la cuenta del cliente." },
+  "sin-cuenta": { ok: false, texto: "Ese login no tiene ninguna cuenta de Frame.io." },
+  "otro-cliente": { ok: false, texto: "Esa cuenta de Frame.io ya está conectada a otro cliente." },
+  "otra-cuenta": { ok: false, texto: "Este cliente ya tiene otra cuenta de Frame.io. Desconéctala primero." },
+  guardar: { ok: false, texto: "No se pudo guardar la conexión." },
+  avisos: { ok: false, texto: "Conectado, pero Frame.io no aceptó los avisos. La revisión de cada hora lo vuelve a intentar." },
+  error: { ok: false, texto: "No se pudo conectar. Intenta otra vez." },
+};

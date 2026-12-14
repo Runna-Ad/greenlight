@@ -15,6 +15,8 @@
 --      comentarios y versión. Es lo que pinta las píldoras.
 --   5) `frameio_eventos`: bitácora de lo que pasó (comentario nuevo/resuelto/reabierto, versión
 --      nueva, campo cambiado) desde el día 1, para el score de Diseño (opción 1 de Pedro, paso 7).
+--      Es del cliente: sobrevive a desconectar.
+--   6) `frameio_pendientes`: archivos que un aviso pidió releer (se vacía en tandas).
 -- Aditivo; sólo `produccion`. Todo pasa por el servidor con service_role (0056): ni anon ni
 -- alguien con sesión lee o escribe estas tablas.
 
@@ -30,6 +32,8 @@ create table produccion.frameio_conexiones (
   conectado_por    uuid references produccion.profiles(id) on delete set null,
   ultimo_error     text,
   revisado_at      timestamptz,
+  -- Candado de la fila de espera: sólo un trabajo la vacía a la vez (hasta esta hora).
+  drenando_hasta   timestamptz,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()
 );
@@ -64,7 +68,6 @@ create table produccion.frameio_archivos (
   enlace                 text check (enlace in ('nombre', 'link')),
   campos                 jsonb not null default '{}'::jsonb check (jsonb_typeof(campos) = 'object'),
   comentarios            integer not null default 0 check (comentarios >= 0),
-  comentarios_resueltos  integer not null default 0 check (comentarios_resueltos >= 0),
   version                integer check (version is null or version >= 1),
   borrado                boolean not null default false,
   actualizado_at         timestamptz not null default now(),
@@ -76,9 +79,12 @@ create table produccion.frameio_archivos (
 create index frameio_archivos_idea_idx on produccion.frameio_archivos (idea_id) where idea_id is not null;
 create index frameio_archivos_asset_idx on produccion.frameio_archivos (asset_id) where asset_id is not null;
 
+-- La bitácora es del CLIENTE, no de la conexión: desconectar o reconectar Frame.io no borra la
+-- historia del score de Diseño (revisión 2026-12-14).
 create table produccion.frameio_eventos (
   id               bigint generated always as identity primary key,
-  conexion_id      uuid not null references produccion.frameio_conexiones(id) on delete cascade,
+  client_id        uuid not null references produccion.clients(id) on delete cascade,
+  conexion_id      uuid references produccion.frameio_conexiones(id) on delete set null,
   -- El id que manda Frame.io: un reintento del mismo aviso no se cuenta dos veces.
   evento_id        text unique,
   tipo             text not null,
@@ -88,17 +94,33 @@ create table produccion.frameio_eventos (
   recibido_at      timestamptz not null default now()
 );
 create index frameio_eventos_file_idx on produccion.frameio_eventos (file_id, tipo);
+create index frameio_eventos_cliente_idx on produccion.frameio_eventos (client_id, ocurrido_at);
+
+-- La fila de espera: cada aviso sólo apunta «este archivo hay que leerlo» y contesta; un trabajo
+-- la vacía en tandas con un enlazador (revisión 2026-12-14: una subida de cientos de archivos no
+-- dispara cientos de lecturas a la vez). `tomado_at` = alguien lo está leyendo (5 min de gracia);
+-- `intentos` = fallas seguidas (a la 5.ª se suelta: la revisión de cada hora lo corrige).
+create table produccion.frameio_pendientes (
+  conexion_id   uuid not null references produccion.frameio_conexiones(id) on delete cascade,
+  recurso_id    text not null check (recurso_id ~ '^[0-9a-fA-F-]{36}$'),
+  tipo_recurso  text not null check (tipo_recurso in ('file', 'version_stack', 'comment')),
+  created_at    timestamptz not null default now(),
+  tomado_at     timestamptz,
+  intentos      integer not null default 0 check (intentos >= 0),
+  primary key (conexion_id, recurso_id)
+);
 
 alter table produccion.frameio_conexiones enable row level security;
 alter table produccion.frameio_estados enable row level security;
 alter table produccion.frameio_webhooks enable row level security;
 alter table produccion.frameio_archivos enable row level security;
 alter table produccion.frameio_eventos enable row level security;
+alter table produccion.frameio_pendientes enable row level security;
 
 revoke all on produccion.frameio_conexiones, produccion.frameio_estados, produccion.frameio_webhooks,
-  produccion.frameio_archivos, produccion.frameio_eventos from public, anon, authenticated;
+  produccion.frameio_archivos, produccion.frameio_eventos, produccion.frameio_pendientes from public, anon, authenticated;
 grant select, insert, update, delete on produccion.frameio_conexiones, produccion.frameio_estados,
-  produccion.frameio_webhooks, produccion.frameio_archivos, produccion.frameio_eventos to service_role;
+  produccion.frameio_webhooks, produccion.frameio_archivos, produccion.frameio_eventos, produccion.frameio_pendientes to service_role;
 
 create trigger set_updated_at_frameio_conexiones before update on produccion.frameio_conexiones
   for each row execute function produccion.set_updated_at();

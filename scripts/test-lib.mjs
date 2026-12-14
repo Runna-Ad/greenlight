@@ -16,7 +16,7 @@ import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
 import { destinoRespuesta, equipoEscribioUltimo, clienteEscribioUltimo, bloqueoEnvioPieza, motivoBloqueoEnvio, ultimoVisibleDe } from "../src/lib/correcciones.ts";
 import { agruparCarga } from "../src/lib/workload.ts";
-import { esLinkFrameio, leerLinkFrameio, claveNombre, columnaDePieza, columnaDeTarea, movimientoPorCambio, camposDeMetadata, reglasValidas } from "../src/lib/frameio.ts";
+import { esLinkFrameio, leerLinkFrameio, claveNombre, columnaDePieza, columnaDeTarea, movimientoPorCambio, camposDeMetadata, reglasValidas, textoValor, MENSAJES_FRAMEIO } from "../src/lib/frameio.ts";
 import { firmaFrameio, firmaValida } from "../src/lib/frameio-firma.ts";
 import { novedadDe, esNovedad, contarNovedades } from "../src/lib/archivo-novedad.ts";
 import { claveDePaquete, fechaDeDateSort, diaLocal, fechaDelBrief, entregaDePaquete, notaEntrega, conteoPaquete, piezasDeFila, textoPiezas, limpiarLinkDrive, limpiarLinkBrief } from "../src/lib/paquetes.ts";
@@ -2263,6 +2263,9 @@ console.log("\n▶ Paquetes — clave, fecha del brief, nota de entrega");
     eq("nombre: .png y minúsculas", claveNombre(" CMIPHONEMSI_4x5_STOCK_STATIC_IDEAA2_FB_V1_DEC26_RN.png "), "CMIPHONEMSI_4X5_STOCK_STATIC_IDEAA2_FB_V1_DEC26_RN");
     eq("nombre: Greenlight = Frame.io", claveNombre("CMX_4X5_RN") === claveNombre("cmx_4x5_rn.mp4"), true);
     eq("nombre: sin extensión se queda", claveNombre("CMX_15-30S_RN"), "CMX_15-30S_RN");
+    eq("nombre: un punto que no es extensión se queda", claveNombre("CMX_V1.2_RN"), "CMX_V1.2_RN");
+    eq("nombre: acentos compuestos = iguales", claveNombre("Cami\u0301n.png") === claveNombre("Cam\u00edn"), true);
+    eq("nombre: .PSD en mayúsculas también", claveNombre("CMX_RN.PSD"), "CMX_RN");
 
     const R = [
       { campo: "Fase del Proyecto", valor: "1.1- Master DiDi", columna: "masters" },
@@ -2292,7 +2295,14 @@ console.log("\n▶ Paquetes — clave, fecha del brief, nota de entrega");
       { field_definition_name: "Etiquetas", field_type: "select_multi", value: [{ display_name: "A" }, { display_name: "B" }] },
       { field_definition_name: "", field_type: "select", value: [{ display_name: "sin nombre" }] },
     ];
-    eq("metadata → campos", J(camposDeMetadata(MD)), J({ "Fase del Proyecto": "1.1- Master DiDi", "Listo entrega FINAL": true, "VoBo de DiDi": null, Etiquetas: "A · B" }));
+    eq("metadata → campos", J(camposDeMetadata(MD)), J({ "Fase del Proyecto": "1.1- Master DiDi", "Listo entrega FINAL": true, "VoBo de DiDi": null, Etiquetas: ["A", "B"] }));
+    eq("multi: una regla casa con cualquier opción", columnaDePieza({ "Fase del Proyecto": ["0- Interno", "2- Adaptaciones"] }, R), "adaptaciones");
+    eq("multi: ninguna opción casa", columnaDePieza({ "Fase del Proyecto": ["0- Interno"] }, R), null);
+    eq("multi: el switch no casa con una lista", columnaDePieza({ "Listo entrega FINAL": ["true"] }, R), null);
+    eq("texto del valor: lista", textoValor(["A", "B"]), "A · B");
+    eq("texto del valor: switch", typeof textoValor(true), "string");
+    eq("mensajes: cada código tiene texto", Object.values(MENSAJES_FRAMEIO).every((m) => typeof m.texto === "string" && m.texto.length > 10), true);
+    eq("mensajes: «ok» es bueno y «error» no", MENSAJES_FRAMEIO.ok.ok && !MENSAJES_FRAMEIO.error.ok, true);
     eq("metadata: basura = {}", J(camposDeMetadata("x")), "{}");
     eq("reglas: válidas pasan", reglasValidas(R).length, 3);
     eq("reglas: columna rara fuera", reglasValidas([{ campo: "F", valor: "x", columna: "wip" }]).length, 0);

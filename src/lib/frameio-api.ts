@@ -4,9 +4,10 @@ import { cifrarToken, descifrarToken, llaveValida } from "./slack-cifrado";
 
 // Hablar con Adobe (login) y con Frame.io V4 (paso 6, 0121). Sólo LEE de Frame.io.
 // Datos de la API: tasks/research.md 2026-12-14 (docs oficiales leídas ese día).
-// La credencial «OAuth Web App» vive en Adobe Developer Console, proyecto «Greenlight» de
-// designs@runna.com.mx. El Client ID no es secreto; el Client Secret y la llave de cifrado
-// viven SÓLO en Vercel (FRAMEIO_CLIENT_SECRET, FRAMEIO_TOKEN_KEY).
+// La credencial «OAuth Web App» vive en Adobe Developer Console, proyecto «Greenlight». El
+// Client ID NO es secreto (va en la liga del login que ve cualquiera), por eso tiene un valor
+// por defecto aquí; el Client Secret y la llave de cifrado viven SÓLO en Vercel
+// (FRAMEIO_CLIENT_SECRET, FRAMEIO_TOKEN_KEY).
 
 const IMS = "https://ims-na1.adobelogin.com/ims";
 const API = "https://api.frame.io";
@@ -98,7 +99,15 @@ export async function tokenVigente(con: ConexionFrameio, forzar = false): Promis
   const nuevo = await pedirTokens({ grant_type: "refresh_token", refresh_token: t.r });
   const db = supabaseAdmin();
   if (!nuevo.ok) {
-    await db.from("frameio_conexiones").update({ ultimo_error: nuevo.error }).eq("id", con.id);
+    // Si otro proceso renovó en medio (y Adobe cambió el refresh token), el nuestro ya no sirve
+    // pero el suyo sí: se relee antes de dar la conexión por rota.
+    const { data: fila } = await db.from("frameio_conexiones").select(COLUMNAS_CONEXION).eq("id", con.id).maybeSingle<ConexionFrameio>();
+    if (fila && fila.token_cifrado !== con.token_cifrado) {
+      const t2 = descifrarTokens(fila.token_cifrado, fila.cuenta_id);
+      const vence2 = fila.token_expira_at ? Date.parse(fila.token_expira_at) : 0;
+      if (t2 && vence2 - Date.now() > 60_000) { Object.assign(con, fila); return { ok: true, token: t2.a }; }
+    }
+    await db.from("frameio_conexiones").update({ ultimo_error: nuevo.error }).eq("id", con.id).eq("token_cifrado", con.token_cifrado);
     return { ok: false, error: `${nuevo.error} Conecta Frame.io otra vez si sigue pasando.` };
   }
   const cifrado = cifrarTokens(nuevo.t, con.cuenta_id);
@@ -170,8 +179,9 @@ export async function fio<T>(con: ConexionFrameio, ruta: string, init: { method?
   return { ok: false, status: 429, error: "Frame.io pidió esperar (demasiadas llamadas)." };
 }
 
-/** Todas las páginas de una lista (`data[]` + `links.next`), con tope para no quedarse dando vueltas. */
-export async function fioTodo<T>(con: ConexionFrameio, ruta: string, maxPaginas = 20): Promise<{ ok: true; items: T[] } | { ok: false; error: string }> {
+/** Todas las páginas de una lista (`data[]` + `links.next`), con tope para no quedarse dando
+ *  vueltas. `truncado` = quedaron páginas sin leer (quien llama decide si eso es una falla). */
+export async function fioTodo<T>(con: ConexionFrameio, ruta: string, maxPaginas = 20): Promise<{ ok: true; items: T[]; truncado: boolean } | { ok: false; error: string }> {
   const items: T[] = [];
   let siguiente: string | null = ruta;
   for (let p = 0; siguiente && p < maxPaginas; p++) {
@@ -180,5 +190,5 @@ export async function fioTodo<T>(con: ConexionFrameio, ruta: string, maxPaginas 
     items.push(...(r.data?.data ?? []));
     siguiente = r.data?.links?.next ?? null;
   }
-  return { ok: true, items };
+  return { ok: true, items, truncado: !!siguiente };
 }

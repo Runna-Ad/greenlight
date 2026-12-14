@@ -398,7 +398,7 @@ for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reserva
 // 0104: quién lleva cada tarjeta en Producción, igual. 0105: los planes de rodaje y sus locaciones.
 // 0109: divisiones, ajustes, equipo y tamaños de cada cliente.
 // 0121: la conexión con Frame.io (login cifrado, secretos de webhooks), sus archivos y su bitácora.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos", "produccion.fechas_clave", "produccion.frameio_conexiones", "produccion.frameio_estados", "produccion.frameio_webhooks", "produccion.frameio_archivos", "produccion.frameio_eventos"]) {
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos", "produccion.fechas_clave", "produccion.frameio_conexiones", "produccion.frameio_estados", "produccion.frameio_webhooks", "produccion.frameio_archivos", "produccion.frameio_eventos", "produccion.frameio_pendientes"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -4890,11 +4890,28 @@ console.log("\n▶ 0121 — Frame.io");
   await db.query(`insert into produccion.frameio_archivos (file_id, conexion_id, nombre) values ('f4',$1,'suelto.png')`, [con]);
   ok("comentarios negativos se rechazan", await falla(`update produccion.frameio_archivos set comentarios=-1 where file_id='f3'`));
 
-  await db.query(`insert into produccion.frameio_eventos (conexion_id, evento_id, tipo, file_id) values ($1,'h1','comment.created','f3')`, [con]);
+  await db.query(`insert into produccion.frameio_eventos (client_id, conexion_id, evento_id, tipo, file_id) values ($2,$1,'h1','comment.created','f3')`, [con, cli]);
   ok("el mismo aviso no se apunta dos veces", await falla(
-    `insert into produccion.frameio_eventos (conexion_id, evento_id, tipo) values ($1,'h1','comment.created')`, [con]));
-  await db.query(`insert into produccion.frameio_eventos (conexion_id, tipo) values ($1,'metadata.value.updated'), ($1,'metadata.value.updated')`, [con]);
+    `insert into produccion.frameio_eventos (client_id, conexion_id, evento_id, tipo) values ($2,$1,'h1','comment.created')`, [con, cli]));
+  await db.query(`insert into produccion.frameio_eventos (client_id, conexion_id, tipo) values ($2,$1,'metadata.value.updated'), ($2,$1,'metadata.value.updated')`, [con, cli]);
   eq("avisos sin id propio sí se repiten", Number(await scalar(`select count(*) from produccion.frameio_eventos where conexion_id=$1 and tipo='metadata.value.updated'`, [con])), 2);
+  ok("un aviso sin cliente se rechaza", await falla(`insert into produccion.frameio_eventos (conexion_id, tipo) values ($1,'x')`, [con]));
+
+  const P1 = "aaaaaaaa-2222-3333-4444-555555555555";
+  await db.query(`insert into produccion.frameio_pendientes (conexion_id, recurso_id, tipo_recurso) values ($1,$2,'file')`, [con, P1]);
+  ok("la fila de espera no repite un archivo", await falla(
+    `insert into produccion.frameio_pendientes (conexion_id, recurso_id, tipo_recurso) values ($1,$2,'file')`, [con, P1]));
+  ok("la fila de espera sólo acepta ids de Frame.io", await falla(
+    `insert into produccion.frameio_pendientes (conexion_id, recurso_id, tipo_recurso) values ($1,'x; drop','file')`, [con]));
+  ok("la fila de espera sólo acepta archivo, pila o comentario", await falla(
+    `insert into produccion.frameio_pendientes (conexion_id, recurso_id, tipo_recurso) values ($1,'bbbbbbbb-2222-3333-4444-555555555555','folder')`, [con]));
+  const marca = await scalar(`update produccion.frameio_pendientes set tomado_at = now() where conexion_id=$1 and recurso_id=$2 and tomado_at is null returning tomado_at::text`, [con, P1]);
+  eq("…sólo un trabajo la toma", (await db.query(`update produccion.frameio_pendientes set tomado_at = now() where conexion_id=$1 and recurso_id=$2 and tomado_at is null returning 1`, [con, P1])).rows.length, 0);
+  eq("…y la suelta sólo quien la tomó", (await db.query(`delete from produccion.frameio_pendientes where conexion_id=$1 and recurso_id=$2 and tomado_at=$3::timestamptz returning 1`, [con, P1, marca])).rows.length, 1);
+  const candado = async () => (await db.query(`update produccion.frameio_conexiones set drenando_hasta = now() + interval '1 minute' where id=$1 and (drenando_hasta is null or drenando_hasta < now()) returning 1`, [con])).rows.length;
+  eq("el candado de la fila lo toma uno", await candado(), 1);
+  eq("…y el segundo espera", await candado(), 0);
+  await db.query(`insert into produccion.frameio_pendientes (conexion_id, recurso_id, tipo_recurso) values ($1,$2,'comment')`, [con, P1]);
 
   await db.query(`insert into produccion.frameio_webhooks (id, conexion_id, workspace_id, secreto_cifrado) values ('w1',$1,'ws1','v1:a:b:c')`, [con]);
   const st = await scalar(`insert into produccion.frameio_estados (client_id, redirect_uri) values ($1,'https://greenlight.runna.agency/api/frameio/callback') returning id`, [cli]);
@@ -4906,8 +4923,10 @@ console.log("\n▶ 0121 — Frame.io");
      Number(await scalar(`select round(extract(epoch from (expira_at - created_at)) / 60) from produccion.frameio_estados where id=$1`, [st])) === 10);
 
   await db.query(`delete from produccion.frameio_conexiones where id=$1`, [con]);
-  eq("desconectar borra archivos, eventos y webhooks", Number(await scalar(
-    `select (select count(*) from produccion.frameio_archivos) + (select count(*) from produccion.frameio_eventos) + (select count(*) from produccion.frameio_webhooks)`)), 0);
+  eq("desconectar borra archivos, webhooks y la fila de espera", Number(await scalar(
+    `select (select count(*) from produccion.frameio_archivos) + (select count(*) from produccion.frameio_webhooks) + (select count(*) from produccion.frameio_pendientes)`)), 0);
+  eq("…pero la bitácora del cliente se queda (score de Diseño)", Number(await scalar(`select count(*) from produccion.frameio_eventos where client_id=$1 and conexion_id is null`, [cli])), 3);
+  await db.query(`delete from produccion.frameio_eventos where client_id=$1`, [cli]);
   ok("borrar la tarea deja el archivo sin enlace (no lo borra)",
      /on delete set null/i.test(await scalar(`select pg_get_constraintdef(oid) from pg_constraint where conname like 'frameio_archivos_idea_id%'`)));
   await db.query(`delete from produccion.frameio_estados where client_id=$1`, [cli]);

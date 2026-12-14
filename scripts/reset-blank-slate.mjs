@@ -109,7 +109,7 @@ const DELETE = new Set([
   "asignaciones_produccion",      // quién de Producción lleva cada idea (0104)
   "asignaciones_diseno",          // quién de Diseño lleva cada idea (0119)
   "fechas_clave",                 // fechas clave de cada paquete (0118): trabajo, se van con los paquetes
-  "frameio_archivos", "frameio_eventos", // lo leído de Frame.io de cada pieza y su bitácora (0121): se van con las tareas
+  "frameio_archivos", "frameio_eventos", "frameio_pendientes", // lo leído de Frame.io de cada pieza, su bitácora y su fila de espera (0121): se van con las tareas
   "track_members", "profiles",
 ]);
 

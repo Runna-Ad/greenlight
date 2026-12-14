@@ -3,13 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Film, Plus, RefreshCw, Trash2, Unplug, XCircle } from "lucide-react";
+import { CheckCircle2, Film, LogIn, Plus, RefreshCw, Trash2, Unplug, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   camposFrameio, desconectarFrameio, estadoFrameio, guardarReglasFrameio, iniciarFrameio, revisarFrameioAhora,
   type CampoFrameio, type ConexionFrameioFila, type EstadoFrameio,
 } from "@/app/(app)/admin/frameio-actions";
-import type { ReglaFrameio } from "@/lib/frameio";
+import { MENSAJES_FRAMEIO, type ReglaFrameio } from "@/lib/frameio";
 import type { EtapaDiseno } from "@/lib/diseno";
 
 const fecha = (iso: string | null) =>
@@ -37,33 +37,38 @@ export function FrameioIntegracionCard() {
   const [abierta, setAbierta] = useState<string | null>(null);
   const [pend, start] = useTransition();
 
-  const cargar = async () => {
-    try {
-      const r = await estadoFrameio();
-      if (r.ok) { setDatos(r.datos); setError(null); } else setError(r.error);
-    } catch { setError("No se pudo leer la conexión con Frame.io."); }
+  const aplicar = (r: Awaited<ReturnType<typeof estadoFrameio>>) => {
+    if (!r.ok) { setError(r.error); return; }
+    setDatos(r.datos); setError(null);
+    // El cliente elegido ya se conectó (o se dio de baja): se limpia la elección.
+    setCliente((c) => (c && r.datos.clientes.some((x) => x.id === c) && !r.datos.conexiones.some((x) => x.clienteId === c) ? c : ""));
   };
+  const cargar = async () => {
+    try { aplicar(await estadoFrameio()); } catch { setError("No se pudo leer la conexión con Frame.io."); }
+  };
+  // El regreso de Adobe es una carga nueva de la página: esta lectura ya trae la conexión guardada.
   useEffect(() => {
     let vivo = true;
     estadoFrameio()
-      .then((r) => { if (vivo) { if (r.ok) setDatos(r.datos); else setError(r.error); } })
+      .then((r) => { if (vivo) aplicar(r); })
       .catch(() => { if (vivo) setError("No se pudo leer la conexión con Frame.io."); });
     return () => { vivo = false; };
   }, []);
 
-  // El regreso de Adobe llega con ?frameio=ok|error&msg=…: se avisa una vez y se limpia la URL.
+  // El regreso de Adobe llega con ?frameio=<código>: se avisa una vez con el texto FIJO de ese
+  // código y se limpia la URL.
   useEffect(() => {
-    const est = params.get("frameio");
-    if (!est) return;
-    const msg = params.get("msg") ?? "";
-    if (est === "ok") toast.success(msg || "Frame.io conectado."); else toast.error(msg || "No se pudo conectar Frame.io.");
+    const codigo = params.get("frameio");
+    if (!codigo) return;
+    const m = MENSAJES_FRAMEIO[codigo] ?? MENSAJES_FRAMEIO.error;
+    if (m.ok) toast.success(m.texto); else toast.error(m.texto);
     router.replace("/admin?tab=integraciones", { scroll: false });
   }, [params, router]);
 
-  const conectar = () =>
+  const conectar = (clienteId: string) =>
     start(async () => {
       try {
-        const r = await iniciarFrameio(cliente);
+        const r = await iniciarFrameio(clienteId);
         if (!r.ok) { toast.error(r.error); return; }
         window.location.assign(r.url);
       } catch { toast.error("No se pudo empezar. Revisa tu conexión."); }
@@ -74,13 +79,13 @@ export function FrameioIntegracionCard() {
       try {
         const r = await revisarFrameioAhora(c.clienteId);
         if (!r.ok) { toast.error(r.error); return; }
-        toast.success(`Frame.io revisado: ${r.guardados} pieza${r.guardados === 1 ? "" : "s"} al día${r.movidos ? `, ${r.movidos} tarjeta${r.movidos === 1 ? "" : "s"} movida${r.movidos === 1 ? "" : "s"}` : ""}.`);
+        toast.success("Revisando Frame.io. Tarda unos minutos: recarga para ver «revisado» al día.");
       } catch { toast.error("No se pudo revisar. Revisa tu conexión."); }
       await cargar();
     });
 
   const quitar = (c: ConexionFrameioFila) => {
-    if (!window.confirm(`¿Desconectar Frame.io de ${c.cliente}? Greenlight deja de leerlo y se borra lo que se había guardado de sus piezas.`)) return;
+    if (!window.confirm(`¿Desconectar Frame.io de ${c.cliente}? Greenlight deja de leerlo y se borra lo que se había guardado de sus piezas (la bitácora de avisos se queda).`)) return;
     start(async () => {
       try {
         const r = await desconectarFrameio(c.clienteId);
@@ -127,6 +132,10 @@ export function FrameioIntegracionCard() {
                       <Button size="sm" variant="ghost" disabled={pend} onClick={() => revisar(c)}>
                         <RefreshCw className="size-3.5" /> Revisar ahora
                       </Button>
+                      <Button size="sm" variant="ghost" disabled={pend || !datos.configurado} onClick={() => conectar(c.clienteId)}
+                        title="Entra otra vez con la misma cuenta de Frame.io si el login guardado dejó de servir">
+                        <LogIn className="size-3.5" /> Volver a entrar
+                      </Button>
                       <Button size="sm" variant="ghost" disabled={pend} onClick={() => quitar(c)}>
                         <Unplug className="size-3.5" /> Desconectar
                       </Button>
@@ -151,7 +160,7 @@ export function FrameioIntegracionCard() {
                   <option value="">Elige el cliente…</option>
                   {sinConexion.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                <Button size="sm" onClick={conectar} disabled={!cliente || pend}>Conectar Frame.io</Button>
+                <Button size="sm" onClick={() => conectar(cliente)} disabled={!cliente || pend}>Conectar Frame.io</Button>
                 <p className="w-full text-xs text-muted-foreground">
                   Te lleva al login de Adobe: entra con la cuenta dueña del Frame.io del cliente y da permiso.
                 </p>
