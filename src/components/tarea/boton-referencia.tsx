@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Pencil, Check, BookOpenCheck, EyeOff, Info } from "lucide-react";
+import { ExternalLink, Pencil, Check } from "lucide-react";
 
 import { parseReferencias, type TrendSegmento } from "@/lib/referencia";
-import { clasificarReferencia, etiquetaLectura, type Lectura } from "@/lib/referencia-lectura-url";
 import { CampoIntake } from "./campo-intake";
 
 type RefLink = Extract<TrendSegmento, { tipo: "ref" }>;
@@ -14,20 +13,17 @@ type RefLink = Extract<TrendSegmento, { tipo: "ref" }>;
  * equipo le puso en el sheet ("Imagen 1", "Video para Imagen"); abre en otra pestaña.
  * La agencia edita las ligas con el lápiz (que revela el textarea crudo — lo que se
  * guarda en `ideas.trend`). El cliente y la vista de lectura sólo ven la lista.
+ * Sin la nota de qué pudo leer H.Ü.E de cada liga (Pedro 2026-12-14: «sólo ocupa
+ * espacio»); H.Ü.E las sigue leyendo al guardar y al escribir el guion.
  */
 export function BotonReferencia({
   ideaId,
   valorInicial,
-  lecturas,
   soloLectura,
   compacto,
 }: {
   ideaId: string;
   valorInicial: string | null;
-  /** Lo que H.Ü.E pudo leer de cada liga (caché, 0064). La página SÓLO la pasa al equipo:
-   *  `undefined` = no eres equipo → el badge no se construye (el cliente no ve la cocina;
-   *  `soloLectura` NO sirve de gate: una tarea abierta no es de sólo lectura para el cliente). */
-  lecturas?: Lectura[];
   soloLectura?: boolean;
   /** En un renglón de pastillas (plan de rodaje): las ligas en línea, sin encabezado. */
   compacto?: boolean;
@@ -105,49 +101,16 @@ export function BotonReferencia({
       {refs.length === 0 ? (
         <p className="text-xs text-muted-foreground">Sin referencias.</p>
       ) : (
-        (() => {
-          // Qué pudo leer H.Ü.E (0064): sólo para el equipo — `lecturas` sólo llega si lo eres.
-          const notas = lecturas === undefined ? null : refs.map((r) => notaLectura(r.url, lecturas));
-          // La misma nota bajo cada liga sólo amontona: si todas dicen lo mismo, va una vez.
-          const unaSola = notas && notas.length > 1 && notas.every((x) => x.key === notas[0].key);
-          return (
-            <>
-              <ul className="space-y-1">
-                {refs.map((r, i) => (
-                  <li key={`${i}-${r.url}`} className="min-w-0">
-                    <LigaReferencia r={r} />
-                    {notas && !unaSola && <div className="pl-5">{notas[i].nodo}</div>}
-                  </li>
-                ))}
-              </ul>
-              {unaSola && notas && <div className="mt-1">{notas[0].nodo}</div>}
-            </>
-          );
-        })()
+        <ul className="space-y-1">
+          {refs.map((r, i) => (
+            <li key={`${i}-${r.url}`} className="min-w-0">
+              <LigaReferencia r={r} />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
-}
-
-/** La nota de H.Ü.E de una liga; `key` = tono + texto, para saber si todas dicen lo mismo. */
-function notaLectura(url: string, lecturas: Lectura[]): { key: string; nodo: React.ReactNode } {
-  const c = clasificarReferencia(url);
-  const l = lecturas.find((x) => x.url === c.canonica) ?? null;
-  const e = etiquetaLectura(l, c.tipo);
-  const Icono = e.tono === "ok" ? BookOpenCheck : e.tono === "aviso" ? EyeOff : Info;
-  return {
-    key: `${e.tono}|${e.texto}`,
-    nodo: (
-      <span
-        className={`flex items-start gap-1 text-[11px] leading-snug ${
-          e.tono === "ok" ? "text-emerald-700 dark:text-emerald-400" : e.tono === "aviso" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
-        }`}
-      >
-        <Icono className="mt-0.5 size-3 shrink-0" aria-hidden />
-        {e.texto}
-      </span>
-    ),
-  };
 }
 
 /** Una referencia: su nombre del sheet ("Imagen 1") es la liga; abre en otra pestaña. */
