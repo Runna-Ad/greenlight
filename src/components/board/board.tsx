@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, X, GripVertical, Users, Crown, Check, AlertTriangle } from "lucide-react";
+import { Plus, GripVertical, Users, Crown, Check, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -39,7 +39,8 @@ import {
   puedeSerEspecialista,
   type ViewRole,
 } from "@/lib/roles";
-import { gruposFiltroBrief, pasaFiltroBrief, type GrupoFiltro } from "@/lib/filtro-tablero";
+import { gruposFiltroBrief, pasaFiltroBrief } from "@/lib/filtro-tablero";
+import { FilterBar, TODOS_FILTRO } from "./filtros-tablero";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Pill, type PillStatus } from "@/components/ui/pill";
@@ -117,7 +118,7 @@ export type Task = {
 
 export type BriefOption = { id: string; title: string | null; tab: string | null; brief_date: string | null; track: string | null };
 
-const ALL = "__todas__";
+const ALL = TODOS_FILTRO;
 
 // El tablero re-etiqueta y re-colorea las columnas del ciclo cliente (propio del board,
 // sin tocar STATUS_LABEL/STATUS_TOKEN globales que usan otras vistas): interno
@@ -1015,111 +1016,4 @@ export function Radio({ activo }: { activo: boolean }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Filters
-// ─────────────────────────────────────────────────────────────
-function FilterBar(props: {
-  members: Member[];
-  grupos: GrupoFiltro[];
-  plataformas: string[];
-  marcas: string[];
-  fPersona: string;
-  fBrief: string;
-  fPlataforma: string;
-  fMarca: string;
-  setFPersona: (v: string) => void;
-  setFBrief: (v: string) => void;
-  setFPlataforma: (v: string) => void;
-  setFMarca: (v: string) => void;
-  onClear?: () => void;
-  showing: number;
-  total: number;
-}) {
-  const sel =
-    "h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30";
-
-  return (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <select
-        className={sel}
-        value={props.fPersona}
-        onChange={(e) => props.setFPersona(e.target.value)}
-        aria-label="Filtrar por persona"
-      >
-        <option value={ALL}>Todas las personas</option>
-        {props.members.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name} · {m.track}
-          </option>
-        ))}
-      </select>
-
-      <select
-        className={sel}
-        value={props.fBrief}
-        onChange={(e) => props.setFBrief(e.target.value)}
-        aria-label="Filtrar por brief o paquete"
-      >
-        <option value={ALL}>Todos los briefs</option>
-        {props.grupos.map((g) =>
-          g.paquetes.length ? (
-            <optgroup key={g.valor} label={g.etiqueta}>
-              <option value={g.valor}>Todo el {g.etiqueta}</option>
-              {g.paquetes.map((p) => (
-                <option key={p.valor} value={p.valor}>
-                  {p.nombre}
-                </option>
-              ))}
-            </optgroup>
-          ) : (
-            <option key={g.valor} value={g.valor}>
-              {g.etiqueta}
-            </option>
-          ),
-        )}
-      </select>
-
-      <select
-        className={sel}
-        value={props.fPlataforma}
-        onChange={(e) => props.setFPlataforma(e.target.value)}
-        aria-label="Filtrar por plataforma"
-      >
-        <option value={ALL}>Todas las plataformas</option>
-        {props.plataformas.map((p) => (
-          <option key={p} value={p}>
-            {p}
-          </option>
-        ))}
-      </select>
-
-      {props.marcas.length > 0 && (
-        <select
-          className={sel}
-          value={props.fMarca}
-          onChange={(e) => props.setFMarca(e.target.value)}
-          aria-label="Filtrar por marca"
-        >
-          <option value={ALL}>Todas las marcas</option>
-          {props.marcas.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {props.onClear && (
-        <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={props.onClear}>
-          <X className="size-3" /> Limpiar
-        </Button>
-      )}
-
-      <span className="ml-auto text-xs text-muted-foreground">
-        {props.showing === props.total
-          ? `${props.total} tarea${props.total === 1 ? "" : "s"}`
-          : `${props.showing} de ${props.total} tareas`}
-      </span>
-    </div>
-  );
-}
+// La barra de filtros vive en filtros-tablero.tsx: la misma en los tres tableros.

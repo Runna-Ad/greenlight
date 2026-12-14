@@ -25,13 +25,15 @@ import type { DatosDiseno, TareaDiseno } from "@/lib/tablero-diseno-data";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pill } from "@/components/ui/pill";
 import { EquipoPorArea } from "@/components/ui/equipo-por-area";
-import { gruposDe } from "@/lib/equipo-por-area";
+import { gruposDe, personasDeGrupos } from "@/lib/equipo-por-area";
 import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
 import { camposDelTablero } from "@/lib/fechas-clave";
 import { PickerArea } from "./tablero-produccion";
+import { useFiltrosTablero } from "./filtros-tablero";
 import { CabeceraTarjeta, DatosTarjeta, EsDidiCtx, RevisaTarjeta, RevisorCtx } from "./tarjeta-partes";
 
-const TODOS = "__todos__";
+/** Todos los de la tarjeta, de todas las áreas (para el filtro de persona). */
+const personasDeTarjeta = (t: TareaDiseno) => personasDeGrupos(gruposDe(t.filasArea));
 const LABEL = new Map(COLUMNAS_DISENO.map((c) => [c.id, c.label]));
 
 type Ctx = {
@@ -51,7 +53,6 @@ const destinosDe = (t: TareaDiseno, c: Pick<Ctx, "datos" | "soyId">) =>
 export function TableroDiseno({ cliente, datos, soyId }: { cliente: string; datos: DatosDiseno; soyId: string | null }) {
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
-  const [brief, setBrief] = useState(TODOS);
   // Columna local: la tarjeta cambia al soltarla, antes de que conteste el servidor.
   const [movidas, setMovidas] = useState<Map<string, ColumnaDiseno>>(new Map());
   const [arrastrando, setArrastrando] = useState<TareaDiseno | null>(null);
@@ -65,13 +66,8 @@ export function TableroDiseno({ cliente, datos, soyId }: { cliente: string; dato
     [datos.tareas, movidas],
   );
 
-  const briefs = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const t of tareas) if (!m.has(t.brief_id)) m.set(t.brief_id, t.brief_title ?? "Sin título");
-    return [...m.entries()];
-  }, [tareas]);
-  const briefActivo = briefs.some(([id]) => id === brief) ? brief : TODOS;
-  const visibles = briefActivo === TODOS ? tareas : tareas.filter((t) => t.brief_id === briefActivo);
+  // Los mismos 4 filtros que Creativo (persona · brief/paquete · plataforma · marca).
+  const { visibles, barra } = useFiltrosTablero(tareas, datos.briefs, personasDeTarjeta);
   const porColumna = useMemo(() => {
     const m = new Map<ColumnaDiseno, TareaDiseno[]>(COLUMNAS_DISENO.map((c) => [c.id, []]));
     for (const t of visibles) m.get(t.columna)?.push(t);
@@ -151,26 +147,7 @@ export function TableroDiseno({ cliente, datos, soyId }: { cliente: string; dato
     <EsDidiCtx.Provider value={datos.esDidi}>
     <RevisorCtx.Provider value={datos.revisor}>
     <div className={pendiente ? "cursor-progress" : undefined}>
-      {briefs.length > 1 && (
-        <div className="mb-3 flex items-center gap-2">
-          <label htmlFor="filtro-brief-diseno" className="text-xs text-muted-foreground">
-            Brief
-          </label>
-          <select
-            id="filtro-brief-diseno"
-            value={briefActivo}
-            onChange={(e) => setBrief(e.target.value)}
-            className="h-8 rounded-md border border-border bg-card px-2 text-xs"
-          >
-            <option value={TODOS}>Todos</option>
-            {briefs.map(([id, titulo]) => (
-              <option key={id} value={id}>
-                {titulo}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      {barra}
 
       {/* id fijo: sin él dnd-kit numera su descripción accesible distinto en servidor y navegador. */}
       <DndContext id="tablero-diseno" sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setArrastrando(null)}>

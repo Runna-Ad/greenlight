@@ -8,6 +8,7 @@ import { filasDeTareas } from "./equipo-por-area-data";
 import { datosDeTarjeta, SIN_REVISOR } from "./tarjeta-data";
 import type { PersonaCliente } from "./revisor-cliente";
 import type { RevisorUi } from "@/components/board/tarjeta-partes";
+import type { PestanaFiltro } from "./filtro-tablero";
 import {
   columnaDiseno,
   enProduccion,
@@ -52,6 +53,8 @@ export type DatosDiseno = {
   /** Lo mismo que el tablero de Creativo pasa a sus tarjetas (tarjeta-partes). */
   revisor: RevisorUi;
   esDidi: boolean;
+  /** Pestañas del cliente para el filtro «Brief / paquete» (igual que Creativo). */
+  briefs: PestanaFiltro[];
 };
 
 const LOTE = 100;
@@ -102,7 +105,7 @@ export async function cargarTableroDiseno(
   // regresar; Admin Jr (0113) no.
   const veTodas = mandaEnDiseno(yo);
   const manda = veTodas && !yo.soloLectura;
-  const vacio: DatosDiseno = { tareas: [], miembros: manda ? [] : null, manda, marcaColor: null, revisor: SIN_REVISOR, esDidi: true };
+  const vacio: DatosDiseno = { tareas: [], miembros: manda ? [] : null, manda, marcaColor: null, revisor: SIN_REVISOR, esDidi: true, briefs: [] };
 
   const { data: client } = await db
     .from("clients")
@@ -165,7 +168,7 @@ export async function cargarTableroDiseno(
   }
 
   const visibles = tareas.map((t) => t.id);
-  const [paq, filas, { revisores, revisor, esDidi }] = await Promise.all([
+  const [paq, filas, { revisores, revisor, esDidi, briefs }] = await Promise.all([
     paquetesDeTareas(visibles),
     filasDeTareas(visibles),
     datosDeTarjeta(db, visibles, client.id, yo),
@@ -185,7 +188,7 @@ export async function cargarTableroDiseno(
       .filter((m) => m.puedeLead || m.puedeEspecialista);
   }
 
-  return { tareas, miembros, manda, marcaColor: client.brand_color, revisor, esDidi };
+  return { tareas, miembros, manda, marcaColor: client.brand_color, revisor, esDidi, briefs };
 }
 
 export type MiTarjetaDiseno = {

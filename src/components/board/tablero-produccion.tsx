@@ -24,27 +24,20 @@ import { EquipoPorArea } from "@/components/ui/equipo-por-area";
 import { agruparPorArea, gruposDe, personasDeGrupos, type FilaAsignacion, type FilasTarea } from "@/lib/equipo-por-area";
 import { Radio } from "./board";
 import { FechasDeTarjeta } from "@/components/fecha-clave-chip";
+import { useFiltrosTablero } from "./filtros-tablero";
 import { CabeceraTarjeta, DatosTarjeta, EsDidiCtx, RevisaTarjeta, RevisorCtx } from "./tarjeta-partes";
 import { camposDelTablero } from "@/lib/fechas-clave";
 
-const TODOS = "__todos__";
+/** Todos los de la tarjeta, de todas las áreas (para el filtro de persona). */
+const personasDeTarjeta = (t: { filasArea: FilasTarea }) => personasDeGrupos(gruposDe(t.filasArea));
 
 /** Tablero de Producción (0104). Sin arrastrar: cada paso es un botón (Pedro, P5), así nadie
  *  mueve una tarjeta por accidente y el servidor vuelve a revisar cada clic. */
 export function TableroProduccion({ cliente, datos, soyId }: { cliente: string; datos: DatosProduccion; soyId: string | null }) {
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
-  const [brief, setBrief] = useState(TODOS);
-
-  const briefs = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const t of datos.tareas) if (!m.has(t.brief_id)) m.set(t.brief_id, t.brief_title ?? "Sin título");
-    return [...m.entries()];
-  }, [datos.tareas]);
-
-  // Si el brief elegido ya no tiene tarjetas, el filtro vuelve solo a «Todos».
-  const briefActivo = briefs.some(([id]) => id === brief) ? brief : TODOS;
-  const visibles = briefActivo === TODOS ? datos.tareas : datos.tareas.filter((t) => t.brief_id === briefActivo);
+  // Los mismos 4 filtros que Creativo (persona · brief/paquete · plataforma · marca).
+  const { visibles, barra } = useFiltrosTablero(datos.tareas, datos.briefs, personasDeTarjeta);
   const porColumna = useMemo(() => {
     const m = new Map<ColumnaProduccion, TareaProduccion[]>(COLUMNAS_PRODUCCION.map((c) => [c.id, []]));
     for (const t of visibles) m.get(t.columna)?.push(t);
@@ -82,26 +75,7 @@ export function TableroProduccion({ cliente, datos, soyId }: { cliente: string; 
     <EsDidiCtx.Provider value={datos.esDidi}>
     <RevisorCtx.Provider value={datos.revisor}>
     <div className={pendiente ? "cursor-progress" : undefined}>
-      {briefs.length > 1 && (
-        <div className="mb-3 flex items-center gap-2">
-          <label htmlFor="filtro-brief-prod" className="text-xs text-muted-foreground">
-            Brief
-          </label>
-          <select
-            id="filtro-brief-prod"
-            value={briefActivo}
-            onChange={(e) => setBrief(e.target.value)}
-            className="h-8 rounded-md border border-border bg-card px-2 text-xs"
-          >
-            <option value={TODOS}>Todos</option>
-            {briefs.map(([id, titulo]) => (
-              <option key={id} value={id}>
-                {titulo}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      {barra}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:overflow-x-auto lg:pb-2">
         {COLUMNAS_PRODUCCION.map((col) => (
