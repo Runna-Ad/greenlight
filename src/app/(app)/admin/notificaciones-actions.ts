@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { dominioDeEstaPeticion } from "@/lib/dominios-app";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
@@ -233,16 +233,6 @@ export async function estadoSlackIntegracion(): Promise<{ ok: true; datos: Slack
   };
 }
 
-/** Dominios desde los que se puede crear una liga (su regreso tiene que estar en la app de Slack). */
-function dominiosPermitidos(): Set<string> {
-  const s = new Set<string>();
-  for (const v of [process.env.APP_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]) {
-    if (!v?.trim()) continue;
-    try { s.add(new URL(v.includes("://") ? v : `https://${v}`).host); } catch { /* valor raro: se ignora */ }
-  }
-  return s;
-}
-
 /** La liga «Add to Slack» para el admin de un cliente: sirve una vez y vence en 7 días. Crear
  *  una nueva cancela la anterior que no se usó. */
 export async function crearLigaSlack(clienteId: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
@@ -258,9 +248,8 @@ export async function crearLigaSlack(clienteId: string): Promise<{ ok: true; url
 
   // El regreso va al MISMO dominio desde donde se creó la liga (en vivo o preview), sólo si es
   // uno de los de Greenlight. Se guarda tal cual: Slack exige el mismo al canjear el código.
-  const h = await headers();
-  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0].trim();
-  if (!dominiosPermitidos().has(host)) return { ok: false, error: "Crea la liga desde el dominio de Greenlight." };
+  const host = await dominioDeEstaPeticion();
+  if (!host) return { ok: false, error: "Crea la liga desde el dominio de Greenlight." };
   const redirectUri = `https://${host}/api/slack/oauth`;
 
   await db.from("slack_instalaciones").update({ expira_at: new Date().toISOString() })

@@ -16,7 +16,8 @@ import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
 import { destinoRespuesta, equipoEscribioUltimo, clienteEscribioUltimo, bloqueoEnvioPieza, motivoBloqueoEnvio, ultimoVisibleDe } from "../src/lib/correcciones.ts";
 import { agruparCarga } from "../src/lib/workload.ts";
-import { esLinkFrameio } from "../src/lib/frameio.ts";
+import { esLinkFrameio, leerLinkFrameio, claveNombre, columnaDePieza, columnaDeTarea, movimientoPorCambio, camposDeMetadata, reglasValidas } from "../src/lib/frameio.ts";
+import { firmaFrameio, firmaValida } from "../src/lib/frameio-firma.ts";
 import { novedadDe, esNovedad, contarNovedades } from "../src/lib/archivo-novedad.ts";
 import { claveDePaquete, fechaDeDateSort, diaLocal, fechaDelBrief, entregaDePaquete, notaEntrega, conteoPaquete, piezasDeFila, textoPiezas, limpiarLinkDrive, limpiarLinkBrief } from "../src/lib/paquetes.ts";
 import { classifyTab, mapHeader } from "../src/lib/sheet-sync.ts";
@@ -2245,6 +2246,71 @@ console.log("\n▶ Paquetes — clave, fecha del brief, nota de entrega");
   eq("Frame.io: otro sitio no es Frame.io", esLinkFrameio("https://drive.google.com/x"), false);
   eq("Frame.io: un dominio que lo imita no cuenta", esLinkFrameio("https://frame.io.evil.com/x"), false);
   eq("Frame.io: texto suelto no es link", esLinkFrameio("frame.io/abc"), false);
+
+  // Paso 6 (2026-12-14): leer el link, enlazar por nombre y la columna que pide Frame.io.
+  {
+    const P = "1783f0ec-6b3b-43fc-846f-dbe5a352e142", C = "9f1044ad-e36c-4463-a99d-88388bd41859", A = "8fc88bc3-4a7e-4dc8-bba5-b4251a566965";
+    const J = (x) => JSON.stringify(x);
+    eq("link: carpeta", J(leerLinkFrameio(`https://next.frame.io/project/${P}/${C}`)), J({ tipo: "carpeta", proyectoId: P, id: C }));
+    eq("link: archivo (/view/)", J(leerLinkFrameio(`https://next.frame.io/project/${P}/view/${A}?x=1`)), J({ tipo: "archivo", proyectoId: P, id: A }));
+    eq("link: proyecto", J(leerLinkFrameio(`https://next.frame.io/project/${P}`)), J({ tipo: "proyecto", proyectoId: P }));
+    eq("link: share", leerLinkFrameio(`https://next.frame.io/share/${C}/view/${A}`)?.tipo, "share");
+    eq("link: f.io corto", J(leerLinkFrameio("https://f.io/AbC12")), J({ tipo: "corto", codigo: "AbC12" }));
+    eq("link: ids en minúsculas", leerLinkFrameio(`https://next.frame.io/project/${P.toUpperCase()}/${C}`)?.proyectoId, P);
+    eq("link: otro sitio = null", leerLinkFrameio(`https://drive.google.com/project/${P}`), null);
+    eq("link: ruta rara = null", leerLinkFrameio(`https://next.frame.io/project/${P}/no-es-id`), null);
+    eq("link: imitador = null", leerLinkFrameio(`https://frame.io.evil.com/project/${P}`), null);
+    eq("nombre: .png y minúsculas", claveNombre(" CMIPHONEMSI_4x5_STOCK_STATIC_IDEAA2_FB_V1_DEC26_RN.png "), "CMIPHONEMSI_4X5_STOCK_STATIC_IDEAA2_FB_V1_DEC26_RN");
+    eq("nombre: Greenlight = Frame.io", claveNombre("CMX_4X5_RN") === claveNombre("cmx_4x5_rn.mp4"), true);
+    eq("nombre: sin extensión se queda", claveNombre("CMX_15-30S_RN"), "CMX_15-30S_RN");
+
+    const R = [
+      { campo: "Fase del Proyecto", valor: "1.1- Master DiDi", columna: "masters" },
+      { campo: "Fase del Proyecto", valor: "2- Adaptaciones", columna: "adaptaciones" },
+      { campo: "Listo entrega FINAL", valor: true, columna: "hub" },
+    ];
+    eq("pieza: ninguna regla", columnaDePieza({ "Fase del Proyecto": "0- Interno" }, R), null);
+    eq("pieza: valor sin mayúsculas", columnaDePieza({ "Fase del Proyecto": "2- adaptaciones " }, R), "adaptaciones");
+    eq("pieza: la más avanzada gana", columnaDePieza({ "Fase del Proyecto": "1.1- Master DiDi", "Listo entrega FINAL": true }, R), "hub");
+    eq("pieza: switch apagado no cuenta", columnaDePieza({ "Listo entrega FINAL": false }, R), null);
+    eq("pieza: «true» en texto no es el switch", columnaDePieza({ "Listo entrega FINAL": "true" }, R), null);
+    eq("tarea: cualquier pieza (P2)", columnaDeTarea([{ "Fase del Proyecto": "1.1- Master DiDi" }, { "Listo entrega FINAL": true }], R), "hub");
+    eq("tarea: sin piezas = null", columnaDeTarea([], R), null);
+    eq("mover: cambió y pide otra", movimientoPorCambio("masters", "masters", "hub"), "hub");
+    eq("mover: regresa (P3, dos sentidos)", movimientoPorCambio("hub", "hub", "adaptaciones"), "adaptaciones");
+    eq("mover: no cambió lo que pide = no se mueve (no deshace «Mover a»)", movimientoPorCambio("hub", "masters", "masters"), null);
+    eq("mover: ya está ahí", movimientoPorCambio("hub", "adaptaciones", "hub"), null);
+    eq("mover: nada pide = no se mueve", movimientoPorCambio("hub", "hub", null), null);
+    eq("mover: en WiP nunca", movimientoPorCambio("wip", null, "hub"), null);
+    eq("mover: desde Greenlit sí", movimientoPorCambio("greenlit", null, "masters"), "masters");
+
+    const MD = [
+      { field_definition_name: "Fase del Proyecto", field_type: "select", value: [{ id: "x", display_name: "1.1- Master DiDi" }] },
+      { field_definition_name: "Listo entrega FINAL", field_type: "toggle", value: true },
+      { field_definition_name: "VoBo de DiDi", field_type: "select", value: null },
+      { field_definition_name: "# Slide", field_type: "number", value: 31 },
+      { field_definition_name: "Etiquetas", field_type: "select_multi", value: [{ display_name: "A" }, { display_name: "B" }] },
+      { field_definition_name: "", field_type: "select", value: [{ display_name: "sin nombre" }] },
+    ];
+    eq("metadata → campos", J(camposDeMetadata(MD)), J({ "Fase del Proyecto": "1.1- Master DiDi", "Listo entrega FINAL": true, "VoBo de DiDi": null, Etiquetas: "A · B" }));
+    eq("metadata: basura = {}", J(camposDeMetadata("x")), "{}");
+    eq("reglas: válidas pasan", reglasValidas(R).length, 3);
+    eq("reglas: columna rara fuera", reglasValidas([{ campo: "F", valor: "x", columna: "wip" }]).length, 0);
+    eq("reglas: sin campo fuera", reglasValidas([{ campo: " ", valor: "x", columna: "hub" }]).length, 0);
+    eq("reglas: número como valor fuera", reglasValidas([{ campo: "F", valor: 3, columna: "hub" }]).length, 0);
+    eq("reglas: no es lista = []", reglasValidas({ a: 1 }).length, 0);
+    eq("reglas: recorta espacios", reglasValidas([{ campo: " F ", valor: " x ", columna: "hub" }])[0].valor, "x");
+    eq("metadata → regla", columnaDePieza(camposDeMetadata(MD), R), "hub");
+
+    const ts = "1797282000", cuerpo = '{"type":"file.versioned"}';
+    const fir = firmaFrameio("s3cr3t", ts, cuerpo);
+    eq("firma: buena", firmaValida("s3cr3t", ts, cuerpo, fir, 1797282010), true);
+    eq("firma: otro secreto", firmaValida("otro", ts, cuerpo, fir, 1797282010), false);
+    eq("firma: cuerpo cambiado", firmaValida("s3cr3t", ts, cuerpo + " ", fir, 1797282010), false);
+    eq("firma: vieja (>5 min)", firmaValida("s3cr3t", ts, cuerpo, fir, 1797282000 + 301), false);
+    eq("firma: sin encabezados", firmaValida("s3cr3t", null, cuerpo, null, 1797282010), false);
+    eq("firma: formato v0=hex", /^v0=[0-9a-f]{64}$/.test(fir), true);
+  }
 
   const antes = entregaDePaquete([G("2026-11-17T18:00:00Z"), G("2026-11-18T18:00:00Z")], "2026-11-20");
   eq("entregado = la ÚLTIMA tarea", antes.entregadoEl, "2026-11-18");

@@ -82,7 +82,8 @@ const KEEP = new Set([
   "divisiones", "cliente_ajustes", "cliente_equipo", "cliente_tamanos",
   "notif_canales",            // qué canal (correo/Slack) recibe cada aviso (0098)
   "slack_conexiones", "slack_instalaciones", // Slack de cada cliente (0098)
-  "talentos",                 // Pool de Talentos (0103): personas reales, no tareas
+  "frameio_conexiones", "frameio_webhooks", "frameio_estados", // Frame.io de cada cliente (0121): conexión, no trabajo
+  "talentos",                // Pool de Talentos (0103): personas reales, no tareas
 ]);
 
 // Ordered children→parents is computed automatically from the FK graph; this is
@@ -108,6 +109,7 @@ const DELETE = new Set([
   "asignaciones_produccion",      // quién de Producción lleva cada idea (0104)
   "asignaciones_diseno",          // quién de Diseño lleva cada idea (0119)
   "fechas_clave",                 // fechas clave de cada paquete (0118): trabajo, se van con los paquetes
+  "frameio_archivos", "frameio_eventos", // lo leído de Frame.io de cada pieza y su bitácora (0121): se van con las tareas
   "track_members", "profiles",
 ]);
 

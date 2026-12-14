@@ -17,7 +17,10 @@ const DB_SCHEMA = process.env.NEXT_PUBLIC_DB_SCHEMA ?? "produccion";
 // /api/notion/sync igual: el reloj de Notion (0094) llega sin sesión y exige CRON_SECRET.
 // /api/slack/oauth: regreso de «Add to Slack»; lo abre el admin del CLIENTE (sin cuenta en
 // Greenlight). Lo protege el state de un solo uso que sólo un admin de Runna puede crear.
-const PUBLIC_PATHS = ["/login", "/portal/login", "/auth/callback", "/auth/confirm", "/robots.txt", "/api/avisos/enviar", "/api/prisma/vigia", "/api/notion/sync", "/api/slack/oauth"];
+// /api/frameio/webhook: lo llama Frame.io (sin sesión); sólo acepta avisos con firma HMAC válida.
+// /api/frameio/revisar: el reloj de cada hora (0121), sin sesión, exige CRON_SECRET.
+// (El regreso del login de Frame.io, /api/frameio/callback, SÍ pide sesión: lo abre un admin.)
+const PUBLIC_PATHS = ["/login", "/portal/login", "/auth/callback", "/auth/confirm", "/robots.txt", "/api/avisos/enviar", "/api/prisma/vigia", "/api/notion/sync", "/api/slack/oauth", "/api/frameio/webhook", "/api/frameio/revisar"];
 
 // Refreshes the Supabase session cookie on every request and gates auth.
 export async function updateSession(request: NextRequest) {

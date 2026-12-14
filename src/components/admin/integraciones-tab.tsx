@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { Suspense, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import type { IntegracionesEstado } from "@/lib/admin-tipos";
 import { sincronizarLegales, buscarCifrasViejas, type TareaConCifrasViejas } from "@/app/(app)/admin/legales-actions";
 import { SlackIntegracionCard } from "@/components/admin/slack-integracion";
+import { FrameioIntegracionCard } from "@/components/admin/frameio-integracion";
 
 function fecha(iso: string | null): string {
   if (!iso) return "nunca";
@@ -50,6 +51,9 @@ export function IntegracionesTab({ estado }: { estado: IntegracionesEstado }) {
   return (
     <div className="space-y-4">
       <SlackIntegracionCard />
+      <Suspense fallback={null}>
+        <FrameioIntegracionCard />
+      </Suspense>
 
       {/* Google Sheets */}
       <section className="gl-card rounded-xl border border-border bg-card p-4">

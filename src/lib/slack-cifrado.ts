@@ -4,6 +4,7 @@
 // la tabla no sirve para mandar mensajes a nombre de nadie. El team id va como dato
 // autenticado (AAD): un cifrado copiado a la fila de OTRO espacio no se descifra.
 // Puro (recibe la llave): se prueba en node sin servidor.
+// También lo usa Frame.io (0121) con SU llave, FRAMEIO_TOKEN_KEY, y la cuenta como AAD.
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
@@ -16,7 +17,7 @@ export function llaveValida(llaveB64: string | null | undefined): boolean {
 }
 
 function llaveDe(llaveB64: string): Buffer {
-  if (!llaveValida(llaveB64)) throw new Error("SLACK_TOKEN_KEY debe ser 32 bytes en base64 (openssl rand -base64 32).");
+  if (!llaveValida(llaveB64)) throw new Error("La llave de cifrado (SLACK_TOKEN_KEY o FRAMEIO_TOKEN_KEY) debe ser 32 bytes en base64 (openssl rand -base64 32).");
   return Buffer.from(llaveB64.trim(), "base64");
 }
 
