@@ -117,12 +117,14 @@ export function DatosTarjeta({ t }: { t: TareaTarjeta }) {
 }
 
 /** «Revisa:» el revisor del cliente. Se ve si hay uno (aunque lo haya puesto el cliente) y,
- *  para admin/master, cuando lo pueden cambiar aunque falte. Misma regla en los tres tableros. */
-export function RevisaTarjeta({ t, dragging }: { t: TareaTarjeta; dragging?: boolean }) {
+ *  para admin/master, cuando lo pueden cambiar aunque falte. Misma regla en los tres tableros.
+ *  `soloVer`: la tarjeta está en WiP de Producción o Diseño (la tarea aún es de Creativo): se lee
+ *  pero no se cambia desde ahí (Pedro 2026-12-14). */
+export function RevisaTarjeta({ t, dragging, soloVer }: { t: TareaTarjeta; dragging?: boolean; soloVer?: boolean }) {
   const ui = useContext(RevisorCtx);
   const revisor = t.revisorCliente ?? null;
-  const editable = ui.editable && equipoPuedeCambiar(ui.role, t.status);
-  const alerta = ui.editable && faltaRevisor(t.status, !!revisor);
+  const editable = !soloVer && ui.editable && equipoPuedeCambiar(ui.role, t.status);
+  const alerta = editable && faltaRevisor(t.status, !!revisor);
   if (!revisor && !editable) return null;
   return (
     <div className="relative z-10 mt-2 flex min-w-0 items-center gap-1">

@@ -309,7 +309,8 @@ function Cuerpo({
         </p>
       )}
       <DatosTarjeta t={t} />
-      <RevisaTarjeta t={t} dragging={flotando} />
+      {/* En WiP la tarjeta sólo se lee (se abre y se asigna, nada más). */}
+      <RevisaTarjeta t={t} dragging={flotando} soloVer={enWip} />
 
       {t.frameio && !enWip && (
         <a

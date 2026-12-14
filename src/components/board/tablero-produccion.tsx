@@ -223,7 +223,8 @@ function Tarjeta({
         </p>
       )}
       <DatosTarjeta t={t} />
-      <RevisaTarjeta t={t} />
+      {/* En WiP Creativo la tarjeta sólo se lee (se abre y se asigna, nada más). */}
+      <RevisaTarjeta t={t} soloVer={enCreativo} />
 
       {t.plan && (
         <div className="mt-1.5 flex flex-wrap gap-1">
