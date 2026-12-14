@@ -1,5 +1,11 @@
 # Greenlight · by Rünna — Build Todo
 
+## ✅ 2026-12-14 — Referencias con nombre («Imagen 1: liga») — EN VIVO (main e795250, dpl_6Z1tBQwx47EVgiTEbT6AfzourYdt; ROLLBACK dpl_1Xz5ABiS8vRej73tWBuYhQWTLY4X = main c73c095) (rama `fix/referencias-etiquetas`, worktree ../greenlight-referencias, sin migración)
+Pedro: «some tasks have several references links and they are not being pulled. it shows empty». La sync SÍ traía las ligas (staged_rows + ideas.trend completas); `parseReferencias` sólo contaba un renglón que era SÓLO la liga, y DiDi escribe «Referencia 1: liga / Imagen 1: liga». 3 tareas abiertas afectadas (CMCOMBOIPHONE ×2, SLIDEBARCREDITLINE3MSI). Fix: el texto antes de la liga es su nombre; la tarea enseña «Referencias» como lista corta de ligas con nombre (idea de Pedro: un botón por liga amontonaba); la nota de H.Ü.E va una vez si todas dicen lo mismo; hue-writer sin ligas repetidas. Revisor (sonnet): 1 serio (")" de la liga) + 3 menores, arreglados. npm test 0, build 0, tsc 0, eslint 0. Preview + vivo: CMCOMBOIPHONE = Referencia 1 · Imagen 1 · Imagen 2; la otra = Referencia 1 · Video para Imagen; SLIDEBAR = 2; APCORKBOARD (liga sola) igual; consola sin errores.
+- [x] «Ship it live» de Pedro 2026-12-14.
+- Sin revisar en pantalla: la vista compacta en Plan de Rodaje (no hay ningún plan creado todavía).
+- Visto en la hoja (no es bug): APREDFLAG, APHEATER, APCOLDWEATHER, APMAINTENANCEFEE tienen Referencias vacía en el sheet; el TikTok de APREDFLAG está en «Comentarios Leads».
+
 ## ✅ 2026-12-14 — Filtros en Producción y Diseño — EN VIVO (main ca9d783, dpl_EtPZ81c7B3UGpuhPE1PVz4amvZ8w; ROLLBACK dpl_ABiTEePzuAMfms1ib77viD1NU1jz = main 56754f2) (rama `feat/filtros-tableros`, worktree ../greenlight-filtros, sin migración)
 Pedro: «both produccion and design tableros are missing the filters». ca9d783: la barra de Creativo (persona · brief/paquete · plataforma · marca) pasa a src/components/board/filtros-tablero.tsx y la usan los tres; persona = todos los de la tarjeta (las 3 áreas); los loaders traen las pestañas del cliente (tarjeta-data.ts). npm test 0, build 0, tsc 0, eslint 0.
 - [x] Preview como Master: Diseño con 4 filtros (persona Galilea → 2 de 17; paquete LT Relatable → 6 de 17, las AP*; Limpiar vuelve a 17); Producción con los 4 (marca Préstamos → 4 de 11 = base: 4 Préstamos + 7 Card en video Real); consola sin errores.

@@ -3880,3 +3880,4 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - «Ship it»: main 1d4a0f1, dpl_CftMDPfofJcXEKm4v9ZQ6xDTZdJU; rollback dpl_GLLs4rN9p411Tz9ajjuAViLvtdJL. Revisado en vivo.
 - Siguiente: paso 6 Frame.io (bloqueado en Pedro).
 - Filtros (persona, brief/paquete, plataforma, marca) en Producción y Diseño: barra compartida filtros-tablero.tsx. «Ship it»: main ca9d783, dpl_EtPZ81c7B3UGpuhPE1PVz4amvZ8w; rollback dpl_ABiTEePzuAMfms1ib77viD1NU1jz. Revisado en vivo.
+- Referencias con nombre: «Imagen 1: liga» ya sale como liga; lista corta en la tarea. main e795250, dpl_6Z1tBQwx47EVgiTEbT6AfzourYdt; rollback dpl_1Xz5ABiS8vRej73tWBuYhQWTLY4X. Revisado en vivo.
