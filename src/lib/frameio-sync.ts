@@ -224,7 +224,12 @@ async function leerBase(con: ConexionFrameio, rec: Recurso): Promise<Base | null
     return leerPila(con, p.data.data, null);
   }
   const a = await fio<{ data?: Archivo }>(con, `${cta}/files/${encodeURIComponent(rec.id)}`);
-  if (!a.ok) { if (a.status === 404) return null; throw new Error(a.error); }
+  if (!a.ok) {
+    if (a.status !== 404) throw new Error(a.error);
+    // Un id guardado o un link puede ser de una PILA (las filas se guardan bajo la pila): se
+    // prueba como pila antes de darlo por borrado.
+    return leerBase(con, { id: rec.id, tipo: "version_stack" });
+  }
   const f = a.data?.data;
   if (!f?.id) return null;
   if (f.parent_id) {
@@ -502,12 +507,17 @@ type Hijo = { id: string; type?: string; name?: string };
 export type ResultadoRevision = { vistos: number; guardados: number; movidos: number; fallos: number; completa: boolean; error?: string };
 
 /**
- * Recorre las carpetas de todos los proyectos y refresca cada archivo que se enlaza por nombre o
- * link, o que ya teníamos. Corrige lo que un aviso perdido no trajo. Para en `hastaMs`: los que
- * no alcanzó van primero la siguiente vez (nuevos primero, luego los leídos hace más tiempo).
- * Sólo marca «revisado» si terminó sin fallas.
+ * La revisión (cada hora, «Revisar ahora» y al conectar). Opción 1 de Pedro (2026-12-15): NO
+ * recorre toda la cuenta de Frame.io (DiDi tiene miles de archivos viejos). Lee sólo:
+ *   1) las carpetas pegadas como link en tareas vivas (y hasta 3 subcarpetas abajo): ahí cada
+ *      archivo se enlaza por nombre con su pieza o, si el nombre no casa, con la tarea del link;
+ *   2) los archivos pegados como link;
+ *   3) los archivos que ya teníamos (para corregir lo que un aviso perdido no trajo).
+ * Los archivos NUEVOS fuera de esas carpetas se enlazan por nombre al llegar su aviso (en vivo).
+ * Para en `hastaMs`; nuevos primero, luego los leídos hace más tiempo. Sólo marca «revisado» si
+ * terminó sin fallas.
  */
-export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: number, tope = 20_000): Promise<ResultadoRevision> {
+export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: number, tope = 5000): Promise<ResultadoRevision> {
   const enl = await enlazador(db, con.client_id, true);
   const conocidos = new Map<string, string>();
   for (let desde = 0; desde < 50_000; desde += 1000) {
@@ -530,48 +540,39 @@ export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: num
     return r;
   };
 
-  const ws = await fioTodo<{ id: string }>(con, `/v4/accounts/${con.cuenta_id}/workspaces`);
-  if (!ws.ok) return fin({ vistos: 0, guardados: 0, movidos: 0, fallos: 1, completa: false, error: ws.error });
-  const carpetas: { id: string; ruta: string[] }[] = [];
-  for (const w of ws.items) {
-    const ps = await fioTodo<{ id: string; root_folder_id?: string }>(con, `/v4/accounts/${con.cuenta_id}/workspaces/${w.id}/projects`);
-    if (!ps.ok) return fin({ vistos: 0, guardados: 0, movidos: 0, fallos: 1, completa: false, error: ps.error });
-    for (const p of ps.items) if (p.root_folder_id) carpetas.push({ id: p.root_folder_id, ruta: [] });
-  }
-
   let vistos = 0, guardados = 0, movidos = 0, fallos = 0, completa = true;
-  const candidatos: Recurso[] = [];
+  const candidatos = new Map<string, Recurso>();
+  const agregar = (rec: Recurso) => { if (!candidatos.has(rec.id)) candidatos.set(rec.id, rec); };
+
+  // 1) Carpetas pegadas en tareas, hasta 3 subcarpetas abajo (lo mismo que alcanza un link).
+  const carpetas: { id: string; nivel: number }[] = [...enl.carpetas.keys()].map((id) => ({ id, nivel: 0 }));
+  const yaVistas = new Set<string>();
   while (carpetas.length) {
     if (vistos >= tope) { completa = false; parada = "tope"; break; }
     if (Date.now() >= hastaMs) { completa = false; parada = "tiempo"; break; }
     const c = carpetas.shift()!;
-    const hijos = await fioTodo<Hijo>(con, `/v4/accounts/${con.cuenta_id}/folders/${c.id}/children?page_size=100`, 10);
-    if (!hijos.ok) { fallos++; continue; }
+    if (yaVistas.has(c.id)) continue;
+    yaVistas.add(c.id);
+    const hijos = await fioTodo<Hijo>(con, `/v4/accounts/${con.cuenta_id}/folders/${encodeURIComponent(c.id)}/children?page_size=100`, 10);
+    if (!hijos.ok) {
+      // Carpeta borrada o sin acceso: no es una falla de la revisión, sólo ese link ya no sirve.
+      if (!/ 404\b/.test(hijos.error)) fallos++;
+      continue;
+    }
     if (hijos.truncado) { completa = false; parada = "pagina"; }
-    const ruta = [c.id, ...c.ruta].slice(0, PROFUNDIDAD);
     for (const h of hijos.items) {
       vistos++;
-      if (h.type === "folder") { carpetas.push({ id: h.id, ruta }); continue; }
-      // Archivo o pila: sólo se lee si se enlaza (nombre, link al archivo o a una carpeta de
-      // arriba) o si ya lo teníamos.
-      const porNombre = h.name ? enl.nombres.get(claveNombre(h.name)) : undefined;
-      const porLink = enl.archivos.has(h.id) || ruta.some((x) => enl.carpetas.has(x));
-      if (porNombre || porLink || conocidos.has(h.id)) candidatos.push({ id: h.id, tipo: h.type === "version_stack" ? "version_stack" : "file" });
+      if (h.type === "folder") { if (c.nivel + 1 < PROFUNDIDAD) carpetas.push({ id: h.id, nivel: c.nivel + 1 }); continue; }
+      agregar({ id: h.id, tipo: h.type === "version_stack" ? "version_stack" : "file" });
     }
   }
-  // Un archivo (o pila) que teníamos y que el recorrido COMPLETO y sin fallas ya no encontró se
-  // borró en Frame.io (un aviso de borrado trae el id de la versión, no el de la pila).
-  if (completa && fallos === 0) {
-    const vistosIds = new Set(candidatos.map((c) => c.id));
-    const idos = [...conocidos.keys()].filter((id) => !vistosIds.has(id));
-    for (let i = 0; i < idos.length; i += 200) {
-      await db.from("frameio_archivos").update({ borrado: true, actualizado_at: new Date().toISOString() })
-        .eq("conexion_id", con.id).in("file_id", idos.slice(i, i + 200));
-    }
-  }
+  // 2) Archivos pegados en tareas. 3) Lo que ya teníamos.
+  for (const id of enl.archivos.keys()) agregar({ id, tipo: "file" });
+  for (const id of conocidos.keys()) agregar({ id, tipo: "file" });
+
   // Nuevos primero; luego los que llevan más tiempo sin leerse.
-  candidatos.sort((a, b) => (conocidos.get(a.id) ?? "").localeCompare(conocidos.get(b.id) ?? ""));
-  for (const rec of candidatos) {
+  const lista = [...candidatos.values()].sort((a, b) => (conocidos.get(a.id) ?? "").localeCompare(conocidos.get(b.id) ?? ""));
+  for (const rec of lista) {
     if (Date.now() >= hastaMs) { completa = false; parada = "tiempo"; break; }
     try {
       const r = await refrescarArchivo(db, con, rec, enl);
