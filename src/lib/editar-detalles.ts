@@ -92,6 +92,19 @@ export function archivosDeDetalles(d: Detalles, duracion: string[], reglas: Regl
   );
 }
 
+/**
+ * Por qué no sale ningún archivo, en palabras: qué canales del cliente acepta cada tamaño
+ * con este tipo y esta marca (p. ej. «9:16: Facebook»). La misma regla de archivosDeDetalles.
+ */
+export function canalesPorTamano(d: Detalles, reglas: ReglasTamano, canales: Opcion[]): string {
+  return d.tamanos
+    .map((t) => {
+      const van = canales.filter((c) => archivosDeDetalles({ ...d, tamanos: [t], plataformas: [c.code] }, [], reglas).length > 0);
+      return `${t}: ${van.length ? van.map((c) => c.label).join(", ") : "ningún canal"}`;
+    })
+    .join(" · ");
+}
+
 /** La pantalla de trabajo cambia (Video ↔ Imagen ↔ Copies): el guion o el arte no se lleva. */
 export function cambiaPlantilla(antes: string | null, despues: string | null): { de: Plantilla; a: Plantilla } | null {
   const de = plantillaPara(antes);

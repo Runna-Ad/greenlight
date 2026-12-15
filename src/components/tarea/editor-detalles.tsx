@@ -31,10 +31,12 @@ export function EditorDetalles({ ideaId, valores, opciones }: { ideaId: string }
   // Tarea ya cerrada: el cambio que quita archivos espera el «sí» (Pedro, opción 2).
   const [porConfirmar, setPorConfirmar] = useState<{ next: Detalles; mensaje: string; archivos: string[] } | null>(null);
 
-  const guardar = (next: Detalles, confirmado = false) =>
+  const guardar = (next: Detalles, confirmado = false) => {
+    const prev = d;
+    // Optimista FUERA de la transición: dentro, React espera a que termine para pintarlo
+    // y la pastilla nueva tardaba ~4 s en salir (visto en la preview, 2026-12-15).
+    setD(next);
     start(async () => {
-      const prev = d;
-      setD(next); // optimista
       let res: Awaited<ReturnType<typeof editarDetalles>>;
       try {
         res = await editarDetalles(ideaId, next, confirmado);
@@ -50,6 +52,7 @@ export function EditorDetalles({ ideaId, valores, opciones }: { ideaId: string }
       for (const a of res.avisos) toast.warning(a, { duration: 8000 });
       router.refresh(); // nombres de archivo, plantilla y duraciones nuevas
     });
+  };
 
   const etiqueta = (lista: Opcion[], code: string) => lista.find((o) => o.code === code)?.label ?? code;
   const canal = (code: string) => canales([code])[0];

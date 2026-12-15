@@ -22,7 +22,7 @@ import { CAMPOS, type TablaGuardable } from "@/lib/campos";
 import { namingKindForTipo } from "@/lib/filename";
 import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
 import {
-  archivosDeDetalles, cambiaPlantilla, cambiaRealPerson, errorDetalles, NOMBRE_PLANTILLA, opcionesDetalles,
+  archivosDeDetalles, cambiaPlantilla, cambiaRealPerson, canalesPorTamano, errorDetalles, NOMBRE_PLANTILLA, opcionesDetalles,
   type Detalles,
 } from "@/lib/editar-detalles";
 import { COLS_PLANO, type PlanoVista, type EstaticoVista } from "@/lib/vista-tipos";
@@ -330,7 +330,10 @@ export async function editarDetalles(
   if (cambianArchivos) {
     archivos = archivosDeDetalles(limpio, idea.duracion ?? [], form.reglas);
     if (plantillaPara(limpio.tipo) !== "copies" && archivos.length === 0) {
-      return { ok: false, error: "Con esos canales y tamaños la tarea se queda sin archivos. Deja al menos un canal y un tamaño que vayan juntos." };
+      return {
+        ok: false,
+        error: `Así la tarea se queda sin archivos. Con «${limpio.tipo}» cada tamaño lleva: ${canalesPorTamano(limpio, form.reglas, op.plataformas)}.`,
+      };
     }
     // Tarea Completada, Publicada o Entregada: antes de quitar archivos, se pregunta
     // nombrando cuáles se van (Pedro 2026-12-15, opción 2).

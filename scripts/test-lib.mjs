@@ -3408,7 +3408,7 @@ console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");
 // ── Editar detalles de una tarea (0123, Pedro 2026-12-15) ──
 console.log("\n▶ editar-detalles — opciones, validación y archivos");
 {
-  const { opcionesDetalles, errorDetalles, archivosDeDetalles, cambiaPlantilla, cambiaRealPerson } =
+  const { opcionesDetalles, errorDetalles, archivosDeDetalles, cambiaPlantilla, cambiaRealPerson, canalesPorTamano } =
     await import("../src/lib/editar-detalles.ts");
   const REAL = "div-real", NORMAL = "div-normal";
   const form = {
@@ -3455,6 +3455,9 @@ console.log("\n▶ editar-detalles — opciones, validación y archivos");
   eq("cambiar a Images: sin duración", arch({ ...antes, tipo: "Images" }), "9:16:FB:");
   eq("imagen 1:1 sólo va a Google: con FB no sale archivo (el servidor lo rechaza)", arch({ ...antes, tipo: "Images", tamanos: ["1:1"] }), "");
   eq("Copies no tiene archivos", arch({ ...antes, tipo: "Copies" }), "");
+  eq("el aviso dice qué canal lleva cada tamaño (imagen: 1:1 Google, 9:16 Facebook)",
+    canalesPorTamano({ ...antes, tipo: "Images", tamanos: ["1:1", "9:16"], plataformas: ["TT"] }, REGLAS_DIDI, op.plataformas),
+    "1:1: Google · 9:16: Facebook");
 
   eq("RP Video → Normal Video no cambia de pantalla", cambiaPlantilla("RP Video", "Normal Video"), null);
   eq("Video → Images sí", JSON.stringify(cambiaPlantilla("RP Video", "Images")), JSON.stringify({ de: "guion", a: "estatico" }));
