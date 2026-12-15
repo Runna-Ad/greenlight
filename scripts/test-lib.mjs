@@ -16,7 +16,7 @@ import { puedeSerLead, puedeSerEspecialista, tieneAccesoPrisma, tieneHueCreativo
 import { RAMAS, esRama, ramaDe } from "../src/lib/equipo.ts";
 import { destinoRespuesta, equipoEscribioUltimo, clienteEscribioUltimo, bloqueoEnvioPieza, motivoBloqueoEnvio, ultimoVisibleDe } from "../src/lib/correcciones.ts";
 import { agruparCarga } from "../src/lib/workload.ts";
-import { esLinkFrameio, leerLinkFrameio, claveNombre, columnaDePieza, columnaDeTarea, movimientoPorCambio, camposDeMetadata, reglasValidas, textoValor, MENSAJES_FRAMEIO } from "../src/lib/frameio.ts";
+import { esLinkFrameio, leerLinkFrameio, claveNombre, columnaDePieza, columnaDeTarea, movimientoPorCambio, camposDeMetadata, reglasValidas, textoValor, MENSAJES_FRAMEIO, etiquetasValidas, pildorasDeTarea } from "../src/lib/frameio.ts";
 import { firmaFrameio, firmaValida } from "../src/lib/frameio-firma.ts";
 import { novedadDe, esNovedad, contarNovedades } from "../src/lib/archivo-novedad.ts";
 import { claveDePaquete, fechaDeDateSort, diaLocal, fechaDelBrief, entregaDePaquete, notaEntrega, conteoPaquete, piezasDeFila, textoPiezas, limpiarLinkDrive, limpiarLinkBrief } from "../src/lib/paquetes.ts";
@@ -2303,6 +2303,25 @@ console.log("\n▶ Paquetes — clave, fecha del brief, nota de entrega");
     eq("texto del valor: switch", typeof textoValor(true), "string");
     eq("mensajes: cada código tiene texto", Object.values(MENSAJES_FRAMEIO).every((m) => typeof m.texto === "string" && m.texto.length > 10), true);
     eq("mensajes: «ok» es bueno y «error» no", MENSAJES_FRAMEIO.ok.ok && !MENSAJES_FRAMEIO.error.ok, true);
+
+    // Etiquetas de la tarjeta (captura de Pedro 2026-12-15): Master → Interno + Status; Master DiDi → Cliente + VoBo.
+    const E = [
+      { campo: "Fase del Proyecto", valor: "1- Master", etiqueta: "Interno", estado: "Status" },
+      { campo: "Fase del Proyecto", valor: "1.1- Master DiDi", etiqueta: "Cliente", estado: "VoBo de DiDi" },
+    ];
+    const mezcla = [...R, ...E];
+    eq("etiquetas: se leen de la misma lista que las reglas", etiquetasValidas(mezcla).length, 2);
+    eq("…y las reglas no se confunden con etiquetas", reglasValidas(mezcla).length, 3);
+    eq("etiquetas: sin texto fuera", etiquetasValidas([{ campo: "F", valor: "x", etiqueta: " ", estado: null }]).length, 0);
+    eq("etiquetas: texto muy largo fuera", etiquetasValidas([{ campo: "F", valor: "x", etiqueta: "x".repeat(31), estado: null }]).length, 0);
+    eq("etiquetas: sin campo de estado se vale", etiquetasValidas([{ campo: "F", valor: "x", etiqueta: "Listo", estado: "" }])[0]?.estado, null);
+    eq("píldoras: Master → Interno + su Status", J(pildorasDeTarea([{ "Fase del Proyecto": "1- Master", Status: "Cambios" }], E)), J({ etiqueta: "Interno", estados: ["Cambios"] }));
+    eq("píldoras: Master DiDi → Cliente + VoBo", J(pildorasDeTarea([{ "Fase del Proyecto": "1.1- Master DiDi", Status: "Aprobado", "VoBo de DiDi": "Necesita cambios" }], E)), J({ etiqueta: "Cliente", estados: ["Necesita cambios"] }));
+    eq("píldoras: gana la pieza más avanzada", pildorasDeTarea([{ "Fase del Proyecto": "1- Master", Status: "Cambios" }, { "Fase del Proyecto": "1.1- Master DiDi", "VoBo de DiDi": "Aprobado" }], E)?.etiqueta, "Cliente");
+    eq("píldoras: estados distintos de la misma etapa", J(pildorasDeTarea([{ "Fase del Proyecto": "1- Master", Status: "Cambios" }, { "Fase del Proyecto": "1- Master", Status: "Aprobado" }, { "Fase del Proyecto": "1- Master", Status: "Cambios" }], E)?.estados), J(["Cambios", "Aprobado"]));
+    eq("píldoras: estado vacío no se enseña", J(pildorasDeTarea([{ "Fase del Proyecto": "1- Master", Status: null }], E)), J({ etiqueta: "Interno", estados: [] }));
+    eq("píldoras: Adaptaciones no tiene etiqueta", pildorasDeTarea([{ "Fase del Proyecto": "2- Adaptaciones" }], E), null);
+    eq("píldoras: sin piezas = null", pildorasDeTarea([], E), null);
     eq("metadata: basura = {}", J(camposDeMetadata("x")), "{}");
     eq("reglas: válidas pasan", reglasValidas(R).length, 3);
     eq("reglas: columna rara fuera", reglasValidas([{ campo: "F", valor: "x", columna: "wip" }]).length, 0);

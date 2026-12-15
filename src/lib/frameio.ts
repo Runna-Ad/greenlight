@@ -180,6 +180,58 @@ export function movimientoPorCambio(
   return despues === actual ? null : despues;
 }
 
+// ── Etiquetas en la tarjeta (Pedro, captura del tablero 2026-12-15) ─────────────────────────
+
+/**
+ * Una etiqueta del cliente: cuando el campo `campo` tiene `valor`, la tarjeta de Diseño enseña
+ * `etiqueta` («Interno», «Cliente») y, junto, el valor del campo `estado` («Status», «VoBo de
+ * DiDi»). Se guardan en la MISMA lista que las reglas de columna (no llevan `columna`): así los
+ * nombres de campos y valores siguen siendo ajustes del cliente, sin cambiar la base.
+ */
+export type EtiquetaFrameio = { campo: string; valor: string | boolean; etiqueta: string; estado: string | null };
+
+/** Las etiquetas guardadas (las entradas con `etiqueta`) → sólo las bien formadas, en su orden. */
+export function etiquetasValidas(x: unknown): EtiquetaFrameio[] {
+  if (!Array.isArray(x)) return [];
+  return x.flatMap((r): EtiquetaFrameio[] => {
+    if (!r || typeof r !== "object") return [];
+    const { campo, valor, etiqueta, estado } = r as Record<string, unknown>;
+    if (typeof campo !== "string" || !campo.trim() || campo.length > 120) return [];
+    if (typeof valor !== "boolean" && (typeof valor !== "string" || !valor.trim() || valor.length > 200)) return [];
+    if (typeof etiqueta !== "string" || !etiqueta.trim() || etiqueta.trim().length > 30) return [];
+    if (estado !== null && estado !== undefined && (typeof estado !== "string" || estado.length > 120)) return [];
+    const est = typeof estado === "string" && estado.trim() ? estado.trim() : null;
+    return [{ campo: campo.trim(), valor: typeof valor === "string" ? valor.trim() : valor, etiqueta: etiqueta.trim(), estado: est }];
+  }).slice(0, 20);
+}
+
+export type PildorasTarea = { etiqueta: string; estados: string[] };
+
+/**
+ * Las píldoras de una TAREA a partir de sus piezas. Cada pieza toma la PRIMERA etiqueta que
+ * cumple; la tarea enseña la más avanzada (la de más abajo en la lista, igual que «cualquier
+ * pieza mueve la tarjeta»). Junto, los valores distintos del campo de estado de las piezas que
+ * están en esa etiqueta (máx. 3). null = ninguna pieza tiene etiqueta.
+ */
+export function pildorasDeTarea(piezas: CamposPieza[], etiquetas: EtiquetaFrameio[]): PildorasTarea | null {
+  let mejor = -1;
+  const porPieza = piezas.map((c) => etiquetas.findIndex((e) => e.campo in c && mismoValor(c[e.campo], e.valor)));
+  for (const i of porPieza) if (i > mejor) mejor = i;
+  if (mejor < 0) return null;
+  const e = etiquetas[mejor];
+  const estados: string[] = [];
+  if (e.estado) {
+    piezas.forEach((c, k) => {
+      if (porPieza[k] !== mejor) return;
+      const v = c[e.estado!];
+      if (v === null || v === undefined) return;
+      const t = textoValor(v);
+      if (t && !estados.includes(t)) estados.push(t);
+    });
+  }
+  return { etiqueta: e.etiqueta, estados: estados.slice(0, 3) };
+}
+
 /**
  * Lo que dice la pantalla al regresar del login de Adobe. La liga de regreso sólo lleva el CÓDIGO
  * (?frameio=…): un texto libre en la liga dejaría a cualquiera mandar una liga de Greenlight con

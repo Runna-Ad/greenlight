@@ -21,6 +21,8 @@ import {
   type EtapaDiseno,
 } from "./diseno";
 import type { MiembroPicker, PersonaProduccion } from "./tablero-produccion-data";
+import type { PildorasTarea } from "./frameio";
+import { pildorasDeTareas } from "./frameio-pildoras";
 
 // Tablero de Diseño (0119): lectura del servidor. Qué ve cada quien se decide AQUÍ (no en el
 // navegador), para que el payload de un especialista no traiga tarjetas que no le tocan.
@@ -42,6 +44,8 @@ export type TareaDiseno = Pick<
   equipo: PersonaProduccion[];
   paquete: { id: string; nombre: string; fechas?: FechaTarea[] } | null;
   filasArea: FilasTarea;
+  /** Paso 6: la etiqueta de Frame.io («Interno», «Cliente») y su estado; null sin datos. */
+  pildoras: PildorasTarea | null;
 };
 
 export type DatosDiseno = {
@@ -164,16 +168,20 @@ export async function cargarTableroDiseno(
       equipo,
       paquete: null,
       filasArea: SIN_FILAS,
+      pildoras: null,
     });
   }
 
   const visibles = tareas.map((t) => t.id);
-  const [paq, filas, { revisores, revisor, esDidi, briefs }] = await Promise.all([
+  const [paq, filas, { revisores, revisor, esDidi, briefs }, pild] = await Promise.all([
     paquetesDeTareas(visibles),
     filasDeTareas(visibles),
     datosDeTarjeta(db, visibles, client.id, yo),
+    pildorasDeTareas(client.id, tareas.filter((t) => t.columna !== "wip").map((t) => t.id)),
   ]);
-  tareas = tareas.map((t) => ({ ...t, paquete: paq.get(t.id) ?? null, filasArea: filas.get(t.id) ?? SIN_FILAS, revisorCliente: revisores[t.id] ?? null }));
+  tareas = tareas.map((t) => ({
+    ...t, paquete: paq.get(t.id) ?? null, filasArea: filas.get(t.id) ?? SIN_FILAS, revisorCliente: revisores[t.id] ?? null, pildoras: pild.get(t.id) ?? null,
+  }));
 
   let miembros: MiembroPicker[] | null = null;
   if (manda) {

@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { Pill } from "@/components/ui/pill";
+import type { PildorasTarea } from "@/lib/frameio";
 import { MessageSquareText } from "lucide-react";
 
 import { STATUS_LABEL, STATUS_TOKEN, type AssetStatus } from "@/lib/brand";
@@ -40,6 +42,7 @@ export function HeroTarea({
   plantilla,
   frameioUrl,
   frameioEditable = false,
+  frameioPildoras = null,
   soloLectura,
 }: {
   ideaId: string;
@@ -66,6 +69,8 @@ export function HeroTarea({
   /** El equipo lo pega o lo cambia SIEMPRE: en Modo Lectura y Edición, y con la tarea en
    *  cualquier estado (Pedro 2026-11-20: se usa mucho y en momentos distintos). */
   frameioEditable?: boolean;
+  /** Paso 6: etiqueta + estado de Frame.io (sólo equipo); null = sin datos. */
+  frameioPildoras?: PildorasTarea | null;
   soloLectura: boolean;
 }) {
   const { verCliente } = useWorkspaceView();
@@ -160,9 +165,18 @@ export function HeroTarea({
       </div>
 
       {/* Frame.io: el equipo lo pega; el cliente sólo lo abre cuando ya existe. */}
-      {frameioUrl !== undefined && (frameioEditable || frameioUrl) && (
-        <div className="mt-2 pl-6">
-          <CampoFrameio key={frameioUrl ?? ""} ideaId={ideaId} url={frameioUrl} puedeEditar={frameioEditable} />
+      {frameioUrl !== undefined && (frameioEditable || frameioUrl || frameioPildoras) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-6">
+          {(frameioEditable || frameioUrl) && (
+            <CampoFrameio key={frameioUrl ?? ""} ideaId={ideaId} url={frameioUrl} puedeEditar={frameioEditable} />
+          )}
+          {/* Lo mismo que la tarjeta de Diseño: etiqueta del cliente + su estado en Frame.io. */}
+          {frameioPildoras && (
+            <span className="inline-flex flex-wrap items-center gap-1" aria-label="Estado en Frame.io">
+              <Pill status="review" title="Etapa en Frame.io">{frameioPildoras.etiqueta}</Pill>
+              {frameioPildoras.estados.map((e) => <Pill key={e} title="Estado en Frame.io">{e}</Pill>)}
+            </span>
+          )}
         </div>
       )}
     </div>

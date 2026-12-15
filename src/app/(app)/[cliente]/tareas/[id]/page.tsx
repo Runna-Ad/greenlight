@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { pildorasDeTareas } from "@/lib/frameio-pildoras";
+import type { PildorasTarea } from "@/lib/frameio";
 import { AlertTriangle, Lock } from "lucide-react";
 import { legalesDelCliente, MSG_SIN_LEGALES_CLIENTE } from "@/lib/cortinilla";
 import { varianteDeTarea } from "@/lib/formulario-cliente-db";
@@ -543,6 +545,11 @@ export default async function TareaPage({
       ? await contextoDiseno(id).then((d) => d.ok && (d.c.manda || d.c.asignado))
       : false;
 
+  // Paso 6: la etiqueta y el estado de Frame.io (lo mismo que la tarjeta de Diseño). Sólo equipo.
+  const frameioPildoras = esEquipo && dueño?.client_id
+    ? (await pildorasDeTareas(dueño.client_id, [idea.id]).catch(() => new Map<string, PildorasTarea>())).get(idea.id) ?? null
+    : null;
+
   // Plan de rodaje (0105): sólo el guion de una idea Real, y sólo quien manda en Producción o
   // está asignado ahí. Para los demás no se carga nada (ni en el payload).
   const ctxPlan =
@@ -745,6 +752,7 @@ export default async function TareaPage({
             // Frame.io (Pedro 2026-11-19): el equipo lo pega en la cabecera; el cliente lo abre.
             frameioUrl={idea.entrega_url}
             frameioEditable={esEquipo && (!soloVer || frameioDiseno)}
+            frameioPildoras={frameioPildoras}
             soloLectura={soloLectura}
           />
 

@@ -8,7 +8,7 @@ import { canAdmin } from "@/lib/roles";
 import { dominioDeEstaPeticion } from "@/lib/dominios-app";
 import { COLUMNAS_CONEXION, fio, fioTodo, frameioConfigurado, urlLoginAdobe, type ConexionFrameio } from "@/lib/frameio-api";
 import { drenarPendientes, revisarConexion } from "@/lib/frameio-sync";
-import { reglasValidas, type ReglaFrameio } from "@/lib/frameio";
+import { etiquetasValidas, reglasValidas, type EtiquetaFrameio, type ReglaFrameio } from "@/lib/frameio";
 
 // Admin ▸ Integraciones ▸ Frame.io (paso 6, 0121). Sólo admin/master, en la pantalla Y aquí.
 
@@ -30,6 +30,7 @@ export type ConexionFrameioFila = {
   revisado: string | null;
   error: string | null;
   reglas: ReglaFrameio[];
+  etiquetas: EtiquetaFrameio[];
   piezas: number;
   eventos: number;
 };
@@ -65,7 +66,7 @@ export async function estadoFrameio(): Promise<{ ok: true; datos: EstadoFrameio 
     ]);
     conexiones.push({
       clienteId: c.client_id, cliente: c.clients?.name ?? "—", cuenta: c.cuenta_nombre, email: c.usuario_email,
-      desde: c.created_at, revisado: c.revisado_at, error: c.ultimo_error, reglas: reglasValidas(c.reglas),
+      desde: c.created_at, revisado: c.revisado_at, error: c.ultimo_error, reglas: reglasValidas(c.reglas), etiquetas: etiquetasValidas(c.reglas),
       piezas: p.count ?? 0, eventos: e.count ?? 0,
     });
   }
@@ -149,14 +150,17 @@ export async function camposFrameio(clienteId: string): Promise<{ ok: true; camp
   return { ok: true, campos };
 }
 
-export async function guardarReglasFrameio(clienteId: string, reglas: unknown): Promise<Res> {
+/** Guarda las reglas de columna y las etiquetas de la tarjeta (en la misma lista `reglas`). */
+export async function guardarReglasFrameio(clienteId: string, reglas: unknown, etiquetas: unknown = []): Promise<Res> {
   const g = await gate();
   if (!g) return { ok: false, error: "Sólo un admin cambia las reglas." };
   const con = await conexionDe(clienteId);
   if (!con) return { ok: false, error: "Ese cliente no tiene Frame.io conectado." };
   const limpias = reglasValidas(reglas);
-  if (Array.isArray(reglas) && limpias.length !== reglas.length) return { ok: false, error: "Hay una regla incompleta." };
-  const { error } = await supabaseAdmin().from("frameio_conexiones").update({ reglas: limpias }).eq("id", con.id);
+  if (!Array.isArray(reglas) || limpias.length !== reglas.length) return { ok: false, error: "Hay una regla incompleta." };
+  const etq = etiquetasValidas(etiquetas);
+  if (!Array.isArray(etiquetas) || etq.length !== etiquetas.length) return { ok: false, error: "Hay una etiqueta incompleta (necesita texto, de 1 a 30 letras)." };
+  const { error } = await supabaseAdmin().from("frameio_conexiones").update({ reglas: [...limpias, ...etq] }).eq("id", con.id);
   if (error) return { ok: false, error: "No se pudieron guardar las reglas." };
   revalidatePath("/admin");
   return { ok: true };

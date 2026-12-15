@@ -9,7 +9,7 @@ import {
   camposFrameio, desconectarFrameio, estadoFrameio, guardarReglasFrameio, iniciarFrameio, revisarFrameioAhora,
   type CampoFrameio, type ConexionFrameioFila, type EstadoFrameio,
 } from "@/app/(app)/admin/frameio-actions";
-import { MENSAJES_FRAMEIO, type ReglaFrameio } from "@/lib/frameio";
+import { MENSAJES_FRAMEIO, type EtiquetaFrameio, type ReglaFrameio } from "@/lib/frameio";
 import type { EtapaDiseno } from "@/lib/diseno";
 
 const fecha = (iso: string | null) =>
@@ -127,7 +127,7 @@ export function FrameioIntegracionCard() {
                     </div>
                     <div className="ml-auto flex flex-wrap gap-1">
                       <Button size="sm" variant="outline" disabled={pend} onClick={() => setAbierta(abierta === c.clienteId ? null : c.clienteId)}>
-                        Reglas ({c.reglas.length})
+                        Reglas ({c.reglas.length + c.etiquetas.length})
                       </Button>
                       <Button size="sm" variant="ghost" disabled={pend} onClick={() => revisar(c)}>
                         <RefreshCw className="size-3.5" /> Revisar ahora
@@ -177,6 +177,7 @@ function Reglas({ conexion, alGuardar }: { conexion: ConexionFrameioFila; alGuar
   const [campos, setCampos] = useState<CampoFrameio[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reglas, setReglas] = useState<ReglaFrameio[]>(conexion.reglas);
+  const [etiquetas, setEtiquetas] = useState<EtiquetaFrameio[]>(conexion.etiquetas);
   const [pend, start] = useTransition();
 
   useEffect(() => {
@@ -188,18 +189,19 @@ function Reglas({ conexion, alGuardar }: { conexion: ConexionFrameioFila; alGuar
   }, [conexion.clienteId]);
 
   const cambiar = (i: number, r: Partial<ReglaFrameio>) => setReglas((xs) => xs.map((x, j) => (j === i ? { ...x, ...r } : x)));
-  const campoDe = (nombre: string) => campos?.find((c) => c.nombre === nombre);
-  const agregar = () => {
+  const cambiarEtq = (i: number, r: Partial<EtiquetaFrameio>) => setEtiquetas((xs) => xs.map((x, j) => (j === i ? { ...x, ...r } : x)));
+  const inicial = (): { campo: string; valor: string | boolean } | null => {
     const c = campos?.[0];
-    if (!c) return;
-    setReglas((xs) => [...xs, { campo: c.nombre, valor: c.tipo === "toggle" ? true : c.opciones[0] ?? "", columna: "masters" }]);
+    return c ? { campo: c.nombre, valor: c.tipo === "toggle" ? true : c.opciones[0] ?? "" } : null;
   };
+  const agregar = () => { const i = inicial(); if (i) setReglas((xs) => [...xs, { ...i, columna: "masters" }]); };
+  const agregarEtq = () => { const i = inicial(); if (i) setEtiquetas((xs) => [...xs, { ...i, etiqueta: "", estado: null }]); };
   const guardar = () =>
     start(async () => {
       try {
-        const r = await guardarReglasFrameio(conexion.clienteId, reglas);
+        const r = await guardarReglasFrameio(conexion.clienteId, reglas, etiquetas);
         if (!r.ok) { toast.error(r.error); return; }
-        toast.success("Reglas guardadas. Se aplican al próximo cambio en Frame.io.");
+        toast.success("Reglas y etiquetas guardadas. Las reglas se aplican al próximo cambio en Frame.io.");
       } catch { toast.error("No se pudieron guardar. Revisa tu conexión."); }
       await alGuardar();
     });
@@ -216,46 +218,86 @@ function Reglas({ conexion, alGuardar }: { conexion: ConexionFrameioFila; alGuar
         <>
           {!reglas.length && <p className="mt-2 text-sm text-muted-foreground">Sin reglas: Frame.io no mueve tarjetas (sólo enseña su estado).</p>}
           <ul className="mt-2 space-y-2">
-            {reglas.map((r, i) => {
-              const c = campoDe(r.campo);
-              return (
-                <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Si</span>
-                  <select aria-label="Campo de Frame.io" className={sel} value={r.campo}
-                    onChange={(e) => { const n = campoDe(e.target.value); cambiar(i, { campo: e.target.value, valor: n?.tipo === "toggle" ? true : n?.opciones[0] ?? "" }); }}>
-                    {!c && <option value={r.campo}>{r.campo} (ya no existe)</option>}
-                    {campos.map((x) => <option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}
-                  </select>
-                  <span className="text-muted-foreground">es</span>
-                  {c?.tipo === "toggle" ? (
-                    <select aria-label="Valor" className={sel} value={String(r.valor)} onChange={(e) => cambiar(i, { valor: e.target.value === "true" })}>
-                      <option value="true">Prendido</option>
-                      <option value="false">Apagado</option>
-                    </select>
-                  ) : (
-                    <select aria-label="Valor" className={sel} value={String(r.valor)} onChange={(e) => cambiar(i, { valor: e.target.value })}>
-                      {c && !c.opciones.includes(String(r.valor)) && <option value={String(r.valor)}>{String(r.valor)} (ya no existe)</option>}
-                      {(c?.opciones ?? [String(r.valor)]).map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                  )}
-                  <span className="text-muted-foreground">→</span>
-                  <select aria-label="Columna de Diseño" className={sel} value={r.columna} onChange={(e) => cambiar(i, { columna: e.target.value as EtapaDiseno })}>
-                    {COLUMNAS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-                  </select>
-                  <Button size="icon" variant="ghost" aria-label="Quitar regla" disabled={pend} onClick={() => setReglas((xs) => xs.filter((_, j) => j !== i))}>
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </li>
-              );
-            })}
+            {reglas.map((r, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
+                <Condicion campos={campos} campo={r.campo} valor={r.valor} onChange={(x) => cambiar(i, x)} />
+                <span className="text-muted-foreground">→</span>
+                <select aria-label="Columna de Diseño" className={sel} value={r.columna} onChange={(e) => cambiar(i, { columna: e.target.value as EtapaDiseno })}>
+                  {COLUMNAS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+                <Button size="icon" variant="ghost" aria-label="Quitar regla" disabled={pend} onClick={() => setReglas((xs) => xs.filter((_, j) => j !== i))}>
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" variant="outline" className="mt-2" onClick={agregar} disabled={pend || !campos.length}><Plus className="size-3.5" /> Agregar regla</Button>
+
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Etiquetas en la tarjeta de Diseño</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Cuando una pieza tiene este valor, la tarjeta enseña la etiqueta y, junto, lo que diga el campo de estado.
+            Si varias piezas tienen etiqueta, gana la de más abajo en esta lista.
+          </p>
+          {!etiquetas.length && <p className="mt-2 text-sm text-muted-foreground">Sin etiquetas.</p>}
+          <ul className="mt-2 space-y-2">
+            {etiquetas.map((e, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
+                <Condicion campos={campos} campo={e.campo} valor={e.valor} onChange={(x) => cambiarEtq(i, x)} />
+                <span className="text-muted-foreground">→</span>
+                <label className="sr-only" htmlFor={`etq-${conexion.clienteId}-${i}`}>Texto de la etiqueta</label>
+                <input id={`etq-${conexion.clienteId}-${i}`} className={`${sel} w-28`} maxLength={30} placeholder="Interno"
+                  value={e.etiqueta} onChange={(ev) => cambiarEtq(i, { etiqueta: ev.target.value })} />
+                <span className="text-muted-foreground">y junto</span>
+                <select aria-label="Campo de estado" className={sel} value={e.estado ?? ""} onChange={(ev) => cambiarEtq(i, { estado: ev.target.value || null })}>
+                  <option value="">(nada)</option>
+                  {e.estado && !campos.some((x) => x.nombre === e.estado) && <option value={e.estado}>{e.estado} (ya no existe)</option>}
+                  {campos.filter((x) => x.tipo === "select").map((x) => <option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}
+                </select>
+                <Button size="icon" variant="ghost" aria-label="Quitar etiqueta" disabled={pend} onClick={() => setEtiquetas((xs) => xs.filter((_, j) => j !== i))}>
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </li>
+            ))}
           </ul>
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="outline" onClick={agregar} disabled={pend || !campos.length}><Plus className="size-3.5" /> Agregar regla</Button>
-            <Button size="sm" onClick={guardar} disabled={pend}>Guardar reglas</Button>
+            <Button size="sm" variant="outline" onClick={agregarEtq} disabled={pend || !campos.length}><Plus className="size-3.5" /> Agregar etiqueta</Button>
+            <Button size="sm" onClick={guardar} disabled={pend}>Guardar reglas y etiquetas</Button>
           </div>
         </>
       )}
     </div>
+  );
+}
+
+/** «Si <campo> es <valor>»: lo mismo para una regla de columna y para una etiqueta. */
+function Condicion({ campos, campo, valor, onChange }: {
+  campos: CampoFrameio[];
+  campo: string;
+  valor: string | boolean;
+  onChange: (x: { campo?: string; valor?: string | boolean }) => void;
+}) {
+  const c = campos.find((x) => x.nombre === campo);
+  return (
+    <>
+      <span className="text-muted-foreground">Si</span>
+      <select aria-label="Campo de Frame.io" className={sel} value={campo}
+        onChange={(e) => { const n = campos.find((x) => x.nombre === e.target.value); onChange({ campo: e.target.value, valor: n?.tipo === "toggle" ? true : n?.opciones[0] ?? "" }); }}>
+        {!c && <option value={campo}>{campo} (ya no existe)</option>}
+        {campos.map((x) => <option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}
+      </select>
+      <span className="text-muted-foreground">es</span>
+      {c?.tipo === "toggle" ? (
+        <select aria-label="Valor" className={sel} value={String(valor)} onChange={(e) => onChange({ valor: e.target.value === "true" })}>
+          <option value="true">Prendido</option>
+          <option value="false">Apagado</option>
+        </select>
+      ) : (
+        <select aria-label="Valor" className={sel} value={String(valor)} onChange={(e) => onChange({ valor: e.target.value })}>
+          {c && !c.opciones.includes(String(valor)) && <option value={String(valor)}>{String(valor)} (ya no existe)</option>}
+          {(c?.opciones ?? [String(valor)]).map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      )}
+    </>
   );
 }
 

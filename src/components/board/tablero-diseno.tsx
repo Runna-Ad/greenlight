@@ -289,6 +289,13 @@ function Cuerpo({
       {/* En WiP la tarjeta sólo se lee (se abre y se asigna, nada más). */}
       <RevisaTarjeta t={t} dragging={flotando} soloVer={enWip} />
 
+      {/* Paso 6: lo que dice Frame.io (etiqueta del cliente + su estado), arriba del link. */}
+      {t.pildoras && !enWip && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1" aria-label="Estado en Frame.io">
+          <Pill status="review" title="Etapa en Frame.io">{t.pildoras.etiqueta}</Pill>
+          {t.pildoras.estados.map((e) => <Pill key={e} title="Estado en Frame.io">{e}</Pill>)}
+        </div>
+      )}
       {t.frameio && !enWip && (
         <a
           href={t.frameio}
