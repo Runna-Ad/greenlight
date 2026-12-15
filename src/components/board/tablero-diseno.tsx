@@ -290,19 +290,21 @@ function Cuerpo({
       {/* En WiP la tarjeta sólo se lee (se abre y se asigna, nada más). */}
       <RevisaTarjeta t={t} dragging={flotando} soloVer={enWip} />
 
-      {/* Paso 6: lo que dice Frame.io (etiqueta del cliente + su estado), arriba del link. */}
-      {t.pildoras && !enWip && (
-        <PildorasFrameio p={t.pildoras} className="relative z-10 mt-1.5 flex" />
-      )}
-      {t.frameio && !enWip && (
-        <a
-          href={t.frameio}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="relative z-10 mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1a73e8] underline underline-offset-2 hover:text-[#1557b0] dark:text-[#8ab4f8]"
-        >
-          <Clapperboard className="size-3" /> Frame.io
-        </a>
+      {/* Paso 6: lo que dice Frame.io (etiqueta del cliente + su estado) y su link, en un renglón. */}
+      {!enWip && (t.pildoras || t.frameio) && (
+        <div className="relative z-10 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {t.pildoras && <PildorasFrameio p={t.pildoras} />}
+          {t.frameio && (
+            <a
+              href={t.frameio}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1a73e8] underline underline-offset-2 hover:text-[#1557b0] dark:text-[#8ab4f8]"
+            >
+              <Clapperboard className="size-3" /> Frame.io
+            </a>
+          )}
+        </div>
       )}
 
       <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5">
