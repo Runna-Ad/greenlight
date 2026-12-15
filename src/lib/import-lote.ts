@@ -28,7 +28,7 @@ import type { supabaseAdmin } from "@/lib/supabase-admin";
 import { classifyTab, type SheetRow } from "./sheet-sync.ts";
 import { puedeSerLead } from "./roles.ts";
 import type { Track } from "./vocab.ts";
-import { namingKindForTipo } from "./filename.ts";
+import { namingKindForTipo, numeroVersion } from "./filename.ts";
 import { generatesFiles, missingRequired } from "./required.ts";
 import { list, cleanSize, labelToCode, splitIdeaCode, fold, plataformasDelTamano } from "./intake-crear.ts";
 import { claveDePaquete, fechaDeDateSort } from "./paquetes.ts";
@@ -607,7 +607,8 @@ export async function ejecutarImport(
             formato_code: labelToCode(V, "formato", track, v("Formato")) || null,
             idea_code: ideaToken,     // verbatim from the sheet, so filenames match
             mes_code: mesToken(v("Mes")) || "SINMES",
-            version: 1,
+            // La Versión del sheet (V3 → 3); antes se guardaba 1 siempre (2026-12-15).
+            version: numeroVersion(v("Versión")),
             status: "todo",
           });
         }

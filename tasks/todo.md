@@ -19,6 +19,37 @@ Next Step: antes de «ship it»: merge de main (trae 0122 + la Versión en el no
 **DONE (pruebas):** D1 npm test (lib + db con la migración) exit 0 · tsc 0 · eslint 0 · next build 0. D2 preview `feat/frameio`: «Conectar Frame.io» con designs@runna.com.mx deja la conexión guardada (fila en la base, token cifrado, no legible). D3 la preview lista los campos de DiDi con sus opciones reales. D4 un cambio de campo en un archivo de prueba de Frame.io queda guardado con «Revisar ahora» en la preview (fila en frameio_archivos) y la píldora cambia en la tarjeta; el aviso (webhook, fila en la bitácora) se prueba ya en vivo. D5 «Listo entrega FINAL» en la pieza de prueba mueve su tarea de prueba a col. 5 (y regresa con «Mover a»). D6 revisión de seguridad (Opus) sin bloqueantes.
 **No hago:** la pantalla de score de Diseño (paso 7); escribir en Frame.io (sólo leer); Custom Actions.
 
+## ✅ 2026-12-15 — Autoguardado sin conflicto falso + «Meses Sin Intereses» — EN VIVO (main cf97fab, «Ship it» de Pedro; ROLLBACK dpl_3dUycGpCa6friNVxAG9V8a2T5kbN = main aa72356; sin migración) (rama `fix/autoguardado-msi`, worktree ../greenlight-autoguardado)
+Equipo: «si te tardas tantito en seguir escribiendo y se guarda… lo toma como un cambio de otra persona» y «Meses Sin Intereses… siempre me dice que mejor corregir a Meses sin Intereses». Las dos eran ciertas.
+- [x] `lib/cola-guardado.ts`: un guardado a la vez; el siguiente sale con la base nueva (planos, estáticos, encabezado y Copies usan el mismo hook)
+- [x] Ortografía: no propone cambios que toquen términos de marca (DiDi: Meses Sin Intereses, MSI, DiDi Card, DiDi, CASHBACK; otros clientes: su marca)
+- [x] Pruebas: npm test 9 suites (test-lib 1660/0); lógica vieja con servidor lento reproduce «Ahora dice: Per», la cola nueva 8/8
+- [x] Preview: escribir «Per», pausa, «sonaje de frente», pausa, « emocionado» → sin aviso; la base guarda el texto completo
+- [ ] Sin probar en pantalla: «Meses Sin Intereses» al enviar a revisión (la prueba del filtro sí pasa)
+
+## ✅ 2026-12-15 — Editar los detalles de una tarea — EN VIVO (main f6fda0c, «Ship it» de Pedro; ROLLBACK dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz = main 66cba7e; 0123 APLICADA) (rama `feat/editar-tarea`, worktree ../greenlight-editar)
+Pedro: Admin y Master cambian Tipo de contenido, Canales, Tamaños (+ Marca, Género, Formato) con pastillas; X quita, «+ Agregar» enseña sólo lo que falta. Respuestas: 1 opción 1 (cada clic guarda) · 2 sí Marca/Género/Formato · 3 Video↔Imagen↔Copies sólo sin contenido; aviso «cambia el lead si hace falta» al entrar/salir de Real Person · 4 Duraciones siguen igual (todo el equipo).
+- [x] 0123 `rpc_editar_detalles` (una transacción; nunca borra un archivo con trabajo; aborta si las duraciones cambiaron en medio)
+- [x] `editarDetalles` (sólo master/admin, no Admin Jr; listas del cliente; candado de contenido; Género/Formato no rehacen archivos)
+- [x] `editor-detalles.tsx` en la pestaña Detalles asset (Modo Edición)
+- [x] Pruebas: npm test 9 suites (test-db 1334/0, test-lib 1644/0); revisión Opus: sin bloqueos, 12 opcionales (11 aplicados)
+- [x] Pedro, opción 2: en una tarea Completada/Publicada/Entregada, quitar archivos pide confirmación con la lista de nombres («Sí, quitar»). (Hoy ningún archivo guarda «entregado»: el estado vive en la tarea.)
+- [x] 0123 APLICADA en vivo 2026-12-15 (Pedro: «Yes, apply it»); sólo service_role la ejecuta (revisado)
+- [x] Probado en la preview como Master con la tarea de prueba Z9 (brief PRUEBA-EDITAR, ya en Papelera): agregar TikTok → un archivo FBTT; quitar Facebook; X en el último canal → cambiar por Google (…_GG_V1…); RP Video → aviso del lead; Images sin canal válido → aviso; Images con guion escrito → bloqueado. Arreglado en la prueba: la pastilla nueva tardaba ~4 s (setD dentro de la transición) y el aviso sin archivos ahora dice qué canal va con cada tamaño (cce1374).
+- [ ] Sin probar en pantalla: la caja «¿Quitar estos archivos?» en una tarea Completada (el clasificador de seguridad no dejó picar «quitar» en una tarea real). Prueba sin riesgo: APHEATER, Modo Edición, X en 16:9, «Cancelar».
+- [ ] Al mezclar feat/frameio: `frameio_archivos` liga archivos por nombre; editar/quitar un archivo la desliga. Que la guarda cuente una liga de Frame.io como trabajo.
+- Aceptado: de Copies a video, los archivos nacen en V1 con el código de la tarea (no hay archivo de dónde copiar la versión del sheet).
+
+## ✅ 2026-12-15 — La Versión del sheet / Nuevo brief llega al nombre del archivo — EN VIVO (main c812a0c, dpl_Sdy2es4rpNU4sgmXFDKnrpn5Z4rc; ROLLBACK dpl_9fSVtL95r7KocYB6bMNqq8d5Y78E = main e4e2dd7; 0122 APLICADA) (rama `fix/version-hoja`, worktree ../greenlight-version)
+Pedro: «En el Excel esta idea está marcada como V3, pero en greenlight sale como V1» (H2 SLIDEBARCREDITLINE3MSI, fila 7). Opción 1 elegida.
+- [x] import-lote escribe `numeroVersion(Versión)` (antes `version: 1`)
+- [x] Nuevo brief manda `tasks[].version`; 0122 `rpc_crear_brief` la escribe (sin campo → 1)
+- [x] 0122 `rpc_set_duraciones`: lo nuevo copia la versión; la guarda lee asset_versions, no `version > 1`
+- [x] 0122 parte 3: corrige H2 (ensayo en vivo con RAISE: V1 → V3, deshecho)
+- [x] Pruebas: npm test, 9 suites en verde (test-db 1314/0, test-import 98/0, test-lib 1622/0); tsc y eslint limpios
+- [x] «ship it» (Pedro, 2026-12-15): 0122 aplicada con `migrate.mjs --only 20261215120001`; H2 en la base = `…_TT_V3_JAN27_RN` (sólo 1 archivo cambió); main → c812a0c
+- [ ] Sin probar en pantalla: una sync o un Nuevo brief con V2+ (la próxima tarea real que traiga versión lo enseña)
+
 ## ✅ 2026-12-14 — Referencias con nombre («Imagen 1: liga») — EN VIVO (main e795250, dpl_6Z1tBQwx47EVgiTEbT6AfzourYdt; ROLLBACK dpl_1Xz5ABiS8vRej73tWBuYhQWTLY4X = main c73c095) (rama `fix/referencias-etiquetas`, worktree ../greenlight-referencias, sin migración)
 Pedro: «some tasks have several references links and they are not being pulled. it shows empty». La sync SÍ traía las ligas (staged_rows + ideas.trend completas); `parseReferencias` sólo contaba un renglón que era SÓLO la liga, y DiDi escribe «Referencia 1: liga / Imagen 1: liga». 3 tareas abiertas afectadas (CMCOMBOIPHONE ×2, SLIDEBARCREDITLINE3MSI). Fix: el texto antes de la liga es su nombre; la tarea enseña «Referencias» como lista corta de ligas con nombre (idea de Pedro: un botón por liga amontonaba); la nota de H.Ü.E va una vez si todas dicen lo mismo; hue-writer sin ligas repetidas. Revisor (sonnet): 1 serio (")" de la liga) + 3 menores, arreglados. npm test 0, build 0, tsc 0, eslint 0. Preview + vivo: CMCOMBOIPHONE = Referencia 1 · Imagen 1 · Imagen 2; la otra = Referencia 1 · Video para Imagen; SLIDEBAR = 2; APCORKBOARD (liga sola) igual; consola sin errores.
 - [x] «Ship it live» de Pedro 2026-12-14.

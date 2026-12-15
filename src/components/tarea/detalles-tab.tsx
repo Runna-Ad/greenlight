@@ -7,6 +7,7 @@ import { CampoIntake } from "./campo-intake";
 import { CampoDuraciones } from "./campo-duraciones";
 import { BotonReferencia } from "./boton-referencia";
 import { useWorkspaceView } from "./workspace-provider";
+import { DetallesExtraLectura, EditorDetalles, type EditorDetallesProps } from "./editor-detalles";
 
 /**
  * La pestaña "Detalles asset" (mockup): los datos de la pieza que el CLIENTE sí
@@ -27,8 +28,11 @@ export function DetallesTab({
   trend,
   plantilla,
   soloLectura,
+  editor,
 }: {
   ideaId: string;
+  /** Sólo Admin y Master (no Admin Jr): valores + opciones para editar los detalles. */
+  editor?: EditorDetallesProps;
   tipoAsset: string | null;
   formato?: string | null;
   /** Segunda pastilla de «Tipo de contenido»; undefined = la regla de DiDi (Real Person / Animado). */
@@ -66,6 +70,12 @@ export function DetallesTab({
     <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
       {/* Columna izquierda: atributos */}
       <div className="space-y-4">
+        {/* Admin y Master en Modo Edición: los detalles como pastillas editables. */}
+        {editor && !lectura ? (
+          // La llave la rehace cuando la página trae valores nuevos (otra persona editó).
+          <EditorDetalles key={JSON.stringify(editor.valores)} ideaId={ideaId} valores={editor.valores} opciones={editor.opciones} />
+        ) : (
+        <>
         <Grupo titulo="Tipo de contenido">
           <div className="flex flex-wrap gap-1.5">
             <PastillaGris>
@@ -101,6 +111,11 @@ export function DetallesTab({
             </div>
           )}
         </Grupo>
+
+        {/* «Ver como cliente» no enseña lo que el cliente nunca ve. */}
+        {editor && !verCliente && <DetallesExtraLectura valores={editor.valores} opciones={editor.opciones} />}
+        </>
+        )}
 
         {/* Duraciones — pastillas editables; cada una despliega su propio juego
             de nombres de archivo (tamaño × plataforma × duración). Sólo el guión/video

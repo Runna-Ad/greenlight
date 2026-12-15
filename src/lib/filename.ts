@@ -63,6 +63,17 @@ export function buildFilenameFormula(formula: readonly string[], t: FilenameToke
   return formula.map(pieza).filter((p) => p !== "").join("_");
 }
 
+/**
+ * El número de la Versión tal como la escriben («V3», «v3», «3»). Vacío o sin número → 1.
+ * Lo usan la importación del sheet y el Nuevo brief: antes los dos guardaban 1 siempre,
+ * y una tarea V3 del sheet salía V1 en el nombre del archivo (Pedro, 2026-12-15).
+ */
+export function numeroVersion(s: string | null | undefined): number {
+  const m = (s ?? "").match(/\d+/);
+  const n = m ? parseInt(m[0], 10) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 999 ? n : 1;
+}
+
 /** El nombre de DiDi (la fórmula de siempre). Espejo de produccion.build_filename(). */
 export function buildFilename(t: FilenameTokens): string {
   return buildFilenameFormula(ORDEN_DIDI, t);

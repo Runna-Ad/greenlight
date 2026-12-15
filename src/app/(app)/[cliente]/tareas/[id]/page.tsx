@@ -3,7 +3,9 @@ import { pildorasDeTareas } from "@/lib/frameio-pildoras";
 import type { PildorasTarea } from "@/lib/frameio";
 import { AlertTriangle, Lock } from "lucide-react";
 import { legalesDelCliente, MSG_SIN_LEGALES_CLIENTE } from "@/lib/cortinilla";
-import { varianteDeTarea } from "@/lib/formulario-cliente-db";
+import { leerFormularioCliente, varianteDeTarea } from "@/lib/formulario-cliente-db";
+import { opcionesDetalles } from "@/lib/editar-detalles";
+import type { EditorDetallesProps } from "@/components/tarea/editor-detalles";
 
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
@@ -63,6 +65,7 @@ type Idea = {
   naming_base: string | null; concepto: string | null; tipo_asset: string | null;
   formato_code: string | null; duracion: string[] | null; tamanos: string[] | null;
   plataformas: string[] | null; marca_id: string | null; brief_id: string;
+  genero_code: string | null; division_id: string | null;
   entrega_num: string | null; entrega_final: string | null; entrega_url: string | null;
   trend: string | null; notas: string | null; legales_libres: string | null; nota_guion: string | null;
   comentarios_creativo: string | null; selling_points: string[] | null;
@@ -96,7 +99,7 @@ export default async function TareaPage({
   const { data: idea } = await db
     .from("ideas")
     .select(
-      "id, code, status, track, naming_base, concepto, tipo_asset, formato_code, duracion, tamanos, plataformas, marca_id, brief_id, entrega_num, entrega_final, entrega_url, trend, notas, legales_libres, nota_guion, comentarios_creativo, selling_points, cambios_cliente_en_lead, paquete_id, deleted_at, published_at",
+      "id, code, status, track, naming_base, concepto, tipo_asset, formato_code, genero_code, division_id, duracion, tamanos, plataformas, marca_id, brief_id, entrega_num, entrega_final, entrega_url, trend, notas, legales_libres, nota_guion, comentarios_creativo, selling_points, cambios_cliente_en_lead, paquete_id, deleted_at, published_at",
     )
     .eq("id", id)
     .is("deleted_at", null) // en la papelera (0057) = 404; se restaura desde /admin
@@ -401,6 +404,24 @@ export default async function TareaPage({
   const varianteTarea = dueño?.client_id
     ? await varianteDeTarea(db, dueño.client_id, idea.formato_code).catch(() => undefined)
     : undefined;
+  // Detalles editables (0123): sólo Admin y Master (Admin Jr no). Si las listas del cliente
+  // no se pueden leer, la pestaña sale como siempre, sin editar.
+  const editorDetalles: EditorDetallesProps | undefined =
+    (role === "master" || role === "admin") && !cuentaSoloLectura && dueño?.client_id
+      ? await leerFormularioCliente(db, dueño.client_id)
+          .then((form) => ({
+            valores: {
+              tipo: idea.tipo_asset,
+              plataformas: idea.plataformas ?? [],
+              tamanos: idea.tamanos ?? [],
+              marca: marca?.name ?? null,
+              genero: idea.genero_code,
+              formato: idea.formato_code,
+            },
+            opciones: opcionesDetalles(form, idea.division_id),
+          }))
+          .catch(() => undefined)
+      : undefined;
 
   // Phase B — legal sugerido para este guión (determinista, por marca). Se computa
   // sobre el guión GUARDADO (la fuente legalmente relevante); el humano confirma.
@@ -769,6 +790,7 @@ export default async function TareaPage({
               duracion: idea.duracion ?? [],
               concepto: idea.concepto,
               trend: idea.trend,
+              editor: editorDetalles,
             }}
             // Rünna tools SÓLO para el equipo — no se construye para el cliente
             // (no se filtra en el payload RSC, no sólo se oculta con CSS). Los Selling

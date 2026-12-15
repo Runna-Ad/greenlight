@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -4931,6 +4931,186 @@ console.log("\n▶ 0121 — Frame.io");
      /on delete set null/i.test(await scalar(`select pg_get_constraintdef(oid) from pg_constraint where conname like 'frameio_archivos_idea_id%'`)));
   await db.query(`delete from produccion.frameio_estados where client_id=$1`, [cli]);
   await db.query(`delete from produccion.clients where id=$1`, [otroCli]);
+}
+
+// ── 0122: la Versión de la tarea llega al nombre del archivo (H2 V3 salía V1) ──
+console.log("\n▶ 0122 — Versión del sheet y del Nuevo brief");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const tarea = (letra, extra = {}) => ({
+    family_letter: letra, variant_number: 1, naming_base: `VER${letra}`, naming_kind: "normal", tipo_asset: "Normal Video",
+    plataformas: ["TT"], tamanos: ["9:16"], duracion: ["15-30s"], concepto: "0122", member_ids: [],
+    assets: [{ tamano_code: "9:16", plataforma_code: "TT", duracion_code: "15-30s" }], ...extra,
+  });
+  const crear = async (code, tasks) => {
+    const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({
+      client_id: DIDI, code, title: "Titulo 0122", track: "normal", mes_code: "JAN27", tasks })])).rows[0].out;
+    return typeof r === "string" ? JSON.parse(r) : r;
+  };
+  const archivos = async (b, fam) => q(`select a.id, a.version, a.filename, a.duracion_code d from produccion.assets a
+    join produccion.ideas i on i.id=a.idea_id where a.brief_id=$1 and i.code=$2 order by a.duracion_code nulls first`, [b, fam]);
+
+  const r = await crear("DIDI-0122", [
+    tarea("A", { version: 3 }), tarea("B"), tarea("C", { version: "3" }), tarea("D", { version: 0 }), tarea("E", { version: 1000 }),
+  ]);
+  const a = await archivos(r.brief_id, "A1");
+  eq("Nuevo brief: Versión 3 → el archivo nace en versión 3", a.map((x) => x.version).join(","), "3");
+  ok("…y su nombre dice V3", /_V3_JAN27_RN$/.test(a[0].filename));
+  eq("sin el campo version (página vieja) → 1", (await archivos(r.brief_id, "B1"))[0].version, 1);
+  eq("version como texto → 1 (la app manda número)", (await archivos(r.brief_id, "C1"))[0].version, 1);
+  eq("version 0 → 1", (await archivos(r.brief_id, "D1"))[0].version, 1);
+  eq("version 1000 → 1", (await archivos(r.brief_id, "E1"))[0].version, 1);
+
+  // Editar duraciones de una tarea V3: lo nuevo nace V3, y quitar una duración virgen V3 se deja.
+  const ideaA = await scalar(`select id from produccion.ideas where brief_id=$1 and code='A1'`, [r.brief_id]);
+  await db.query(`select produccion.rpc_set_duraciones($1, array['15-30s','40s'])`, [ideaA]);
+  const a2 = await archivos(r.brief_id, "A1");
+  eq("agregar duración a una tarea V3 → los dos archivos en V3", a2.map((x) => `${x.d}:${x.version}`).join(","), "15-30s:3,40s:3");
+  ok("…el archivo nuevo también dice V3", a2.every((x) => /_V3_/.test(x.filename)));
+  await db.query(`select produccion.rpc_set_duraciones($1, array['40s'])`, [ideaA]);
+  eq("quitar una duración V3 sin nada entregado se deja (antes «version > 1» la bloqueaba)",
+    (await archivos(r.brief_id, "A1")).map((x) => x.d).join(","), "40s");
+  // …pero con una entrega guardada sigue bloqueada.
+  const [a40] = await archivos(r.brief_id, "A1");
+  await db.query(`insert into produccion.asset_versions (asset_id, version, filename_snapshot) values ($1, 3, 'x')`, [a40.id]);
+  let bloqueo = false;
+  try { await db.query(`select produccion.rpc_set_duraciones($1, array['15-30s'])`, [ideaA]); } catch { bloqueo = true; }
+  ok("quitar una duración con una entrega en asset_versions se RECHAZA", bloqueo);
+  await db.query(`delete from produccion.asset_versions where asset_id=$1`, [a40.id]);
+
+  // La corrección de datos (parte 3 de 0122), corrida otra vez sobre filas de prueba.
+  const sql0122 = readFileSync(join(migDir, readdirSync(migDir).find((f) => f.includes("_0122_"))), "utf8");
+  const arreglo = sql0122.slice(sql0122.indexOf("\n-- 3) "));
+  ok("0122 trae la parte 3", arreglo.length > 100 && /update produccion\.assets/.test(arreglo));
+  const idea = async (fam) => scalar(`select id from produccion.ideas where brief_id=$1 and code=$2`, [r.brief_id, fam]);
+  const hoja = async (fam, data, edited = null) => db.query(
+    `insert into produccion.staged_rows (client_id, source_tab, source_row, track, natural_key, row_hash, status, data, edited, idea_id)
+     values ($1, 'Normal 0122', 1, 'normal', $2, 'h', 'approved', $3::jsonb, $4::jsonb, $5)`,
+    [DIDI, `0122|${fam}`, JSON.stringify(data), edited && JSON.stringify(edited), await idea(fam)]);
+  await hoja("B1", { "Versión": "V3" });
+  await hoja("C1", { "Versión": "V5" }, { "Versión": "v2" });
+  await hoja("D1", { "Versión": "V4" });
+  await db.query(`update produccion.assets set storage_path='x/d.mp4' where idea_id=$1`, [await idea("D1")]);
+  await hoja("E1", { "Versión": "V1" });
+  await db.exec(arreglo);
+  const b = (await archivos(r.brief_id, "B1"))[0];
+  eq("importada V3 y guardada V1 → pasa a 3", b.version, 3);
+  ok("…y el trigger rehace el nombre con V3", /_V3_JAN27_RN$/.test(b.filename));
+  eq("lo editado en Revisar manda sobre el sheet (v2, no V5)", (await archivos(r.brief_id, "C1"))[0].version, 2);
+  eq("con archivo subido no se toca", (await archivos(r.brief_id, "D1"))[0].version, 1);
+  eq("V1 en el sheet → se queda en 1", (await archivos(r.brief_id, "E1"))[0].version, 1);
+
+  await db.query(`delete from produccion.staged_rows where source_tab='Normal 0122'`);
+  await db.query(`delete from produccion.assets where brief_id=$1`, [r.brief_id]);
+  await db.query(`delete from produccion.ideas where brief_id=$1`, [r.brief_id]);
+  await db.query(`delete from produccion.idea_families where brief_id=$1`, [r.brief_id]);
+  await db.query(`delete from produccion.briefs where id=$1`, [r.brief_id]);
+}
+
+// ── 0123: Admin y Master editan los detalles de una tarea (archivos + nombres) ──
+console.log("\n▶ 0123 — rpc_editar_detalles");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({
+    client_id: DIDI, code: "DIDI-0123", title: "Titulo 0123", track: "normal", mes_code: "JAN27",
+    tasks: [{
+      family_letter: "A", variant_number: 1, naming_base: "EDITAR", naming_kind: "real", tipo_asset: "RP Video",
+      genero_code: "WOMAN", formato_code: "UGC", plataformas: ["FB"], tamanos: ["9:16"], duracion: ["15-30s"],
+      concepto: "0123", member_ids: [], version: 3,
+      assets: [{ tamano_code: "9:16", plataforma_code: "FB", duracion_code: "15-30s" }],
+    }] })])).rows[0].out;
+  const brief = (typeof r === "string" ? JSON.parse(r) : r).brief_id;
+  const I = await scalar(`select id from produccion.ideas where brief_id=$1`, [brief]);
+  const division = await scalar(`select division_id from produccion.ideas where id=$1`, [I]);
+  const campos = (extra = {}) => ({
+    tipo_asset: "RP Video", naming_kind: "real", formato_code: "UGC", genero_code: "WOMAN", marca_id: null,
+    plataformas: ["FB"], tamanos: ["9:16"], ...extra,
+  });
+  const editar = (c, assets) => db.query(`select produccion.rpc_editar_detalles($1, $2::jsonb, $3::jsonb)`,
+    [I, JSON.stringify(c), JSON.stringify(assets)]);
+  const archivos = async () => (await q(`select tamano_code||':'||plataforma_code||':'||coalesce(duracion_code,'') k, filename, version, division_id
+    from produccion.assets where idea_id=$1 order by 1`, [I]));
+  const a = (t, p, d = "15-30s") => ({ tamano_code: t, plataforma_code: p, duracion_code: d });
+
+  // Agregar TikTok: 9:16 pasa a FBTT (el archivo FB, virgen, se va; FBTT nace) + un 1:1 FB.
+  await editar(campos({ plataformas: ["FB", "TT"], tamanos: ["9:16", "1:1"] }), [a("9:16", "FBTT"), a("1:1", "FB")]);
+  const f1 = await archivos();
+  eq("agregar canal y tamaño → los archivos que pide la regla", f1.map((x) => x.k).join(" "), "1:1:FB:15-30s 9:16:FBTT:15-30s");
+  ok("los nuevos copian la versión (V3) y la división", f1.every((x) => x.version === 3 && x.division_id === division));
+  ok("…y su nombre trae V3 y FBTT", f1.some((x) => /_9X16_15-30S_WOMAN_REAL_VIDEO_IDEAA1_FBTT_V3_JAN27_RN$/.test(x.filename)));
+  eq("la tarea guarda canales y tamaños",
+    await scalar(`select array_to_string(plataformas,',')||' | '||array_to_string(tamanos,',') from produccion.ideas where id=$1`, [I]), "FB,TT | 9:16,1:1");
+
+  // Cambiar Género y Formato: el nombre de los que se quedan se rehace.
+  await editar(campos({ plataformas: ["FB", "TT"], tamanos: ["9:16", "1:1"], genero_code: "MAN", naming_kind: "normal", tipo_asset: "Normal Video", formato_code: "STOCK" }),
+    [a("9:16", "FBTT"), a("1:1", "FB")]);
+  const f2 = await archivos();
+  ok("Normal Video + MAN + STOCK → nombres nuevos sin REAL", f2.every((x) => /_MAN_STOCK_VIDEO_/.test(x.filename)));
+  eq("la tarea guarda tipo, naming_kind, género y formato",
+    await scalar(`select tipo_asset||'|'||naming_kind||'|'||genero_code||'|'||formato_code from produccion.ideas where id=$1`, [I]),
+    "Normal Video|normal|MAN|STOCK");
+
+  // GUARDA: con una entrega en el 1:1, quitar el 1:1 aborta y no cambia NADA.
+  const uno = await scalar(`select id from produccion.assets where idea_id=$1 and tamano_code='1:1'`, [I]);
+  await db.query(`update produccion.assets set storage_path='x/1x1.mp4' where id=$1`, [uno]);
+  let bloqueo = "";
+  try {
+    await editar(campos({ plataformas: ["FB", "TT"], tamanos: ["9:16"], genero_code: "WOMAN" }), [a("9:16", "FBTT")]);
+  } catch (e) { bloqueo = e.message; }
+  ok("quitar un tamaño con archivo subido se RECHAZA, nombrando el archivo", /No se puede quitar: .*1X1/.test(bloqueo));
+  eq("…y no cambió nada (género sigue MAN, siguen 2 archivos)",
+    `${await scalar(`select genero_code from produccion.ideas where id=$1`, [I])} ${(await archivos()).length}`, "MAN 2");
+  await db.query(`update produccion.assets set storage_path=null where id=$1`, [uno]);
+  // Las otras dos señales de trabajo también frenan: una entrega en asset_versions…
+  await db.query(`insert into produccion.asset_versions (asset_id, version, filename_snapshot) values ($1, 3, 'x')`, [uno]);
+  let b2 = false;
+  try { await editar(campos({ plataformas: ["FB", "TT"], tamanos: ["9:16"] }), [a("9:16", "FBTT")]); } catch { b2 = true; }
+  ok("con una entrega en asset_versions tampoco se quita", b2);
+  await db.query(`delete from produccion.asset_versions where asset_id=$1`, [uno]);
+  // …y un estado del archivo distinto de 'todo' (directo, sin el trigger de transiciones).
+  await db.query(`alter table produccion.assets disable trigger user`);
+  await db.query(`update produccion.assets set status='in_progress' where id=$1`, [uno]);
+  await db.query(`alter table produccion.assets enable trigger user`);
+  let b3 = false;
+  try { await editar(campos({ plataformas: ["FB", "TT"], tamanos: ["9:16"] }), [a("9:16", "FBTT")]); } catch { b3 = true; }
+  ok("con el archivo fuera de 'todo' tampoco se quita", b3);
+  await db.query(`alter table produccion.assets disable trigger user`);
+  await db.query(`update produccion.assets set status='todo' where id=$1`, [uno]);
+  await db.query(`alter table produccion.assets enable trigger user`);
+
+  // Sólo Género: los mismos archivos (mismos ids), nombre nuevo.
+  const ids0 = (await q(`select id from produccion.assets where idea_id=$1 order by id`, [I])).map((x) => x.id).join(",");
+  await editar(campos({ plataformas: ["FB", "TT"], tamanos: ["9:16", "1:1"], genero_code: "WOMAN", naming_kind: "normal", tipo_asset: "Normal Video", formato_code: "STOCK" }),
+    [a("9:16", "FBTT"), a("1:1", "FB")]);
+  eq("cambiar sólo el género deja los mismos archivos (mismos ids)",
+    (await q(`select id from produccion.assets where idea_id=$1 order by id`, [I])).map((x) => x.id).join(","), ids0);
+  ok("…con WOMAN en el nombre", (await archivos()).every((x) => /_WOMAN_STOCK_VIDEO_/.test(x.filename)));
+
+  // Duraciones que cambiaron entre la lectura del servidor y el candado → aborta.
+  let b4 = "";
+  try { await editar(campos({ plataformas: ["FB"], tamanos: ["9:16"], duracion: ["40s"] }), [a("9:16", "FB", "40s")]); } catch (e) { b4 = e.message; }
+  ok("duraciones viejas en el pedido → aborta sin tocar nada", /duraciones de la tarea cambiaron/.test(b4) && (await archivos()).length === 2);
+
+  // A imagen (sin contenido): los archivos de video se van y nace el estático, sin duración.
+  await editar(campos({ tipo_asset: "Images", naming_kind: "static", plataformas: ["FB"], tamanos: ["9:16"], formato_code: "STOCK" }),
+    [{ tamano_code: "9:16", plataforma_code: "FB", duracion_code: "15-30s" }]);
+  const f3 = await archivos();
+  eq("a Images → un archivo 9:16 FB sin duración", f3.map((x) => x.k).join(" "), "9:16:FB:");
+  ok("…con nombre de estático", /_STATIC_IDEAA1_FB_V3_JAN27_RN$/.test(f3[0].filename));
+
+  // A Copies: sin archivos.
+  await editar(campos({ tipo_asset: "Copies", naming_kind: "static", plataformas: [], tamanos: [] }), []);
+  eq("a Copies → sin archivos", (await archivos()).length, 0);
+  // Y de regreso a video: nace de la tarea (sin representativo), versión 1.
+  await editar(campos({ plataformas: ["FB"], tamanos: ["9:16"] }), [a("9:16", "FB")]);
+  const f4 = await archivos();
+  eq("de Copies a video → el archivo nace de la tarea", f4.map((x) => `${x.k} v${x.version}`).join(" "), "9:16:FB:15-30s v1");
+  ok("…con el código de la idea y el mes", /_IDEAA1_FB_V1_JAN27_RN$/.test(f4[0].filename));
+
+  await db.query(`delete from produccion.assets where idea_id=$1`, [I]);
+  await db.query(`delete from produccion.ideas where brief_id=$1`, [brief]);
+  await db.query(`delete from produccion.idea_families where brief_id=$1`, [brief]);
+  await db.query(`delete from produccion.briefs where id=$1`, [brief]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

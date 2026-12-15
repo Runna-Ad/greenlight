@@ -10,7 +10,7 @@ import { getCurrentUser } from "@/lib/identity";
 import { contextoDiseno } from "@/lib/diseno-contexto";
 import { leeCreativoSinCambiar } from "@/lib/diseno";
 import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
-import { ESTADOS_SOLO_LECTURA, motivoSoloLectura } from "@/lib/plantilla";
+import { ESTADOS_CERRADOS, ESTADOS_SOLO_LECTURA, motivoSoloLectura, plantillaPara, type Plantilla } from "@/lib/plantilla";
 import { urlSegura } from "@/lib/url-segura";
 import { programarLecturas } from "@/lib/referencia-lectura";
 import { STATUS_LABEL, type AssetStatus } from "@/lib/brand";
@@ -19,6 +19,12 @@ import { avisarAdminsDeBorrado, type AvisoBorrado } from "@/lib/aviso-borrado";
 import { sinInventar, limpiarPegado, normalizarCta, limpiarPlano, limpiarEstatico, type PlanoParsed, type EstaticoParsed } from "@/lib/guion";
 import { sinNegrita } from "@/lib/negrita";
 import { CAMPOS, type TablaGuardable } from "@/lib/campos";
+import { namingKindForTipo } from "@/lib/filename";
+import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
+import {
+  archivosDeDetalles, cambiaPlantilla, cambiaRealPerson, canalesPorTamano, errorDetalles, NOMBRE_PLANTILLA, opcionesDetalles,
+  type Detalles,
+} from "@/lib/editar-detalles";
 import { COLS_PLANO, type PlanoVista, type EstaticoVista } from "@/lib/vista-tipos";
 
 // Columnas que alimentan a EstaticoVista (para devolver la fila creada al cliente y que
@@ -189,6 +195,201 @@ export async function guardarDuraciones(
     .order("duracion_code")
     .returns<{ filename: string | null }[]>();
   return { ok: true, filenames: (archivos ?? []).map((a) => a.filename).filter(Boolean) as string[] };
+}
+
+/** Campos de texto que cuentan como «el guion / el arte / los copies ya tienen algo». */
+const CON_TEXTO_PLANO = ["hook_narrativo", "hook_visual", "accion", "copy_in", "gfx", "edicion", "dialogo", "sfx", "cta"] as const;
+const CON_TEXTO_ESTATICO = ["copy_titulo", "copy_subtitulo", "copy_cta", "legales_extra", "referencia_url", "referencia_nota", "notas"] as const;
+const lleno = (fila: Record<string, unknown>, campos: readonly string[]) =>
+  campos.some((c) => typeof fila[c] === "string" && (fila[c] as string).trim() !== "");
+
+/** ¿La pantalla de trabajo actual ya tiene contenido? (Las filas vacías que crea abrir la página no cuentan.) */
+async function plantillaConContenido(
+  db: ReturnType<typeof supabaseAdmin>, ideaId: string, plantilla: Plantilla,
+): Promise<boolean> {
+  if (plantilla === "guion") {
+    const [{ data: planos, error: e1 }, { count, error: e2 }] = await Promise.all([
+      db.from("planos").select(CON_TEXTO_PLANO.join(", ")).eq("idea_id", ideaId),
+      db.from("planes_rodaje").select("idea_id", { count: "exact", head: true }).eq("idea_id", ideaId),
+    ]);
+    if (e1 || e2) throw new Error("No se pudo revisar el guion.");
+    return (count ?? 0) > 0 || ((planos ?? []) as unknown as Record<string, unknown>[]).some((p) => lleno(p, CON_TEXTO_PLANO));
+  }
+  if (plantilla === "estatico") {
+    const { data, error } = await db.from("estaticos").select(CON_TEXTO_ESTATICO.join(", ")).eq("idea_id", ideaId);
+    if (error) throw new Error("No se pudo revisar el arte.");
+    return ((data ?? []) as unknown as Record<string, unknown>[]).some((e) => lleno(e, CON_TEXTO_ESTATICO));
+  }
+  const { data: temas, error } = await db.from("copies_temas").select("id, tema").eq("idea_id", ideaId);
+  if (error) throw new Error("No se pudieron revisar los copies.");
+  const ids = (temas ?? []).map((t) => t.id as string);
+  if ((temas ?? []).some((t) => lleno(t as Record<string, unknown>, ["tema"]))) return true;
+  if (!ids.length) return false;
+  const { data: copies, error: e3 } = await db.from("copies").select("headline, descripcion").in("tema_id", ids);
+  if (e3) throw new Error("No se pudieron revisar los copies.");
+  return ((copies ?? []) as Record<string, unknown>[]).some((c) => lleno(c, ["headline", "descripcion"]));
+}
+
+export type EditarDetallesResultado =
+  | { ok: true; filenames: string[]; avisos: string[] }
+  /** `confirmar`: la tarea ya está cerrada y el cambio quita estos archivos; se vuelve a
+   *  llamar con `confirmado` si la persona dice que sí (Pedro, opción 2). */
+  | { ok: false; error: string; confirmar?: string[] };
+
+/**
+ * Admin y Master cambian Tipo de contenido, Canales, Tamaños, Marca, Género y Formato de
+ * una tarea ya creada (Pedro, 2026-12-15). Valida contra las listas del cliente, no deja
+ * cambiar de Video ↔ Imagen ↔ Copies si la pantalla actual ya tiene contenido, calcula
+ * los archivos con la regla del Nuevo brief y los reconcilia en UNA transacción
+ * (rpc_editar_detalles, 0123): nunca borra un archivo con entrega.
+ */
+export async function editarDetalles(
+  ideaId: string, nuevo: Detalles, confirmado = false,
+): Promise<EditarDetallesResultado> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  const u = await getCurrentUser();
+  if (!u || (u.role !== "master" && u.role !== "admin") || u.soloLectura) {
+    return { ok: false, error: "Sólo Admin y Master cambian los detalles de una tarea." };
+  }
+  const scope = await assertCanActOnTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
+
+  const db = supabaseAdmin();
+  const { data: idea } = await db
+    .from("ideas")
+    .select("status, tipo_asset, plataformas, tamanos, duracion, marca_id, genero_code, formato_code, division_id, brief_id, deleted_at, briefs(client_id)")
+    .eq("id", ideaId)
+    .maybeSingle<{
+      status: AssetStatus; tipo_asset: string | null; plataformas: string[] | null; tamanos: string[] | null; duracion: string[] | null;
+      marca_id: string | null; genero_code: string | null; formato_code: string | null; division_id: string | null;
+      brief_id: string; deleted_at: string | null; briefs: { client_id: string } | { client_id: string }[] | null;
+    }>();
+  if (!idea || idea.deleted_at) return { ok: false, error: "La tarea ya no existe." };
+  const brief = Array.isArray(idea.briefs) ? idea.briefs[0] : idea.briefs;
+  if (!brief?.client_id) return { ok: false, error: "No se encontró el cliente de la tarea." };
+
+  let form;
+  try {
+    form = await leerFormularioCliente(db, brief.client_id);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudieron leer los ajustes del cliente." };
+  }
+  const { data: marcas } = await db.from("marcas").select("id, name").eq("client_id", brief.client_id);
+  const marcaPorNombre = new Map((marcas ?? []).map((m) => [m.name as string, m.id as string]));
+  const nombreMarca = (marcas ?? []).find((m) => m.id === idea.marca_id)?.name as string | undefined;
+
+  const antes: Detalles = {
+    tipo: idea.tipo_asset,
+    plataformas: idea.plataformas ?? [],
+    tamanos: idea.tamanos ?? [],
+    marca: nombreMarca ?? null,
+    genero: idea.genero_code,
+    formato: idea.formato_code,
+  };
+  const limpio: Detalles = {
+    tipo: nuevo.tipo?.trim() || null,
+    plataformas: nuevo.plataformas.map((p) => p.trim()).filter(Boolean),
+    tamanos: nuevo.tamanos.map((t) => t.trim()).filter(Boolean),
+    marca: nuevo.marca?.trim() || null,
+    genero: nuevo.genero?.trim() || null,
+    formato: nuevo.formato?.trim() || null,
+  };
+  const op = opcionesDetalles(form, idea.division_id);
+  const mal = errorDetalles(limpio, antes, op);
+  if (mal) return { ok: false, error: mal };
+  if (limpio.marca && !marcaPorNombre.has(limpio.marca)) return { ok: false, error: `«${limpio.marca}» no es una marca de este cliente.` };
+
+  // Video ↔ Imagen ↔ Copies: sólo si la pantalla actual sigue vacía (Pedro).
+  const cambio = cambiaPlantilla(antes.tipo, limpio.tipo);
+  if (cambio) {
+    try {
+      if (await plantillaConContenido(db, ideaId, cambio.de)) {
+        return {
+          ok: false,
+          error: `No se puede pasar de ${NOMBRE_PLANTILLA[cambio.de]} a ${NOMBRE_PLANTILLA[cambio.a]}: la tarea ya tiene contenido escrito. Bórralo primero o crea una tarea nueva.`,
+        };
+      }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "No se pudo revisar el contenido." };
+    }
+  }
+
+  // Las llaves de archivo se arman con «|»: un valor que lo traiga no entra.
+  if ([...limpio.plataformas, ...limpio.tamanos, ...(idea.duracion ?? [])].some((v) => v.includes("|"))) {
+    return { ok: false, error: "Un canal, tamaño o duración trae «|»; quítalo primero." };
+  }
+
+  // Sólo Tipo, Canales, Tamaños y Marca cambian QUÉ archivos hay. Un cambio de Género o
+  // Formato deja los mismos archivos (con su nombre nuevo): así una tarea hecha con reglas
+  // viejas no se reacomoda sola por cambiar el género.
+  const cambianArchivos =
+    limpio.tipo !== antes.tipo || limpio.marca !== antes.marca ||
+    limpio.plataformas.join("\u0000") !== antes.plataformas.join("\u0000") ||
+    limpio.tamanos.join("\u0000") !== antes.tamanos.join("\u0000");
+  let archivos: { tamano_code: string; plataforma_code: string; duracion_code: string }[];
+  if (cambianArchivos) {
+    archivos = archivosDeDetalles(limpio, idea.duracion ?? [], form.reglas);
+    if (plantillaPara(limpio.tipo) !== "copies" && archivos.length === 0) {
+      return {
+        ok: false,
+        error: `Así la tarea se queda sin archivos. Con «${limpio.tipo}» cada tamaño lleva: ${canalesPorTamano(limpio, form.reglas, op.plataformas)}.`,
+      };
+    }
+    // Tarea Completada, Publicada o Entregada: antes de quitar archivos, se pregunta
+    // nombrando cuáles se van (Pedro 2026-12-15, opción 2).
+    if (ESTADOS_CERRADOS.includes(idea.status) && !confirmado) {
+      const { data: actuales, error: eA } = await db
+        .from("assets").select("filename, tamano_code, plataforma_code, duracion_code").eq("idea_id", ideaId)
+        .returns<{ filename: string | null; tamano_code: string; plataforma_code: string; duracion_code: string | null }[]>();
+      if (eA) return { ok: false, error: "No se pudieron leer los archivos de la tarea." };
+      const llave = (t: string, p: string, d: string | null) => `${t}|${p}|${d ?? ""}`;
+      // combosDeTarjeta ya deja la duración vacía en un estático.
+      const quedan = new Set(archivos.map((a) => llave(a.tamano_code, a.plataforma_code, a.duracion_code)));
+      const seVan = (actuales ?? [])
+        .filter((a) => !quedan.has(llave(a.tamano_code, a.plataforma_code, a.duracion_code)))
+        .map((a) => a.filename ?? `${a.tamano_code} ${a.plataforma_code}`);
+      if (seVan.length) {
+        return {
+          ok: false,
+          error: `La tarea está en «${STATUS_LABEL[idea.status]}» y este cambio quita ${seVan.length === 1 ? "un archivo" : `${seVan.length} archivos`}.`,
+          confirmar: seVan,
+        };
+      }
+    }
+  } else {
+    const { data: actuales, error: eA } = await db
+      .from("assets").select("tamano_code, plataforma_code, duracion_code").eq("idea_id", ideaId)
+      .returns<{ tamano_code: string; plataforma_code: string; duracion_code: string | null }[]>();
+    if (eA) return { ok: false, error: "No se pudieron leer los archivos de la tarea." };
+    archivos = (actuales ?? []).map((a) => ({ ...a, duracion_code: a.duracion_code ?? "" }));
+  }
+
+  const { error } = await db.rpc("rpc_editar_detalles", {
+    p_idea_id: ideaId,
+    p_campos: {
+      tipo_asset: limpio.tipo,
+      naming_kind: namingKindForTipo(limpio.tipo ?? ""),
+      formato_code: limpio.formato,
+      genero_code: limpio.genero,
+      marca_id: limpio.marca ? marcaPorNombre.get(limpio.marca) : null,
+      plataformas: limpio.plataformas,
+      tamanos: limpio.tamanos,
+      // Las duraciones con que se calcularon los archivos: el RPC aborta si cambiaron.
+      duracion: idea.duracion ?? [],
+    },
+    p_assets: archivos,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/[cliente]/tareas/[id]", "page");
+  const { data: filas } = await db
+    .from("assets").select("filename").eq("idea_id", ideaId)
+    .order("tamano_code").order("plataforma_code").order("duracion_code")
+    .returns<{ filename: string | null }[]>();
+  const avisos = cambiaRealPerson(antes.tipo, limpio.tipo)
+    ? ["La tarea entró o salió de Real Person: cambia el lead si hace falta."]
+    : [];
+  return { ok: true, filenames: (filas ?? []).map((a) => a.filename).filter(Boolean) as string[], avisos };
 }
 
 /**

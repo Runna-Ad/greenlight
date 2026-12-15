@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { clienteAnthropic } from "@/lib/ia";
 import { after } from "next/server";
-import { agregaTildeASolo } from "@/lib/ortografia-reglas";
+import { agregaTildeASolo, cambiaTerminoDeMarca } from "@/lib/ortografia-reglas";
 import { clienteHueDeTarea } from "@/lib/formulario-cliente-db";
 import { textosOrtografia } from "@/lib/hue-cliente";
 import { revisarMarca, marcaConReglas, seccionReglas, cifrasDe, cifrasNoVigentes, type MarcaSlug, type CifrasOtraMarca } from "@/lib/reglas-marca";
@@ -306,6 +306,8 @@ export async function revisarOrtografia(
       // Regla de la casa (equipo, 2026-11-05): "solo" va sin tilde. Si la sugerencia sólo
       // le PONE la tilde a "solo", se descarta aunque el modelo la mande.
       if (agregaTildeASolo(original, sugerencia)) continue;
+      // Términos de marca tal como los escribe el cliente («Meses Sin Intereses»): no se tocan.
+      if (cambiaTerminoDeMarca(original, sugerencia, t.terminos)) continue;
       errores.push({
         id: String(errores.length),
         tabla: c.tabla,

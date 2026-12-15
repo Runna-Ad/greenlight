@@ -6,6 +6,7 @@ import { AlertTriangle, Check, Plus } from "lucide-react";
 import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/react-dom";
 import { guardarCampo, type Tabla } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { cn } from "@/lib/utils";
+import { colaDeGuardado } from "@/lib/cola-guardado";
 import { useCorrecciones } from "./correcciones/contexto";
 import { CampoCorrecciones } from "./correcciones/campo-correcciones";
 import { SelectorTipoCambio, TagTipoCambio, BadgeCliente } from "./selector-tipo-cambio";
@@ -56,29 +57,39 @@ export function useAutoguardado(
   const [valor, setValor] = useState(valorInicial ?? "");
   const [estado, setEstado] = useState<EstadoGuardado>("limpio");
   const [conflicto, setConflicto] = useState<string | null>(null);
-  const guardado = useRef<string | null>(valorInicial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Auto-descarta el "guardado" tras un momento: un campo en reposo no debe
   // cargar chrome permanente (lección de motion: el 20º uso no debe tener ruido).
   const limpioTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // `guardar` se toma de ESTA renderización a propósito: el debounce se arma
-  // dentro de alEscribir, que se recrea con cada tecla, así que la función que
-  // acaba disparando es la de la misma renderización que el texto que manda.
-  const persistir = async (v: string) => {
-    if ((guardado.current ?? "") === v) return;
-    setEstado("guardando");
-    const res = await guardar(guardado.current, v || null);
-    if (res.ok) {
-      guardado.current = v || null;
-      setEstado("guardado");
-      if (limpioTimer.current) clearTimeout(limpioTimer.current);
-      limpioTimer.current = setTimeout(() => setEstado("limpio"), 1200);
-      return;
-    }
-    if ("conflicto" in res && res.conflicto) setConflicto(res.valorActual ?? "");
-    setEstado("error");
-  };
+  // La función de guardar más reciente (la cola vive toda la vida del campo).
+  const guardarRef = useRef(guardar);
+  useEffect(() => {
+    guardarRef.current = guardar;
+  });
+
+  // UN guardado a la vez: el que llega mientras otro vuela espera y sale con la base ya
+  // actualizada (si no, el servidor ve tu propio guardado como «cambio de otra persona»;
+  // equipo, 2026-12-15). Ver lib/cola-guardado.
+  // La base es el valor con que se MONTÓ el campo (lo que la persona vio), no uno que
+  // llegue después: así un cambio ajeno sigue saliendo como conflicto.
+  const baseInicial = useRef(valorInicial);
+  const colaRef = useRef<ReturnType<typeof colaDeGuardado> | null>(null);
+  // Se crea en el primer guardado (un evento, nunca durante el render).
+  const cola = () =>
+    (colaRef.current ??= colaDeGuardado(baseInicial.current, (ant, nue) => guardarRef.current(ant, nue), {
+      guardando: () => setEstado("guardando"),
+      guardado: () => {
+        setEstado("guardado");
+        if (limpioTimer.current) clearTimeout(limpioTimer.current);
+        limpioTimer.current = setTimeout(() => setEstado("limpio"), 1200);
+      },
+      fallo: (res) => {
+        if ("conflicto" in res && res.conflicto) setConflicto(res.valorActual ?? "");
+        setEstado("error");
+      },
+    }));
+  const persistir = (v: string) => cola().persistir(v);
 
   const alEscribir = (v: string) => {
     setValor(v);
@@ -107,7 +118,7 @@ export function useAutoguardado(
     alSalir,
     /** Me quedo con lo mío: se acepta el valor ajeno como base y se reescribe. */
     quedarme: () => {
-      guardado.current = conflicto || null;
+      cola().setBase(conflicto || null);
       setConflicto(null);
       void persistir(valor);
     },
@@ -116,7 +127,7 @@ export function useAutoguardado(
       const suyo = conflicto ?? "";
       setValor(suyo);
       onCambio?.(suyo);
-      guardado.current = suyo || null;
+      cola().setBase(suyo || null);
       setConflicto(null);
       setEstado("limpio");
     },

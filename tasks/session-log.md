@@ -1,5 +1,12 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-15 — Versión del sheet, editar detalles de tarea y dos bugs del equipo, TODO EN VIVO
+**Qué cambió:** (1) la Versión del sheet / Nuevo brief llega al nombre del archivo (0122, main c812a0c); (2) Admin y Master editan Tipo, Canales, Tamaño, Marca, Género y Formato con pastillas (0123, main f6fda0c); (3) el autoguardado ya no avisa «alguien más cambió este campo» con tu propio texto, y la ortografía ya no corrige «Meses Sin Intereses» (main cf97fab, sin migración).
+**Pruebas:** npm test 9 suites en cada paso (último: test-lib 1660/0, test-db 1334/0); preview con la sesión de Pedro para (2) y (3).
+**Para volver (3):** dpl_3dUycGpCa6friNVxAG9V8a2T5kbN (main aa72356).
+**Sin probar en pantalla:** caja «¿Quitar estos archivos?» en tarea Completada; sync/Nuevo brief con V2+; el filtro de Meses Sin Intereses.
+**Error repetido:** tres pushes de sólo docs a main tras el ship de la Versión (lección REPETIDO). Desde entonces las notas van en el mismo push que el código.
+
 ## 2026-12-11 — Plan de 6 pasos (5 capturas de Pedro) + paso 1 «Exportar» Pool de Talentos EN VIVO (main a809ede, sin migración)
 **Qué cambió:** plan completo en tasks/todo.md (Tablero de Diseño, Fechas clave, fechas en tarjetas, revisor por paquete, exportar talentos, Frame.io). Paso 1 en vivo: botón «Exportar» baja todo el Pool en .xlsx (fotos, fechas, ligas), armado con fflate (exceljs descartado por 8 avisos de seguridad).
 **Pruebas:** npm test exit 0 (lib 1466/0), tsc 0, eslint 0, next build 0; muestra en Numbers; preview contra la base: 42 filas, 40 fotos = 41 talentos / 40 con foto; en vivo dpl_95MPVyWxGTFnCB1sA8coDRcC5Vdm READY con alias. **Para volver:** dpl_AcbqWKkR6L4QrhNzp213wVECFNd5 (main 23e59ab).
@@ -3887,3 +3894,16 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 **What we did:** Built the Frame.io connection on feat/frameio (efe3837 + review fixes 4d77ace). Pedro added FRAMEIO_TOKEN_KEY in Vercel and approved 0121, which is now APPLIED to the live DB (6 tables, server-only). Branch pushed; the test link's Frame.io card works and the Adobe consent screen showed designs@runna.com.mx.
 **Blocker found:** the first «Conectar Frame.io» got 401 from Frame.io (/v4/me, /v4/accounts) because designs@ signs in to Frame.io with a Frame.io password, not Adobe. Pedro is switching that one user to Adobe sign-in (Profile › Authentication, same email, affects only designs@).
 **Pick up next:** after Pedro's switch, he clicks «Conectar Frame.io» again on the test link; then «Revisar ahora», read DiDi's real field options, set the rules, build the card pills (6c). Clock SQL (supabase/manual/0121_reloj_frameio.sql) only after «ship it».
+
+## 2026-12-15 Session: la Versión del sheet llega al nombre del archivo
+- Pedro: H2 (SLIDEBARCREDITLINE3MSI, fila 7) era V3 en el Excel y V1 en Greenlight. Causa: import del sheet y rpc_crear_brief guardaban `version = 1` siempre; rpc_set_duraciones también.
+- Arreglo (opción 1): `numeroVersion()` en filename.ts + migración 0122 (RPCs y corrección de H2). 9 suites en verde.
+- «Ship it»: 0122 aplicada, H2 = V3 en la base; main c812a0c, dpl_Sdy2es4rpNU4sgmXFDKnrpn5Z4rc (Ready); rollback dpl_9fSVtL95r7KocYB6bMNqq8d5Y78E.
+- Siguiente: ver en pantalla la próxima sync o Nuevo brief con V2+ (no probado).
+
+## 2026-12-15 Session: editar detalles de una tarea (en vivo)
+- Pedro pidió que Admin y Master editen Tipo de contenido, Canales, Tamaños, Marca, Género y Formato de una tarea ya creada, con pastillas (X quita, «+ Agregar» enseña sólo lo que falta). Decisiones: opción 1 (cada clic guarda), Marca/Género/Formato incluidos, Video↔Imagen↔Copies bloqueado si hay contenido, aviso de cambiar el lead al entrar/salir de Real Person, Duraciones siguen igual.
+- Construido en worktree ../greenlight-editar (rama feat/editar-tarea, SIN commit todavía): migración 0123 rpc_editar_detalles + editarDetalles + editor-detalles.tsx. 9 suites en verde (test-db 1329/0, test-lib 1644/0).
+- Siguiente: aplicar lo que diga la revisión independiente, commit, preview y prueba en pantalla; luego «ship it».
+- Hecho: revisión Opus sin bloqueos (11 de 12 opcionales aplicados); Pedro eligió opción 2 (confirmar antes de quitar archivos de una tarea cerrada); 0123 aplicada; probado en la preview con la tarea Z9 (ya en Papelera). «Ship it»: main f6fda0c; rollback dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz.
+- Pendiente: la caja «¿Quitar estos archivos?» sin probar en pantalla (APHEATER, X en 16:9, «Cancelar»); al mezclar feat/frameio, contar una liga de Frame.io como trabajo.

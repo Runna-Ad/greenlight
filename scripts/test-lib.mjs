@@ -1,6 +1,6 @@
 // Pure-logic tests for the intake libs (no DB). Run: node scripts/test-lib.mjs
 // Node 24 strips TS types on import; the `import type` in filename.ts is erased.
-import { buildFilename, buildFilenameFormula, ORDEN_DIDI, isValidOverride, normToken } from "../src/lib/filename.ts";
+import { buildFilename, buildFilenameFormula, ORDEN_DIDI, isValidOverride, normToken, numeroVersion } from "../src/lib/filename.ts";
 import { missingRequired, requiredFor, tipoGroup, generatesFiles } from "../src/lib/required.ts";
 import { actionsFor, waitingLabel, transicionRequiereLead } from "../src/lib/task-actions.ts";
 import { filtroBundle, greenlitDeBundle, bundleEnCurso, esGreenlitReciente, MS_VENTANA_GREENLIT } from "../src/lib/bundle.ts";
@@ -37,6 +37,11 @@ const eq = (name, got, want) => {
   }
 };
 const ok = (name, cond) => eq(name, !!cond, true);
+
+console.log("\n▶ numeroVersion() — la Versión escrita → el número del archivo");
+for (const [entra, sale] of [["V3", 3], ["v3", 3], ["3", 3], [" V12 ", 12], ["V1", 1], ["", 1], [null, 1], [undefined, 1], ["V", 1], ["V0", 1], ["V1000", 1]]) {
+  eq(`numeroVersion(${JSON.stringify(entra)}) = ${sale}`, numeroVersion(entra), sale);
+}
 
 console.log("\n▶ buildFilename() — must match DB build_filename()");
 eq(
@@ -920,6 +925,10 @@ const src = draft({
 const payload = construirTarea(src, "normal", resuelto);
 eq("construirTarea → letra A", payload.family_letter, "A");
 eq("construirTarea → variante 3", payload.variant_number, 3);
+eq("construirTarea → sin Versión manda 1", payload.version, 1);
+eq("construirTarea → Versión V3 manda 3 (antes el RPC guardaba 1)", construirTarea({ ...src, version: "V3" }, "normal", resuelto).version, 3);
+ok("…y el nombre que enseña el formulario dice V3",
+  nombresDeTarjeta({ ...src, version: "V3" }, "Ene", REGLAS_DIDI, ORDEN_DIDI).every((n) => /_V3_/.test(n)));
 eq("construirTarea → marca resuelta", payload.marca_id, "marca-card");
 eq("construirTarea → member resuelto", JSON.stringify(payload.member_ids), JSON.stringify(["mem-vero"]));
 eq("construirTarea → formato label→code", payload.formato_code, "STOCK");
@@ -1205,6 +1214,77 @@ const VTX = "Hasta 6% de CASHBACK* en todas tus compras";
 {
   const r = resaltadosEnTexto("aaaa", [corr({ id: "1", q: "aaa", s: 0, e: 3 }), corr({ id: "2", q: "aa", s: 1, e: 3 })]);
   eq("solapes: se queda 1 (el primero gana)", r.length, 1);
+}
+
+// ── Autoguardado: un guardado a la vez (equipo 2026-12-15, «Ahora dice: Per») ──
+console.log("\n▶ colaDeGuardado — sin conflicto falso con tu propio texto");
+{
+  const { colaDeGuardado } = await import("../src/lib/cola-guardado.ts");
+  // Un servidor con compare-and-set igual que guardarCampo, y LENTO (cada guardado tarda).
+  const servidor = (inicial, ms = 30) => {
+    const s = { valor: inicial, llamadas: 0 };
+    s.guardar = async (anterior, nuevo) => {
+      s.llamadas++;
+      await new Promise((r) => setTimeout(r, ms));
+      if (s.valor !== anterior) {
+        if (s.valor === nuevo) return { ok: true };
+        return { ok: false, conflicto: true, valorActual: s.valor };
+      }
+      s.valor = nuevo;
+      return { ok: true };
+    };
+    return s;
+  };
+  const eventos = () => {
+    const e = { fallos: [], guardados: 0 };
+    e.ev = { guardando: () => {}, guardado: () => e.guardados++, fallo: (r) => e.fallos.push(r) };
+    return e;
+  };
+
+  // El caso del equipo: «Per» se guarda; mientras va en camino sigue escribiendo.
+  {
+    const s = servidor(null), e = eventos();
+    const c = colaDeGuardado(null, s.guardar, e.ev);
+    const p1 = c.persistir("Per");
+    const p2 = c.persistir("Personaje de frente");
+    const p3 = c.persistir("Personaje de frente emocionado");
+    await Promise.all([p1, p2, p3]);
+    eq("sin conflicto con mi propio guardado", e.fallos.length, 0);
+    eq("en la base queda lo último que escribí", s.valor, "Personaje de frente emocionado");
+    eq("sólo dos idas al servidor (el de en medio se brinca)", s.llamadas, 2);
+  }
+  // Pausa larga: el primero ya terminó y el segundo sale con la base nueva.
+  {
+    const s = servidor("Hola"), e = eventos();
+    const c = colaDeGuardado("Hola", s.guardar, e.ev);
+    await c.persistir("Hola Per");
+    await c.persistir("Hola Personaje");
+    eq("guardados seguidos sin conflicto", `${e.fallos.length} ${s.valor}`, "0 Hola Personaje");
+  }
+  // Un cambio de OTRA persona sí sale como conflicto.
+  {
+    const s = servidor("Hola"), e = eventos();
+    const c = colaDeGuardado("Hola", s.guardar, e.ev);
+    s.valor = "Lo cambió Ana";
+    await c.persistir("Hola mundo");
+    ok("cambio ajeno → conflicto con su texto", e.fallos.length === 1 && e.fallos[0].valorActual === "Lo cambió Ana");
+    eq("…y no se pisó", s.valor, "Lo cambió Ana");
+  }
+  // Sólo espacios = vacío (como el servidor): no deja una base distinta a la base de datos.
+  {
+    const s = servidor("Hola"), e = eventos();
+    const c = colaDeGuardado("Hola", s.guardar, e.ev);
+    await c.persistir("   ");
+    await c.persistir("Nuevo");
+    eq("borrar con espacios y volver a escribir no da conflicto", `${e.fallos.length} ${s.valor}`, "0 Nuevo");
+  }
+  // Si el servidor truena, se avisa y no se queda «guardando».
+  {
+    const e = eventos();
+    const c = colaDeGuardado(null, async () => { throw new Error("red"); }, e.ev);
+    await c.persistir("x");
+    eq("error de red → aviso de error", e.fallos.length, 1);
+  }
 }
 
 // ── Guard del chequeo de ortografía (H.Ü.E): números y legales intactos ──
@@ -2086,6 +2166,20 @@ console.log("\n▶ \"Te respondieron\" — le toca al cliente cuando el equipo e
   ok("Solo → Sólo se descarta", agregaTildeASolo("Solo hoy", "Sólo hoy"));
   ok("sólo → solo se permite", !agregaTildeASolo("sólo hoy", "solo hoy"));
   ok("otro arreglo en la frase se permite", !agregaTildeASolo("solo tenes", "solo tienes"));
+
+  console.log("\n▶ ortografía: términos de marca de DiDi no se tocan («Meses Sin Intereses»)");
+  {
+    const { cambiaTerminoDeMarca } = await import("../src/lib/ortografia-reglas.ts");
+    const { textosOrtografia } = await import("../src/lib/hue-cliente.ts");
+    const T = textosOrtografia({ esDidi: true, cliente: null, marca: null }).terminos;
+    ok("lista de DiDi trae «Meses Sin Intereses»", T.includes("Meses Sin Intereses"));
+    ok("el caso del equipo: Sin → sin se descarta", cambiaTerminoDeMarca("Hasta 12 Meses Sin Intereses", "Hasta 12 Meses sin Intereses", T));
+    ok("…y a todo minúscula también", cambiaTerminoDeMarca("Meses Sin Intereses", "Meses sin intereses", T));
+    ok("otro arreglo en la misma frase, con el término intacto, se permite", !cambiaTerminoDeMarca("Paga a Meses Sin Intereses aora", "Paga a Meses Sin Intereses ahora", T));
+    ok("escribirlo bien desde minúsculas se permite", !cambiaTerminoDeMarca("meses sin intereses", "Meses Sin Intereses", T));
+    ok("DiDi → Didi se descarta", cambiaTerminoDeMarca("Con tu DiDi Card", "Con tu Didi Card", T));
+    eq("otro cliente sin marca: sin términos", textosOrtografia({ esDidi: false, cliente: null, marca: null }).terminos.length, 0);
+  }
 
   console.log("\n▶ links en Comentarios");
   const u = urlsDe("Diseño: https://www.tiktok.com/@ampch/photo/7696?is_from_webapp=1&sender_device=pc\nver www.didi.com.mx.");
@@ -3489,6 +3583,67 @@ console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");
   const { agruparPorArea } = await import("../src/lib/equipo-por-area.ts");
   const f = (id, rama, lead = false) => ({ member_id: id, es_lead: lead, name: id, color: "#000", role: "creative", rama, sort_order: 0 });
   eq("la lista de Diseño sale en su grupo", agruparPorArea([f("ana", "creativo")], [], [f("sofi", "diseno", true)]).map((g) => `${g.label}:${g.personas.map((p) => p.id)}`).join(" | "), "Creativo:ana | Diseño:sofi");
+}
+
+// ── Editar detalles de una tarea (0123, Pedro 2026-12-15) ──
+console.log("\n▶ editar-detalles — opciones, validación y archivos");
+{
+  const { opcionesDetalles, errorDetalles, archivosDeDetalles, cambiaPlantilla, cambiaRealPerson, canalesPorTamano } =
+    await import("../src/lib/editar-detalles.ts");
+  const REAL = "div-real", NORMAL = "div-normal";
+  const form = {
+    marcas: ["Card", "Préstamos"],
+    listas: [
+      { set: "tipo", code: "RPVIDEO", label: "RP Video", divisionId: REAL },
+      { set: "tipo", code: "NORMALVIDEO", label: "Normal Video", divisionId: REAL },
+      { set: "tipo", code: "IMAGES", label: "Images", divisionId: REAL },
+      { set: "tipo", code: "COPIES", label: "Copies", divisionId: REAL },
+      { set: "tipo", code: "NORMALVIDEO", label: "Normal Video", divisionId: NORMAL },
+      { set: "formato", code: "IN-HOUSE", label: "IN-HOUSE", divisionId: REAL },
+      { set: "formato", code: "UGC", label: "UGC", divisionId: REAL },
+      { set: "formato", code: "STOCK", label: "Stock", divisionId: NORMAL },
+      { set: "plataforma", code: "GG", label: "Google", divisionId: null },
+      { set: "plataforma", code: "FB", label: "Facebook", divisionId: null },
+      { set: "plataforma", code: "TT", label: "TikTok", divisionId: null },
+      { set: "tamano", code: "1:1", label: "1:1", divisionId: null },
+      { set: "tamano", code: "9:16", label: "9:16", divisionId: null },
+      { set: "genero", code: "WOMAN", label: "WOMAN", divisionId: null },
+      { set: "genero", code: "NA", label: "N/A", divisionId: null },
+    ],
+  };
+  const op = opcionesDetalles(form, REAL);
+  eq("tipos de la división Real", op.tipos.join(","), "RP Video,Normal Video,Images,Copies");
+  eq("formatos de la división Real (no los de Normal)", op.formatos.map((f) => f.code).join(","), "IN-HOUSE,UGC");
+  eq("canales con código y nombre", op.plataformas.map((p) => `${p.code}=${p.label}`).join(","), "GG=Google,FB=Facebook,TT=TikTok");
+  eq("tamaños y marcas", `${op.tamanos.join(",")} | ${op.marcas.join(",")}`, "1:1,9:16 | Card,Préstamos");
+
+  const antes = { tipo: "RP Video", plataformas: ["FB"], tamanos: ["9:16"], marca: "Card", genero: "WOMAN", formato: "UGC" };
+  eq("sin cambios es válido", errorDetalles(antes, antes, op), null);
+  eq("agregar TT es válido", errorDetalles({ ...antes, plataformas: ["FB", "TT"] }, antes, op), null);
+  ok("un canal que no es del cliente se rechaza", /no es de este cliente/.test(errorDetalles({ ...antes, plataformas: ["FB", "YT"] }, antes, op) ?? ""));
+  ok("un tipo de otra lista se rechaza", /no está en los tipos/.test(errorDetalles({ ...antes, tipo: "GIF" }, antes, op) ?? ""));
+  ok("un formato de la otra división se rechaza", /formato/.test(errorDetalles({ ...antes, formato: "STOCK" }, antes, op) ?? ""));
+  eq("un valor viejo que ya no está en la lista se deja (no bloquea editar otra cosa)",
+    errorDetalles({ ...antes, plataformas: ["FB", "EC"], tamanos: ["9:16"] }, { ...antes, plataformas: ["FB", "EC"] }, op), null);
+  ok("un canal repetido se rechaza", /repetido/.test(errorDetalles({ ...antes, plataformas: ["FB", "FB"] }, antes, op) ?? ""));
+  ok("sin tipo se rechaza", /tipo de contenido/.test(errorDetalles({ ...antes, tipo: null }, antes, op) ?? ""));
+
+  // Los archivos salen con la regla del Nuevo brief (RRSS juntado por tamaño, reglas por marca).
+  const arch = (d, durs = ["15-30s"]) => archivosDeDetalles(d, durs, REGLAS_DIDI).map((c) => `${c.tamano_code}:${c.plataforma_code}:${c.duracion_code}`).sort().join(" ");
+  eq("Card 9:16 FB+TT → un archivo FBTT", arch({ ...antes, plataformas: ["FB", "TT"] }), "9:16:FBTT:15-30s");
+  eq("agregar 1:1 en Card con FB → 1:1 FB", arch({ ...antes, tamanos: ["9:16", "1:1"] }), "1:1:FB:15-30s 9:16:FB:15-30s");
+  eq("cambiar a Images: sin duración", arch({ ...antes, tipo: "Images" }), "9:16:FB:");
+  eq("imagen 1:1 sólo va a Google: con FB no sale archivo (el servidor lo rechaza)", arch({ ...antes, tipo: "Images", tamanos: ["1:1"] }), "");
+  eq("Copies no tiene archivos", arch({ ...antes, tipo: "Copies" }), "");
+  eq("el aviso dice qué canal lleva cada tamaño (imagen: 1:1 Google, 9:16 Facebook)",
+    canalesPorTamano({ ...antes, tipo: "Images", tamanos: ["1:1", "9:16"], plataformas: ["TT"] }, REGLAS_DIDI, op.plataformas),
+    "1:1: Google · 9:16: Facebook");
+
+  eq("RP Video → Normal Video no cambia de pantalla", cambiaPlantilla("RP Video", "Normal Video"), null);
+  eq("Video → Images sí", JSON.stringify(cambiaPlantilla("RP Video", "Images")), JSON.stringify({ de: "guion", a: "estatico" }));
+  eq("Images → Copies sí", JSON.stringify(cambiaPlantilla("Images", "Copies")), JSON.stringify({ de: "estatico", a: "copies" }));
+  ok("RP Video → Normal Video sale de Real Person (aviso del lead)", cambiaRealPerson("RP Video", "Normal Video"));
+  ok("Normal Video → GIF no toca Real Person", !cambiaRealPerson("Normal Video", "GIF"));
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

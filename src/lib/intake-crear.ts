@@ -8,7 +8,7 @@
 // El import del sheet (sync/import.ts) reusa labelToCode/splitIdeaCode/cleanSize/
 // list de aquí, para que capturar-a-mano y capturar-del-sheet nunca discrepen.
 
-import { buildFilenameFormula, namingKindForTipo, ORDEN_DIDI } from "./filename.ts";
+import { buildFilenameFormula, namingKindForTipo, numeroVersion, ORDEN_DIDI } from "./filename.ts";
 import type { ReglasTamano } from "./formulario-cliente.ts";
 import { missingRequired } from "./required.ts";
 import { mesToken } from "./mes-token.ts";
@@ -316,7 +316,7 @@ export function nombresDeTarjeta(
   if (!tipo) return [];
   const kind = namingKindForTipo(tipo);
   const mesTok = mesToken(mes);
-  const version = Number(t.version.replace(/\D/g, "")) || 1;
+  const version = numeroVersion(t.version); // la MISMA cuenta que guarda construirTarea
   return combosDeTarjeta(t, reglas).map((c) =>
     buildFilenameFormula(formula, {
       kind,
@@ -359,6 +359,8 @@ export type TaskPayload = {
   member_ids: string[];
   /** El lead de la tarea (uno de member_ids) o null. 0116 lo marca con es_lead. */
   lead_id: string | null;
+  /** La Versión de la tarjeta (V3 → 3). 0122: el RPC la escribe en cada archivo; antes, 1. */
+  version: number;
   assets: AssetCombo[];
 };
 
@@ -420,6 +422,7 @@ export function construirTarea(t: TaskDraft, track: Track, r: Resuelto): TaskPay
     trend: nn(t.referencias),
     member_ids: memberIds,
     lead_id: elegirLead(memberIds, r.rangoLead),
+    version: numeroVersion(t.version),
     assets: combosDeTarjeta(t, r.reglas),
   };
 }
