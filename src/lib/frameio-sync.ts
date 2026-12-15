@@ -507,7 +507,7 @@ export type ResultadoRevision = { vistos: number; guardados: number; movidos: nu
  * no alcanzó van primero la siguiente vez (nuevos primero, luego los leídos hace más tiempo).
  * Sólo marca «revisado» si terminó sin fallas.
  */
-export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: number, tope = 3000): Promise<ResultadoRevision> {
+export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: number, tope = 20_000): Promise<ResultadoRevision> {
   const enl = await enlazador(db, con.client_id, true);
   const conocidos = new Map<string, string>();
   for (let desde = 0; desde < 50_000; desde += 1000) {
@@ -519,9 +519,11 @@ export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: num
     if (filas.length < 1000) break;
   }
 
+  let parada: "tiempo" | "tope" | "pagina" = "tiempo";
   const fin = async (r: ResultadoRevision): Promise<ResultadoRevision> => {
     const ok = r.completa && r.fallos === 0 && !r.error;
-    const motivo = r.error ?? (r.fallos ? `Revisión con ${r.fallos} falla${r.fallos === 1 ? "" : "s"} al leer Frame.io.` : "Revisión incompleta: se acabó el tiempo; sigue en la próxima hora.");
+    const corte = { tiempo: "se acabó el tiempo", tope: `llegó al tope de ${tope} elementos`, pagina: "una carpeta tiene más de 1000 elementos" }[parada];
+    const motivo = r.error ?? (r.fallos ? `Revisión con ${r.fallos} falla${r.fallos === 1 ? "" : "s"} al leer Frame.io.` : `Revisión incompleta (${r.vistos} vistos): ${corte}; sigue en la próxima revisión.`);
     await db.from("frameio_conexiones")
       .update(ok ? { revisado_at: new Date().toISOString(), ultimo_error: null } : { ultimo_error: motivo.slice(0, 300) })
       .eq("id", con.id);
@@ -540,11 +542,12 @@ export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: num
   let vistos = 0, guardados = 0, movidos = 0, fallos = 0, completa = true;
   const candidatos: Recurso[] = [];
   while (carpetas.length) {
-    if (vistos >= tope || Date.now() >= hastaMs) { completa = false; break; }
+    if (vistos >= tope) { completa = false; parada = "tope"; break; }
+    if (Date.now() >= hastaMs) { completa = false; parada = "tiempo"; break; }
     const c = carpetas.shift()!;
     const hijos = await fioTodo<Hijo>(con, `/v4/accounts/${con.cuenta_id}/folders/${c.id}/children?page_size=100`, 10);
     if (!hijos.ok) { fallos++; continue; }
-    if (hijos.truncado) completa = false;
+    if (hijos.truncado) { completa = false; parada = "pagina"; }
     const ruta = [c.id, ...c.ruta].slice(0, PROFUNDIDAD);
     for (const h of hijos.items) {
       vistos++;
@@ -569,7 +572,7 @@ export async function revisarConexion(db: Db, con: ConexionFrameio, hastaMs: num
   // Nuevos primero; luego los que llevan más tiempo sin leerse.
   candidatos.sort((a, b) => (conocidos.get(a.id) ?? "").localeCompare(conocidos.get(b.id) ?? ""));
   for (const rec of candidatos) {
-    if (Date.now() >= hastaMs) { completa = false; break; }
+    if (Date.now() >= hastaMs) { completa = false; parada = "tiempo"; break; }
     try {
       const r = await refrescarArchivo(db, con, rec, enl);
       if (r.guardado) guardados++;

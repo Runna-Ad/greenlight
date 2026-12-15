@@ -140,6 +140,12 @@ export async function camposFrameio(clienteId: string): Promise<{ ok: true; camp
       .filter(Boolean);
     return [{ nombre, tipo: "select", opciones }];
   });
+  // Sin ningún campo que sirva: se dice qué regresó Frame.io (cuántos y de qué tipo), para no
+  // adivinar si es la cuenta, el permiso o el formato.
+  if (!campos.length) {
+    const tipos = [...new Set(r.items.map((d) => String(d.field_type ?? "sin tipo")))].join(", ");
+    return { ok: false, error: `Frame.io regresó ${r.items.length} campo${r.items.length === 1 ? "" : "s"}${tipos ? ` (tipos: ${tipos})` : ""} y ninguno es lista u opción de prendido/apagado.`.slice(0, 300) };
+  }
   return { ok: true, campos };
 }
 
