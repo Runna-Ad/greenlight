@@ -1,6 +1,6 @@
 # Greenlight · by Rünna — Build Todo
 
-## 🔨 2026-12-15 — Editar los detalles de una tarea (rama `feat/editar-tarea`, worktree ../greenlight-editar, CON migración 0123 SIN aplicar)
+## ✅ 2026-12-15 — Editar los detalles de una tarea — EN VIVO (main f6fda0c, «Ship it» de Pedro; ROLLBACK dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz = main 66cba7e; 0123 APLICADA) (rama `feat/editar-tarea`, worktree ../greenlight-editar)
 Pedro: Admin y Master cambian Tipo de contenido, Canales, Tamaños (+ Marca, Género, Formato) con pastillas; X quita, «+ Agregar» enseña sólo lo que falta. Respuestas: 1 opción 1 (cada clic guarda) · 2 sí Marca/Género/Formato · 3 Video↔Imagen↔Copies sólo sin contenido; aviso «cambia el lead si hace falta» al entrar/salir de Real Person · 4 Duraciones siguen igual (todo el equipo).
 - [x] 0123 `rpc_editar_detalles` (una transacción; nunca borra un archivo con trabajo; aborta si las duraciones cambiaron en medio)
 - [x] `editarDetalles` (sólo master/admin, no Admin Jr; listas del cliente; candado de contenido; Género/Formato no rehacen archivos)

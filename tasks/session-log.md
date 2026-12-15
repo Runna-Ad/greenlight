@@ -3889,7 +3889,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - «Ship it»: 0122 aplicada, H2 = V3 en la base; main c812a0c, dpl_Sdy2es4rpNU4sgmXFDKnrpn5Z4rc (Ready); rollback dpl_9fSVtL95r7KocYB6bMNqq8d5Y78E.
 - Siguiente: ver en pantalla la próxima sync o Nuevo brief con V2+ (no probado).
 
-## 2026-12-15 Session: editar detalles de una tarea (en curso)
+## 2026-12-15 Session: editar detalles de una tarea (en vivo)
 - Pedro pidió que Admin y Master editen Tipo de contenido, Canales, Tamaños, Marca, Género y Formato de una tarea ya creada, con pastillas (X quita, «+ Agregar» enseña sólo lo que falta). Decisiones: opción 1 (cada clic guarda), Marca/Género/Formato incluidos, Video↔Imagen↔Copies bloqueado si hay contenido, aviso de cambiar el lead al entrar/salir de Real Person, Duraciones siguen igual.
 - Construido en worktree ../greenlight-editar (rama feat/editar-tarea, SIN commit todavía): migración 0123 rpc_editar_detalles + editarDetalles + editor-detalles.tsx. 9 suites en verde (test-db 1329/0, test-lib 1644/0).
 - Siguiente: aplicar lo que diga la revisión independiente, commit, preview y prueba en pantalla; luego «ship it».
+- Hecho: revisión Opus sin bloqueos (11 de 12 opcionales aplicados); Pedro eligió opción 2 (confirmar antes de quitar archivos de una tarea cerrada); 0123 aplicada; probado en la preview con la tarea Z9 (ya en Papelera). «Ship it»: main f6fda0c; rollback dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz.
+- Pendiente: la caja «¿Quitar estos archivos?» sin probar en pantalla (APHEATER, X en 16:9, «Cancelar»); al mezclar feat/frameio, contar una liga de Frame.io como trabajo.
