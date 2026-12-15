@@ -31,6 +31,7 @@ import { camposDelTablero } from "@/lib/fechas-clave";
 import { PickerArea } from "./tablero-produccion";
 import { useFiltrosTablero } from "./filtros-tablero";
 import { CabeceraTarjeta, DatosTarjeta, EsDidiCtx, RevisaTarjeta, RevisorCtx } from "./tarjeta-partes";
+import { PildorasFrameio } from "./pildoras-frameio";
 
 /** Todos los de la tarjeta, de todas las áreas (para el filtro de persona). */
 const personasDeTarjeta = (t: TareaDiseno) => personasDeGrupos(gruposDe(t.filasArea));
@@ -291,10 +292,7 @@ function Cuerpo({
 
       {/* Paso 6: lo que dice Frame.io (etiqueta del cliente + su estado), arriba del link. */}
       {t.pildoras && !enWip && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1" aria-label="Estado en Frame.io">
-          <Pill status="review" title="Etapa en Frame.io">{t.pildoras.etiqueta}</Pill>
-          {t.pildoras.estados.map((e) => <Pill key={e} title="Estado en Frame.io">{e}</Pill>)}
-        </div>
+        <PildorasFrameio p={t.pildoras} className="relative z-10 mt-1.5 flex" />
       )}
       {t.frameio && !enWip && (
         <a

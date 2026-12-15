@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Pill } from "@/components/ui/pill";
 import type { PildorasTarea } from "@/lib/frameio";
+import { PildorasFrameio } from "@/components/board/pildoras-frameio";
 import { MessageSquareText } from "lucide-react";
 
 import { STATUS_LABEL, STATUS_TOKEN, type AssetStatus } from "@/lib/brand";
@@ -172,10 +172,7 @@ export function HeroTarea({
           )}
           {/* Lo mismo que la tarjeta de Diseño: etiqueta del cliente + su estado en Frame.io. */}
           {frameioPildoras && (
-            <span className="inline-flex flex-wrap items-center gap-1" aria-label="Estado en Frame.io">
-              <Pill status="review" title="Etapa en Frame.io">{frameioPildoras.etiqueta}</Pill>
-              {frameioPildoras.estados.map((e) => <Pill key={e} title="Estado en Frame.io">{e}</Pill>)}
-            </span>
+            <PildorasFrameio p={frameioPildoras} />
           )}
         </div>
       )}
