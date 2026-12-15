@@ -3888,3 +3888,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Arreglo (opción 1): `numeroVersion()` en filename.ts + migración 0122 (RPCs y corrección de H2). 9 suites en verde.
 - «Ship it»: 0122 aplicada, H2 = V3 en la base; main c812a0c, dpl_Sdy2es4rpNU4sgmXFDKnrpn5Z4rc (Ready); rollback dpl_9fSVtL95r7KocYB6bMNqq8d5Y78E.
 - Siguiente: ver en pantalla la próxima sync o Nuevo brief con V2+ (no probado).
+
+## 2026-12-15 Session: editar detalles de una tarea (en curso)
+- Pedro pidió que Admin y Master editen Tipo de contenido, Canales, Tamaños, Marca, Género y Formato de una tarea ya creada, con pastillas (X quita, «+ Agregar» enseña sólo lo que falta). Decisiones: opción 1 (cada clic guarda), Marca/Género/Formato incluidos, Video↔Imagen↔Copies bloqueado si hay contenido, aviso de cambiar el lead al entrar/salir de Real Person, Duraciones siguen igual.
+- Construido en worktree ../greenlight-editar (rama feat/editar-tarea, SIN commit todavía): migración 0123 rpc_editar_detalles + editarDetalles + editor-detalles.tsx. 9 suites en verde (test-db 1329/0, test-lib 1644/0).
+- Siguiente: aplicar lo que diga la revisión independiente, commit, preview y prueba en pantalla; luego «ship it».
