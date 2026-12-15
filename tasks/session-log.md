@@ -3907,3 +3907,11 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Siguiente: aplicar lo que diga la revisión independiente, commit, preview y prueba en pantalla; luego «ship it».
 - Hecho: revisión Opus sin bloqueos (11 de 12 opcionales aplicados); Pedro eligió opción 2 (confirmar antes de quitar archivos de una tarea cerrada); 0123 aplicada; probado en la preview con la tarea Z9 (ya en Papelera). «Ship it»: main f6fda0c; rollback dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz.
 - Pendiente: la caja «¿Quitar estos archivos?» sin probar en pantalla (APHEATER, X en 16:9, «Cancelar»); al mezclar feat/frameio, contar una liga de Frame.io como trabajo.
+
+## 2026-12-15 Session: Paso 6 Frame.io EN VIVO
+**What we did:** Labels («Cliente · Necesita cambios») seen on screen with a test task, which was then deleted (3 rows; brief back to 8). Fixed a link to a version stack (422 → read as stack) and the link/label spacing. Merged main (conflicts only in test-db and notes), all checks green, then «Ship it»: main adff0d8, deploy dpl_56GCEhAQF9DGzbEjvGUvTbVNxaKo; rollback dpl_6NJPcLMXnvr5mcHUU8ZFjAoKHanr.
+**Current state:** live. Hourly read + 5-min queue clock running (both answered 200). Frame.io alert subscription registered on the live domain.
+**Decisions made:** removing a file with «Editar detalles» leaves its Frame.io row tied to the task (asset_id null); labels and moves go by task, so no extra guard.
+**Pick up next session:** watch the first real DiDi file link by name and its alert land in frameio_eventos; a real field change moving a column (D5); then step 7 (Diseño score).
+**Environment changes:** 2 cron jobs (greenlight-frameio-revisar, greenlight-frameio-fila) + greenlight_privado.tick_frameio.
+
