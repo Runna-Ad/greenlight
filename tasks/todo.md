@@ -1,5 +1,14 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-15 — La Versión del sheet / Nuevo brief llega al nombre del archivo (rama `fix/version-hoja`, worktree ../greenlight-version, sale de main e4e2dd7, CON migración 0122 SIN aplicar)
+Pedro: «En el Excel esta idea está marcada como V3, pero en greenlight sale como V1» (H2 SLIDEBARCREDITLINE3MSI, fila 7). Opción 1 elegida.
+- [x] import-lote escribe `numeroVersion(Versión)` (antes `version: 1`)
+- [x] Nuevo brief manda `tasks[].version`; 0122 `rpc_crear_brief` la escribe (sin campo → 1)
+- [x] 0122 `rpc_set_duraciones`: lo nuevo copia la versión; la guarda lee asset_versions, no `version > 1`
+- [x] 0122 parte 3: corrige H2 (ensayo en vivo con RAISE: V1 → V3, deshecho)
+- [x] Pruebas: npm test, 9 suites en verde (test-db 1314/0, test-import 98/0, test-lib 1622/0); tsc y eslint limpios
+- [ ] «ship it»: `node scripts/migrate.mjs --only 0122 --project-ref ybbrpqzbedaxsmotgtkh`, merge a main, revisar deploy y que H2 diga V3
+
 ## ✅ 2026-12-14 — Referencias con nombre («Imagen 1: liga») — EN VIVO (main e795250, dpl_6Z1tBQwx47EVgiTEbT6AfzourYdt; ROLLBACK dpl_1Xz5ABiS8vRej73tWBuYhQWTLY4X = main c73c095) (rama `fix/referencias-etiquetas`, worktree ../greenlight-referencias, sin migración)
 Pedro: «some tasks have several references links and they are not being pulled. it shows empty». La sync SÍ traía las ligas (staged_rows + ideas.trend completas); `parseReferencias` sólo contaba un renglón que era SÓLO la liga, y DiDi escribe «Referencia 1: liga / Imagen 1: liga». 3 tareas abiertas afectadas (CMCOMBOIPHONE ×2, SLIDEBARCREDITLINE3MSI). Fix: el texto antes de la liga es su nombre; la tarea enseña «Referencias» como lista corta de ligas con nombre (idea de Pedro: un botón por liga amontonaba); la nota de H.Ü.E va una vez si todas dicen lo mismo; hue-writer sin ligas repetidas. Revisor (sonnet): 1 serio (")" de la liga) + 3 menores, arreglados. npm test 0, build 0, tsc 0, eslint 0. Preview + vivo: CMCOMBOIPHONE = Referencia 1 · Imagen 1 · Imagen 2; la otra = Referencia 1 · Video para Imagen; SLIDEBAR = 2; APCORKBOARD (liga sola) igual; consola sin errores.
 - [x] «Ship it live» de Pedro 2026-12-14.
