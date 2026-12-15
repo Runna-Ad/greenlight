@@ -10,7 +10,7 @@ import { getCurrentUser } from "@/lib/identity";
 import { contextoDiseno } from "@/lib/diseno-contexto";
 import { leeCreativoSinCambiar } from "@/lib/diseno";
 import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
-import { ESTADOS_SOLO_LECTURA, motivoSoloLectura, plantillaPara, type Plantilla } from "@/lib/plantilla";
+import { ESTADOS_CERRADOS, ESTADOS_SOLO_LECTURA, motivoSoloLectura, plantillaPara, type Plantilla } from "@/lib/plantilla";
 import { urlSegura } from "@/lib/url-segura";
 import { programarLecturas } from "@/lib/referencia-lectura";
 import { STATUS_LABEL, type AssetStatus } from "@/lib/brand";
@@ -232,7 +232,9 @@ async function plantillaConContenido(
 
 export type EditarDetallesResultado =
   | { ok: true; filenames: string[]; avisos: string[] }
-  | { ok: false; error: string };
+  /** `confirmar`: la tarea ya está cerrada y el cambio quita estos archivos; se vuelve a
+   *  llamar con `confirmado` si la persona dice que sí (Pedro, opción 2). */
+  | { ok: false; error: string; confirmar?: string[] };
 
 /**
  * Admin y Master cambian Tipo de contenido, Canales, Tamaños, Marca, Género y Formato de
@@ -241,7 +243,9 @@ export type EditarDetallesResultado =
  * los archivos con la regla del Nuevo brief y los reconcilia en UNA transacción
  * (rpc_editar_detalles, 0123): nunca borra un archivo con entrega.
  */
-export async function editarDetalles(ideaId: string, nuevo: Detalles): Promise<EditarDetallesResultado> {
+export async function editarDetalles(
+  ideaId: string, nuevo: Detalles, confirmado = false,
+): Promise<EditarDetallesResultado> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
   const u = await getCurrentUser();
   if (!u || (u.role !== "master" && u.role !== "admin") || u.soloLectura) {
@@ -253,10 +257,10 @@ export async function editarDetalles(ideaId: string, nuevo: Detalles): Promise<E
   const db = supabaseAdmin();
   const { data: idea } = await db
     .from("ideas")
-    .select("tipo_asset, plataformas, tamanos, duracion, marca_id, genero_code, formato_code, division_id, brief_id, deleted_at, briefs(client_id)")
+    .select("status, tipo_asset, plataformas, tamanos, duracion, marca_id, genero_code, formato_code, division_id, brief_id, deleted_at, briefs(client_id)")
     .eq("id", ideaId)
     .maybeSingle<{
-      tipo_asset: string | null; plataformas: string[] | null; tamanos: string[] | null; duracion: string[] | null;
+      status: AssetStatus; tipo_asset: string | null; plataformas: string[] | null; tamanos: string[] | null; duracion: string[] | null;
       marca_id: string | null; genero_code: string | null; formato_code: string | null; division_id: string | null;
       brief_id: string; deleted_at: string | null; briefs: { client_id: string } | { client_id: string }[] | null;
     }>();
@@ -327,6 +331,27 @@ export async function editarDetalles(ideaId: string, nuevo: Detalles): Promise<E
     archivos = archivosDeDetalles(limpio, idea.duracion ?? [], form.reglas);
     if (plantillaPara(limpio.tipo) !== "copies" && archivos.length === 0) {
       return { ok: false, error: "Con esos canales y tamaños la tarea se queda sin archivos. Deja al menos un canal y un tamaño que vayan juntos." };
+    }
+    // Tarea Completada, Publicada o Entregada: antes de quitar archivos, se pregunta
+    // nombrando cuáles se van (Pedro 2026-12-15, opción 2).
+    if (ESTADOS_CERRADOS.includes(idea.status) && !confirmado) {
+      const { data: actuales, error: eA } = await db
+        .from("assets").select("filename, tamano_code, plataforma_code, duracion_code").eq("idea_id", ideaId)
+        .returns<{ filename: string | null; tamano_code: string; plataforma_code: string; duracion_code: string | null }[]>();
+      if (eA) return { ok: false, error: "No se pudieron leer los archivos de la tarea." };
+      const llave = (t: string, p: string, d: string | null) => `${t}|${p}|${d ?? ""}`;
+      // combosDeTarjeta ya deja la duración vacía en un estático.
+      const quedan = new Set(archivos.map((a) => llave(a.tamano_code, a.plataforma_code, a.duracion_code)));
+      const seVan = (actuales ?? [])
+        .filter((a) => !quedan.has(llave(a.tamano_code, a.plataforma_code, a.duracion_code)))
+        .map((a) => a.filename ?? `${a.tamano_code} ${a.plataforma_code}`);
+      if (seVan.length) {
+        return {
+          ok: false,
+          error: `La tarea está en «${STATUS_LABEL[idea.status]}» y este cambio quita ${seVan.length === 1 ? "un archivo" : `${seVan.length} archivos`}.`,
+          confirmar: seVan,
+        };
+      }
     }
   } else {
     const { data: actuales, error: eA } = await db

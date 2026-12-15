@@ -6,7 +6,7 @@ Pedro: Admin y Master cambian Tipo de contenido, Canales, Tamaños (+ Marca, Gé
 - [x] `editarDetalles` (sólo master/admin, no Admin Jr; listas del cliente; candado de contenido; Género/Formato no rehacen archivos)
 - [x] `editor-detalles.tsx` en la pestaña Detalles asset (Modo Edición)
 - [x] Pruebas: npm test 9 suites (test-db 1334/0, test-lib 1644/0); revisión Opus: sin bloqueos, 12 opcionales (11 aplicados)
-- [ ] DECISIÓN de Pedro: hoy ningún archivo guarda «entregado» (el estado vive en la tarea), así que la guarda nunca frena; ¿qué pasa al quitar un canal/tamaño de una tarea Completada/Publicada/Entregada?
+- [x] Pedro, opción 2: en una tarea Completada/Publicada/Entregada, quitar archivos pide confirmación con la lista de nombres («Sí, quitar»). (Hoy ningún archivo guarda «entregado»: el estado vive en la tarea.)
 - [ ] Aplicar 0123 a la base en vivo (la preview usa la base en vivo) y probar en pantalla
 - [ ] Al mezclar feat/frameio: `frameio_archivos` liga archivos por nombre; editar/quitar un archivo la desliga. Que la guarda cuente una liga de Frame.io como trabajo.
 - Aceptado: de Copies a video, los archivos nacen en V1 con el código de la tarea (no hay archivo de dónde copiar la versión del sheet).

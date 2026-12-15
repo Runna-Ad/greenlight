@@ -8,6 +8,10 @@ import { toast } from "sonner";
 import { editarDetalles } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { canales } from "@/lib/iconos";
 import { Pill } from "@/components/ui/pill";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import type { Detalles, Opcion, OpcionesDetalles } from "@/lib/editar-detalles";
 
 /** Lo que la página le pasa a Admin y Master: los valores de la tarea y lo que se puede elegir. */
@@ -24,20 +28,23 @@ export function EditorDetalles({ ideaId, valores, opciones }: { ideaId: string }
   const router = useRouter();
   const [d, setD] = useState<Detalles>(valores);
   const [pending, start] = useTransition();
+  // Tarea ya cerrada: el cambio que quita archivos espera el «sí» (Pedro, opción 2).
+  const [porConfirmar, setPorConfirmar] = useState<{ next: Detalles; mensaje: string; archivos: string[] } | null>(null);
 
-  const guardar = (next: Detalles) =>
+  const guardar = (next: Detalles, confirmado = false) =>
     start(async () => {
       const prev = d;
       setD(next); // optimista
-      let res;
+      let res: Awaited<ReturnType<typeof editarDetalles>>;
       try {
-        res = await editarDetalles(ideaId, next);
+        res = await editarDetalles(ideaId, next, confirmado);
       } catch {
-        res = { ok: false as const, error: "No se pudo guardar. Revisa tu conexión e intenta otra vez." };
+        res = { ok: false, error: "No se pudo guardar. Revisa tu conexión e intenta otra vez." };
       }
       if (!res.ok) {
         setD(prev);
-        toast.error(res.error);
+        if (res.confirmar?.length) setPorConfirmar({ next, mensaje: res.error, archivos: res.confirmar });
+        else toast.error(res.error);
         return;
       }
       for (const a of res.avisos) toast.warning(a, { duration: 8000 });
@@ -109,6 +116,33 @@ export function EditorDetalles({ ideaId, valores, opciones }: { ideaId: string }
           />
         </Campo>
       )}
+
+      <Dialog open={porConfirmar !== null} onOpenChange={(o) => !o && setPorConfirmar(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-sm">¿Quitar {porConfirmar?.archivos.length === 1 ? "este archivo" : "estos archivos"}?</DialogTitle>
+            <DialogDescription>
+              {porConfirmar?.mensaje} El nombre sale de Greenlight; lo que ya está en Drive o Frame.io no se toca.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md bg-muted/40 p-2 font-mono text-[11px]">
+            {porConfirmar?.archivos.map((f) => <li key={f} className="break-all">{f}</li>)}
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPorConfirmar(null)}>Cancelar</Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const p = porConfirmar;
+                setPorConfirmar(null);
+                if (p) guardar(p.next, true);
+              }}
+            >
+              Sí, quitar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
