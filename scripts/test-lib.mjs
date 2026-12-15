@@ -3405,6 +3405,64 @@ console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");
   eq("la lista de Diseño sale en su grupo", agruparPorArea([f("ana", "creativo")], [], [f("sofi", "diseno", true)]).map((g) => `${g.label}:${g.personas.map((p) => p.id)}`).join(" | "), "Creativo:ana | Diseño:sofi");
 }
 
+// ── Editar detalles de una tarea (0123, Pedro 2026-12-15) ──
+console.log("\n▶ editar-detalles — opciones, validación y archivos");
+{
+  const { opcionesDetalles, errorDetalles, archivosDeDetalles, cambiaPlantilla, cambiaRealPerson } =
+    await import("../src/lib/editar-detalles.ts");
+  const REAL = "div-real", NORMAL = "div-normal";
+  const form = {
+    marcas: ["Card", "Préstamos"],
+    listas: [
+      { set: "tipo", code: "RPVIDEO", label: "RP Video", divisionId: REAL },
+      { set: "tipo", code: "NORMALVIDEO", label: "Normal Video", divisionId: REAL },
+      { set: "tipo", code: "IMAGES", label: "Images", divisionId: REAL },
+      { set: "tipo", code: "COPIES", label: "Copies", divisionId: REAL },
+      { set: "tipo", code: "NORMALVIDEO", label: "Normal Video", divisionId: NORMAL },
+      { set: "formato", code: "IN-HOUSE", label: "IN-HOUSE", divisionId: REAL },
+      { set: "formato", code: "UGC", label: "UGC", divisionId: REAL },
+      { set: "formato", code: "STOCK", label: "Stock", divisionId: NORMAL },
+      { set: "plataforma", code: "GG", label: "Google", divisionId: null },
+      { set: "plataforma", code: "FB", label: "Facebook", divisionId: null },
+      { set: "plataforma", code: "TT", label: "TikTok", divisionId: null },
+      { set: "tamano", code: "1:1", label: "1:1", divisionId: null },
+      { set: "tamano", code: "9:16", label: "9:16", divisionId: null },
+      { set: "genero", code: "WOMAN", label: "WOMAN", divisionId: null },
+      { set: "genero", code: "NA", label: "N/A", divisionId: null },
+    ],
+  };
+  const op = opcionesDetalles(form, REAL);
+  eq("tipos de la división Real", op.tipos.join(","), "RP Video,Normal Video,Images,Copies");
+  eq("formatos de la división Real (no los de Normal)", op.formatos.map((f) => f.code).join(","), "IN-HOUSE,UGC");
+  eq("canales con código y nombre", op.plataformas.map((p) => `${p.code}=${p.label}`).join(","), "GG=Google,FB=Facebook,TT=TikTok");
+  eq("tamaños y marcas", `${op.tamanos.join(",")} | ${op.marcas.join(",")}`, "1:1,9:16 | Card,Préstamos");
+
+  const antes = { tipo: "RP Video", plataformas: ["FB"], tamanos: ["9:16"], marca: "Card", genero: "WOMAN", formato: "UGC" };
+  eq("sin cambios es válido", errorDetalles(antes, antes, op), null);
+  eq("agregar TT es válido", errorDetalles({ ...antes, plataformas: ["FB", "TT"] }, antes, op), null);
+  ok("un canal que no es del cliente se rechaza", /no es de este cliente/.test(errorDetalles({ ...antes, plataformas: ["FB", "YT"] }, antes, op) ?? ""));
+  ok("un tipo de otra lista se rechaza", /no está en los tipos/.test(errorDetalles({ ...antes, tipo: "GIF" }, antes, op) ?? ""));
+  ok("un formato de la otra división se rechaza", /formato/.test(errorDetalles({ ...antes, formato: "STOCK" }, antes, op) ?? ""));
+  eq("un valor viejo que ya no está en la lista se deja (no bloquea editar otra cosa)",
+    errorDetalles({ ...antes, plataformas: ["FB", "EC"], tamanos: ["9:16"] }, { ...antes, plataformas: ["FB", "EC"] }, op), null);
+  ok("un canal repetido se rechaza", /repetido/.test(errorDetalles({ ...antes, plataformas: ["FB", "FB"] }, antes, op) ?? ""));
+  ok("sin tipo se rechaza", /tipo de contenido/.test(errorDetalles({ ...antes, tipo: null }, antes, op) ?? ""));
+
+  // Los archivos salen con la regla del Nuevo brief (RRSS juntado por tamaño, reglas por marca).
+  const arch = (d, durs = ["15-30s"]) => archivosDeDetalles(d, durs, REGLAS_DIDI).map((c) => `${c.tamano_code}:${c.plataforma_code}:${c.duracion_code}`).sort().join(" ");
+  eq("Card 9:16 FB+TT → un archivo FBTT", arch({ ...antes, plataformas: ["FB", "TT"] }), "9:16:FBTT:15-30s");
+  eq("agregar 1:1 en Card con FB → 1:1 FB", arch({ ...antes, tamanos: ["9:16", "1:1"] }), "1:1:FB:15-30s 9:16:FB:15-30s");
+  eq("cambiar a Images: sin duración", arch({ ...antes, tipo: "Images" }), "9:16:FB:");
+  eq("imagen 1:1 sólo va a Google: con FB no sale archivo (el servidor lo rechaza)", arch({ ...antes, tipo: "Images", tamanos: ["1:1"] }), "");
+  eq("Copies no tiene archivos", arch({ ...antes, tipo: "Copies" }), "");
+
+  eq("RP Video → Normal Video no cambia de pantalla", cambiaPlantilla("RP Video", "Normal Video"), null);
+  eq("Video → Images sí", JSON.stringify(cambiaPlantilla("RP Video", "Images")), JSON.stringify({ de: "guion", a: "estatico" }));
+  eq("Images → Copies sí", JSON.stringify(cambiaPlantilla("Images", "Copies")), JSON.stringify({ de: "estatico", a: "copies" }));
+  ok("RP Video → Normal Video sale de Real Person (aviso del lead)", cambiaRealPerson("RP Video", "Normal Video"));
+  ok("Normal Video → GIF no toca Real Person", !cambiaRealPerson("Normal Video", "GIF"));
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);
 

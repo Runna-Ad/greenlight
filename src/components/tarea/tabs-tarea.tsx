@@ -6,6 +6,7 @@ import { Lightbulb, Puzzle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Plantilla } from "@/lib/plantilla";
 import { DetallesTab } from "./detalles-tab";
+import type { EditorDetallesProps } from "./editor-detalles";
 import { RunnaToolsTab, type Persona } from "./runna-tools-tab";
 
 type DetallesProps = {
@@ -19,7 +20,8 @@ type DetallesProps = {
   duracion: string[];
   concepto: string | null;
   trend: string | null;
-  /** Qué pudo leer H.Ü.E de cada liga del Trend (0064) — para el badge. */
+  /** Sólo Admin y Master: los detalles editables (0123). */
+  editor?: EditorDetallesProps;
 };
 
 type PoolPersona = { id: string; name: string; color: string };
@@ -99,6 +101,7 @@ export function TabsTarea({
             trend={detalles.trend}
             plantilla={plantilla}
             soloLectura={soloLectura}
+            editor={detalles.editor}
           />
         )}
       </div>

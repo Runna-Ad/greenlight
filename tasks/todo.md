@@ -1,5 +1,16 @@
 # Greenlight · by Rünna — Build Todo
 
+## 🔨 2026-12-15 — Editar los detalles de una tarea (rama `feat/editar-tarea`, worktree ../greenlight-editar, CON migración 0123 SIN aplicar)
+Pedro: Admin y Master cambian Tipo de contenido, Canales, Tamaños (+ Marca, Género, Formato) con pastillas; X quita, «+ Agregar» enseña sólo lo que falta. Respuestas: 1 opción 1 (cada clic guarda) · 2 sí Marca/Género/Formato · 3 Video↔Imagen↔Copies sólo sin contenido; aviso «cambia el lead si hace falta» al entrar/salir de Real Person · 4 Duraciones siguen igual (todo el equipo).
+- [x] 0123 `rpc_editar_detalles` (una transacción; nunca borra un archivo con trabajo; aborta si las duraciones cambiaron en medio)
+- [x] `editarDetalles` (sólo master/admin, no Admin Jr; listas del cliente; candado de contenido; Género/Formato no rehacen archivos)
+- [x] `editor-detalles.tsx` en la pestaña Detalles asset (Modo Edición)
+- [x] Pruebas: npm test 9 suites (test-db 1334/0, test-lib 1644/0); revisión Opus: sin bloqueos, 12 opcionales (11 aplicados)
+- [ ] DECISIÓN de Pedro: hoy ningún archivo guarda «entregado» (el estado vive en la tarea), así que la guarda nunca frena; ¿qué pasa al quitar un canal/tamaño de una tarea Completada/Publicada/Entregada?
+- [ ] Aplicar 0123 a la base en vivo (la preview usa la base en vivo) y probar en pantalla
+- [ ] Al mezclar feat/frameio: `frameio_archivos` liga archivos por nombre; editar/quitar un archivo la desliga. Que la guarda cuente una liga de Frame.io como trabajo.
+- Aceptado: de Copies a video, los archivos nacen en V1 con el código de la tarea (no hay archivo de dónde copiar la versión del sheet).
+
 ## ✅ 2026-12-15 — La Versión del sheet / Nuevo brief llega al nombre del archivo — EN VIVO (main c812a0c, dpl_Sdy2es4rpNU4sgmXFDKnrpn5Z4rc; ROLLBACK dpl_9fSVtL95r7KocYB6bMNqq8d5Y78E = main e4e2dd7; 0122 APLICADA) (rama `fix/version-hoja`, worktree ../greenlight-version)
 Pedro: «En el Excel esta idea está marcada como V3, pero en greenlight sale como V1» (H2 SLIDEBARCREDITLINE3MSI, fila 7). Opción 1 elegida.
 - [x] import-lote escribe `numeroVersion(Versión)` (antes `version: 1`)
