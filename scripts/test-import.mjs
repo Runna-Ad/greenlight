@@ -225,6 +225,20 @@ let consultas40;
   console.log(`    (${consultas40} consultas para 40 filas)`);
 }
 
+// ── 1b. La Versión del sheet llega al archivo (antes todo salía V1, 2026-12-15) ──
+console.log("\n▶ Versión del sheet → versión del archivo");
+{
+  const db = conFixtures();
+  const conEdit = { ...fila(3, { "Versión": "V5" }), edited: { "Versión": "V2" } };
+  const r = await ejecutarImport(db, ctx, [fila(1, { "Versión": "V3" }), fila(2), conEdit, fila(4, { "Versión": "V1" })]);
+  eq("ok", r.ok, true);
+  const ver = (n) => [...new Set(db.t.assets.filter((a) => a.naming_base === `NAM${n}`).map((a) => a.version))].join(",");
+  eq("Versión V3 → los 2 archivos en versión 3", ver(1), "3");
+  eq("sin Versión → 1", ver(2), "1");
+  eq("lo editado en Revisar manda (V2, no V5)", ver(3), "2");
+  eq("V1 → 1", ver(4), "1");
+}
+
 // ── 2. Las consultas NO crecen con las filas ──────────────────────────────────
 console.log("\n▶ Las consultas no crecen con las filas (el N+1 que se quitó)");
 {

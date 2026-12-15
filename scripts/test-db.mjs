@@ -4861,5 +4861,79 @@ console.log("\n▶ 0119 — tablero de Diseño");
   await db.query(`update produccion.ideas set diseno_etapa=null, diseno_etapa_at=null where id=$1`, [I]);
 }
 
+// ── 0122: la Versión de la tarea llega al nombre del archivo (H2 V3 salía V1) ──
+console.log("\n▶ 0122 — Versión del sheet y del Nuevo brief");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const tarea = (letra, extra = {}) => ({
+    family_letter: letra, variant_number: 1, naming_base: `VER${letra}`, naming_kind: "normal", tipo_asset: "Normal Video",
+    plataformas: ["TT"], tamanos: ["9:16"], duracion: ["15-30s"], concepto: "0122", member_ids: [],
+    assets: [{ tamano_code: "9:16", plataforma_code: "TT", duracion_code: "15-30s" }], ...extra,
+  });
+  const crear = async (code, tasks) => {
+    const r = (await db.query(`select produccion.rpc_crear_brief($1::jsonb) as out`, [JSON.stringify({
+      client_id: DIDI, code, title: "Titulo 0122", track: "normal", mes_code: "JAN27", tasks })])).rows[0].out;
+    return typeof r === "string" ? JSON.parse(r) : r;
+  };
+  const archivos = async (b, fam) => q(`select a.id, a.version, a.filename, a.duracion_code d from produccion.assets a
+    join produccion.ideas i on i.id=a.idea_id where a.brief_id=$1 and i.code=$2 order by a.duracion_code nulls first`, [b, fam]);
+
+  const r = await crear("DIDI-0122", [
+    tarea("A", { version: 3 }), tarea("B"), tarea("C", { version: "3" }), tarea("D", { version: 0 }), tarea("E", { version: 1000 }),
+  ]);
+  const a = await archivos(r.brief_id, "A1");
+  eq("Nuevo brief: Versión 3 → el archivo nace en versión 3", a.map((x) => x.version).join(","), "3");
+  ok("…y su nombre dice V3", /_V3_JAN27_RN$/.test(a[0].filename));
+  eq("sin el campo version (página vieja) → 1", (await archivos(r.brief_id, "B1"))[0].version, 1);
+  eq("version como texto → 1 (la app manda número)", (await archivos(r.brief_id, "C1"))[0].version, 1);
+  eq("version 0 → 1", (await archivos(r.brief_id, "D1"))[0].version, 1);
+  eq("version 1000 → 1", (await archivos(r.brief_id, "E1"))[0].version, 1);
+
+  // Editar duraciones de una tarea V3: lo nuevo nace V3, y quitar una duración virgen V3 se deja.
+  const ideaA = await scalar(`select id from produccion.ideas where brief_id=$1 and code='A1'`, [r.brief_id]);
+  await db.query(`select produccion.rpc_set_duraciones($1, array['15-30s','40s'])`, [ideaA]);
+  const a2 = await archivos(r.brief_id, "A1");
+  eq("agregar duración a una tarea V3 → los dos archivos en V3", a2.map((x) => `${x.d}:${x.version}`).join(","), "15-30s:3,40s:3");
+  ok("…el archivo nuevo también dice V3", a2.every((x) => /_V3_/.test(x.filename)));
+  await db.query(`select produccion.rpc_set_duraciones($1, array['40s'])`, [ideaA]);
+  eq("quitar una duración V3 sin nada entregado se deja (antes «version > 1» la bloqueaba)",
+    (await archivos(r.brief_id, "A1")).map((x) => x.d).join(","), "40s");
+  // …pero con una entrega guardada sigue bloqueada.
+  const [a40] = await archivos(r.brief_id, "A1");
+  await db.query(`insert into produccion.asset_versions (asset_id, version, filename_snapshot) values ($1, 3, 'x')`, [a40.id]);
+  let bloqueo = false;
+  try { await db.query(`select produccion.rpc_set_duraciones($1, array['15-30s'])`, [ideaA]); } catch { bloqueo = true; }
+  ok("quitar una duración con una entrega en asset_versions se RECHAZA", bloqueo);
+  await db.query(`delete from produccion.asset_versions where asset_id=$1`, [a40.id]);
+
+  // La corrección de datos (parte 3 de 0122), corrida otra vez sobre filas de prueba.
+  const sql0122 = readFileSync(join(migDir, readdirSync(migDir).find((f) => f.includes("_0122_"))), "utf8");
+  const arreglo = sql0122.slice(sql0122.indexOf("\n-- 3) "));
+  ok("0122 trae la parte 3", arreglo.length > 100 && /update produccion\.assets/.test(arreglo));
+  const idea = async (fam) => scalar(`select id from produccion.ideas where brief_id=$1 and code=$2`, [r.brief_id, fam]);
+  const hoja = async (fam, data, edited = null) => db.query(
+    `insert into produccion.staged_rows (client_id, source_tab, source_row, track, natural_key, row_hash, status, data, edited, idea_id)
+     values ($1, 'Normal 0122', 1, 'normal', $2, 'h', 'approved', $3::jsonb, $4::jsonb, $5)`,
+    [DIDI, `0122|${fam}`, JSON.stringify(data), edited && JSON.stringify(edited), await idea(fam)]);
+  await hoja("B1", { "Versión": "V3" });
+  await hoja("C1", { "Versión": "V5" }, { "Versión": "v2" });
+  await hoja("D1", { "Versión": "V4" });
+  await db.query(`update produccion.assets set storage_path='x/d.mp4' where idea_id=$1`, [await idea("D1")]);
+  await hoja("E1", { "Versión": "V1" });
+  await db.exec(arreglo);
+  const b = (await archivos(r.brief_id, "B1"))[0];
+  eq("importada V3 y guardada V1 → pasa a 3", b.version, 3);
+  ok("…y el trigger rehace el nombre con V3", /_V3_JAN27_RN$/.test(b.filename));
+  eq("lo editado en Revisar manda sobre el sheet (v2, no V5)", (await archivos(r.brief_id, "C1"))[0].version, 2);
+  eq("con archivo subido no se toca", (await archivos(r.brief_id, "D1"))[0].version, 1);
+  eq("V1 en el sheet → se queda en 1", (await archivos(r.brief_id, "E1"))[0].version, 1);
+
+  await db.query(`delete from produccion.staged_rows where source_tab='Normal 0122'`);
+  await db.query(`delete from produccion.assets where brief_id=$1`, [r.brief_id]);
+  await db.query(`delete from produccion.ideas where brief_id=$1`, [r.brief_id]);
+  await db.query(`delete from produccion.idea_families where brief_id=$1`, [r.brief_id]);
+  await db.query(`delete from produccion.briefs where id=$1`, [r.brief_id]);
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);

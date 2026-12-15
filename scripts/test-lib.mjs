@@ -1,6 +1,6 @@
 // Pure-logic tests for the intake libs (no DB). Run: node scripts/test-lib.mjs
 // Node 24 strips TS types on import; the `import type` in filename.ts is erased.
-import { buildFilename, buildFilenameFormula, ORDEN_DIDI, isValidOverride, normToken } from "../src/lib/filename.ts";
+import { buildFilename, buildFilenameFormula, ORDEN_DIDI, isValidOverride, normToken, numeroVersion } from "../src/lib/filename.ts";
 import { missingRequired, requiredFor, tipoGroup, generatesFiles } from "../src/lib/required.ts";
 import { actionsFor, waitingLabel, transicionRequiereLead } from "../src/lib/task-actions.ts";
 import { filtroBundle, greenlitDeBundle, bundleEnCurso, esGreenlitReciente, MS_VENTANA_GREENLIT } from "../src/lib/bundle.ts";
@@ -36,6 +36,11 @@ const eq = (name, got, want) => {
   }
 };
 const ok = (name, cond) => eq(name, !!cond, true);
+
+console.log("\n▶ numeroVersion() — la Versión escrita → el número del archivo");
+for (const [entra, sale] of [["V3", 3], ["v3", 3], ["3", 3], [" V12 ", 12], ["V1", 1], ["", 1], [null, 1], [undefined, 1], ["V", 1], ["V0", 1], ["V1000", 1]]) {
+  eq(`numeroVersion(${JSON.stringify(entra)}) = ${sale}`, numeroVersion(entra), sale);
+}
 
 console.log("\n▶ buildFilename() — must match DB build_filename()");
 eq(
@@ -919,6 +924,10 @@ const src = draft({
 const payload = construirTarea(src, "normal", resuelto);
 eq("construirTarea → letra A", payload.family_letter, "A");
 eq("construirTarea → variante 3", payload.variant_number, 3);
+eq("construirTarea → sin Versión manda 1", payload.version, 1);
+eq("construirTarea → Versión V3 manda 3 (antes el RPC guardaba 1)", construirTarea({ ...src, version: "V3" }, "normal", resuelto).version, 3);
+ok("…y el nombre que enseña el formulario dice V3",
+  nombresDeTarjeta({ ...src, version: "V3" }, "Ene", REGLAS_DIDI, ORDEN_DIDI).every((n) => /_V3_/.test(n)));
 eq("construirTarea → marca resuelta", payload.marca_id, "marca-card");
 eq("construirTarea → member resuelto", JSON.stringify(payload.member_ids), JSON.stringify(["mem-vero"]));
 eq("construirTarea → formato label→code", payload.formato_code, "STOCK");
