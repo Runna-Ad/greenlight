@@ -3882,3 +3882,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Filtros (persona, brief/paquete, plataforma, marca) en Producción y Diseño: barra compartida filtros-tablero.tsx. «Ship it»: main ca9d783, dpl_EtPZ81c7B3UGpuhPE1PVz4amvZ8w; rollback dpl_ABiTEePzuAMfms1ib77viD1NU1jz. Revisado en vivo.
 - Referencias con nombre: «Imagen 1: liga» ya sale como liga; lista corta en la tarea. main e795250, dpl_6Z1tBQwx47EVgiTEbT6AfzourYdt; rollback dpl_1Xz5ABiS8vRej73tWBuYhQWTLY4X. Revisado en vivo.
 - Nota de H.Ü.E quitada de Referencias (Pedro). main 4d31dc8, dpl_Es9x8vzaymzUvespAmRibBgJNk2K; rollback dpl_9hs8Cm6KJWoSNSRStF8TgrptZXjB. Revisado en vivo.
+
+## 2026-12-14 Session: Paso 6 Frame.io, conexión construida y 0121 en vivo
+**What we did:** Built the Frame.io connection on feat/frameio (efe3837 + review fixes 4d77ace). Pedro added FRAMEIO_TOKEN_KEY in Vercel and approved 0121, which is now APPLIED to the live DB (6 tables, server-only). Branch pushed; the test link's Frame.io card works and the Adobe consent screen showed designs@runna.com.mx.
+**Blocker found:** the first «Conectar Frame.io» got 401 from Frame.io (/v4/me, /v4/accounts) because designs@ signs in to Frame.io with a Frame.io password, not Adobe. Pedro is switching that one user to Adobe sign-in (Profile › Authentication, same email, affects only designs@).
+**Pick up next:** after Pedro's switch, he clicks «Conectar Frame.io» again on the test link; then «Revisar ahora», read DiDi's real field options, set the rules, build the card pills (6c). Clock SQL (supabase/manual/0121_reloj_frameio.sql) only after «ship it».
