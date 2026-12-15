@@ -7,7 +7,9 @@ Pedro: Admin y Master cambian Tipo de contenido, Canales, Tamaños (+ Marca, Gé
 - [x] `editor-detalles.tsx` en la pestaña Detalles asset (Modo Edición)
 - [x] Pruebas: npm test 9 suites (test-db 1334/0, test-lib 1644/0); revisión Opus: sin bloqueos, 12 opcionales (11 aplicados)
 - [x] Pedro, opción 2: en una tarea Completada/Publicada/Entregada, quitar archivos pide confirmación con la lista de nombres («Sí, quitar»). (Hoy ningún archivo guarda «entregado»: el estado vive en la tarea.)
-- [ ] Aplicar 0123 a la base en vivo (la preview usa la base en vivo) y probar en pantalla
+- [x] 0123 APLICADA en vivo 2026-12-15 (Pedro: «Yes, apply it»); sólo service_role la ejecuta (revisado)
+- [x] Probado en la preview como Master con la tarea de prueba Z9 (brief PRUEBA-EDITAR, ya en Papelera): agregar TikTok → un archivo FBTT; quitar Facebook; X en el último canal → cambiar por Google (…_GG_V1…); RP Video → aviso del lead; Images sin canal válido → aviso; Images con guion escrito → bloqueado. Arreglado en la prueba: la pastilla nueva tardaba ~4 s (setD dentro de la transición) y el aviso sin archivos ahora dice qué canal va con cada tamaño (cce1374).
+- [ ] Sin probar en pantalla: la caja «¿Quitar estos archivos?» en una tarea Completada (el clasificador de seguridad no dejó picar «quitar» en una tarea real). Prueba sin riesgo: APHEATER, Modo Edición, X en 16:9, «Cancelar».
 - [ ] Al mezclar feat/frameio: `frameio_archivos` liga archivos por nombre; editar/quitar un archivo la desliga. Que la guarda cuente una liga de Frame.io como trabajo.
 - Aceptado: de Copies a video, los archivos nacen en V1 con el código de la tarea (no hay archivo de dónde copiar la versión del sheet).
 
