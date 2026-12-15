@@ -3907,3 +3907,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Siguiente: aplicar lo que diga la revisión independiente, commit, preview y prueba en pantalla; luego «ship it».
 - Hecho: revisión Opus sin bloqueos (11 de 12 opcionales aplicados); Pedro eligió opción 2 (confirmar antes de quitar archivos de una tarea cerrada); 0123 aplicada; probado en la preview con la tarea Z9 (ya en Papelera). «Ship it»: main f6fda0c; rollback dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz.
 - Pendiente: la caja «¿Quitar estos archivos?» sin probar en pantalla (APHEATER, X en 16:9, «Cancelar»); al mezclar feat/frameio, contar una liga de Frame.io como trabajo.
+
+## 2026-12-15 Session: Paso 6 Frame.io EN VIVO
+- Frame.io labels («Cliente · Necesita cambios») seen with a test task (then deleted); fixed version-stack links (422) and label/link spacing; merged main into feat/frameio, all checks green.
+- «Ship it»: main adff0d8, deploy dpl_56GCEhAQF9DGzbEjvGUvTbVNxaKo; rollback dpl_6NJPcLMXnvr5mcHUU8ZFjAoKHanr. Clock on (hourly read + 5-min queue, both 200); Frame.io alerts registered to the live site.
+- Pick up: first real DiDi file linking by name + its alert in frameio_eventos; a real field change moving a column; then step 7 (Diseño score). Full notes on feat/frameio (2044e8e).
