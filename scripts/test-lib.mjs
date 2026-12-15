@@ -1215,6 +1215,77 @@ const VTX = "Hasta 6% de CASHBACK* en todas tus compras";
   eq("solapes: se queda 1 (el primero gana)", r.length, 1);
 }
 
+// ── Autoguardado: un guardado a la vez (equipo 2026-12-15, «Ahora dice: Per») ──
+console.log("\n▶ colaDeGuardado — sin conflicto falso con tu propio texto");
+{
+  const { colaDeGuardado } = await import("../src/lib/cola-guardado.ts");
+  // Un servidor con compare-and-set igual que guardarCampo, y LENTO (cada guardado tarda).
+  const servidor = (inicial, ms = 30) => {
+    const s = { valor: inicial, llamadas: 0 };
+    s.guardar = async (anterior, nuevo) => {
+      s.llamadas++;
+      await new Promise((r) => setTimeout(r, ms));
+      if (s.valor !== anterior) {
+        if (s.valor === nuevo) return { ok: true };
+        return { ok: false, conflicto: true, valorActual: s.valor };
+      }
+      s.valor = nuevo;
+      return { ok: true };
+    };
+    return s;
+  };
+  const eventos = () => {
+    const e = { fallos: [], guardados: 0 };
+    e.ev = { guardando: () => {}, guardado: () => e.guardados++, fallo: (r) => e.fallos.push(r) };
+    return e;
+  };
+
+  // El caso del equipo: «Per» se guarda; mientras va en camino sigue escribiendo.
+  {
+    const s = servidor(null), e = eventos();
+    const c = colaDeGuardado(null, s.guardar, e.ev);
+    const p1 = c.persistir("Per");
+    const p2 = c.persistir("Personaje de frente");
+    const p3 = c.persistir("Personaje de frente emocionado");
+    await Promise.all([p1, p2, p3]);
+    eq("sin conflicto con mi propio guardado", e.fallos.length, 0);
+    eq("en la base queda lo último que escribí", s.valor, "Personaje de frente emocionado");
+    eq("sólo dos idas al servidor (el de en medio se brinca)", s.llamadas, 2);
+  }
+  // Pausa larga: el primero ya terminó y el segundo sale con la base nueva.
+  {
+    const s = servidor("Hola"), e = eventos();
+    const c = colaDeGuardado("Hola", s.guardar, e.ev);
+    await c.persistir("Hola Per");
+    await c.persistir("Hola Personaje");
+    eq("guardados seguidos sin conflicto", `${e.fallos.length} ${s.valor}`, "0 Hola Personaje");
+  }
+  // Un cambio de OTRA persona sí sale como conflicto.
+  {
+    const s = servidor("Hola"), e = eventos();
+    const c = colaDeGuardado("Hola", s.guardar, e.ev);
+    s.valor = "Lo cambió Ana";
+    await c.persistir("Hola mundo");
+    ok("cambio ajeno → conflicto con su texto", e.fallos.length === 1 && e.fallos[0].valorActual === "Lo cambió Ana");
+    eq("…y no se pisó", s.valor, "Lo cambió Ana");
+  }
+  // Sólo espacios = vacío (como el servidor): no deja una base distinta a la base de datos.
+  {
+    const s = servidor("Hola"), e = eventos();
+    const c = colaDeGuardado("Hola", s.guardar, e.ev);
+    await c.persistir("   ");
+    await c.persistir("Nuevo");
+    eq("borrar con espacios y volver a escribir no da conflicto", `${e.fallos.length} ${s.valor}`, "0 Nuevo");
+  }
+  // Si el servidor truena, se avisa y no se queda «guardando».
+  {
+    const e = eventos();
+    const c = colaDeGuardado(null, async () => { throw new Error("red"); }, e.ev);
+    await c.persistir("x");
+    eq("error de red → aviso de error", e.fallos.length, 1);
+  }
+}
+
 // ── Guard del chequeo de ortografía (H.Ü.E): números y legales intactos ──
 console.log("\n▶ fixSeguro (chequeo de ortografía)");
 {
@@ -2094,6 +2165,20 @@ console.log("\n▶ \"Te respondieron\" — le toca al cliente cuando el equipo e
   ok("Solo → Sólo se descarta", agregaTildeASolo("Solo hoy", "Sólo hoy"));
   ok("sólo → solo se permite", !agregaTildeASolo("sólo hoy", "solo hoy"));
   ok("otro arreglo en la frase se permite", !agregaTildeASolo("solo tenes", "solo tienes"));
+
+  console.log("\n▶ ortografía: términos de marca de DiDi no se tocan («Meses Sin Intereses»)");
+  {
+    const { cambiaTerminoDeMarca } = await import("../src/lib/ortografia-reglas.ts");
+    const { textosOrtografia } = await import("../src/lib/hue-cliente.ts");
+    const T = textosOrtografia({ esDidi: true, cliente: null, marca: null }).terminos;
+    ok("lista de DiDi trae «Meses Sin Intereses»", T.includes("Meses Sin Intereses"));
+    ok("el caso del equipo: Sin → sin se descarta", cambiaTerminoDeMarca("Hasta 12 Meses Sin Intereses", "Hasta 12 Meses sin Intereses", T));
+    ok("…y a todo minúscula también", cambiaTerminoDeMarca("Meses Sin Intereses", "Meses sin intereses", T));
+    ok("otro arreglo en la misma frase, con el término intacto, se permite", !cambiaTerminoDeMarca("Paga a Meses Sin Intereses aora", "Paga a Meses Sin Intereses ahora", T));
+    ok("escribirlo bien desde minúsculas se permite", !cambiaTerminoDeMarca("meses sin intereses", "Meses Sin Intereses", T));
+    ok("DiDi → Didi se descarta", cambiaTerminoDeMarca("Con tu DiDi Card", "Con tu Didi Card", T));
+    eq("otro cliente sin marca: sin términos", textosOrtografia({ esDidi: false, cliente: null, marca: null }).terminos.length, 0);
+  }
 
   console.log("\n▶ links en Comentarios");
   const u = urlsDe("Diseño: https://www.tiktok.com/@ampch/photo/7696?is_from_webapp=1&sender_device=pc\nver www.didi.com.mx.");

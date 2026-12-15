@@ -68,7 +68,9 @@ export function textosWriter(c: ClienteHue, modo: "guion" | "copy") {
 export function textosOrtografia(c: ClienteHue) {
   if (c.esDidi) {
     return {
-      marcas: "marca (DiDi, DiDi Card, CASHBACK), ni los anglicismos deliberados.\n",
+      marcas: "marca (DiDi, DiDi Card, CASHBACK, «Meses Sin Intereses» con mayúsculas, MSI), ni los anglicismos deliberados.\n",
+      // Se escriben así en los claims aprobados de DiDi: una sugerencia que los cambie se descarta.
+      terminos: ["Meses Sin Intereses", "MSI", "DiDi Card", "DiDi", "CASHBACK"],
       ejemploCuenta: "en una simulación de crédito, el pago quincenal × el nº de quincenas no corresponde al monto + intereses; ",
       legal:
         "- 'legal': falta o está mal un marcador legal REQUERIDO. Reglas ESTRICTAS:\n" +
@@ -82,6 +84,7 @@ export function textosOrtografia(c: ClienteHue) {
   const marca = nombreMarca(c);
   return {
     marcas: `marca${marca ? ` (${marca})` : ""}, ni los anglicismos deliberados.\n`,
+    terminos: marca ? [marca] : [],
     ejemploCuenta: "un precio con descuento que no corresponde al precio original menos el porcentaje; ",
     legal:
       "- 'legal': un marcador legal que el propio copy deja colgado: un '*' sin su nota, o una nota sin su '*'. " +
