@@ -1,5 +1,12 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-15 — Versión del sheet, editar detalles de tarea y dos bugs del equipo, TODO EN VIVO
+**Qué cambió:** (1) la Versión del sheet / Nuevo brief llega al nombre del archivo (0122, main c812a0c); (2) Admin y Master editan Tipo, Canales, Tamaño, Marca, Género y Formato con pastillas (0123, main f6fda0c); (3) el autoguardado ya no avisa «alguien más cambió este campo» con tu propio texto, y la ortografía ya no corrige «Meses Sin Intereses» (main cf97fab, sin migración).
+**Pruebas:** npm test 9 suites en cada paso (último: test-lib 1660/0, test-db 1334/0); preview con la sesión de Pedro para (2) y (3).
+**Para volver (3):** dpl_3dUycGpCa6friNVxAG9V8a2T5kbN (main aa72356).
+**Sin probar en pantalla:** caja «¿Quitar estos archivos?» en tarea Completada; sync/Nuevo brief con V2+; el filtro de Meses Sin Intereses.
+**Error repetido:** tres pushes de sólo docs a main tras el ship de la Versión (lección REPETIDO). Desde entonces las notas van en el mismo push que el código.
+
 ## 2026-12-11 — Plan de 6 pasos (5 capturas de Pedro) + paso 1 «Exportar» Pool de Talentos EN VIVO (main a809ede, sin migración)
 **Qué cambió:** plan completo en tasks/todo.md (Tablero de Diseño, Fechas clave, fechas en tarjetas, revisor por paquete, exportar talentos, Frame.io). Paso 1 en vivo: botón «Exportar» baja todo el Pool en .xlsx (fotos, fechas, ligas), armado con fflate (exceljs descartado por 8 avisos de seguridad).
 **Pruebas:** npm test exit 0 (lib 1466/0), tsc 0, eslint 0, next build 0; muestra en Numbers; preview contra la base: 42 filas, 40 fotos = 41 talentos / 40 con foto; en vivo dpl_95MPVyWxGTFnCB1sA8coDRcC5Vdm READY con alias. **Para volver:** dpl_AcbqWKkR6L4QrhNzp213wVECFNd5 (main 23e59ab).

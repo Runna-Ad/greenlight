@@ -1,5 +1,13 @@
 # Greenlight · by Rünna — Build Todo
 
+## ✅ 2026-12-15 — Autoguardado sin conflicto falso + «Meses Sin Intereses» — EN VIVO (main cf97fab, «Ship it» de Pedro; ROLLBACK dpl_3dUycGpCa6friNVxAG9V8a2T5kbN = main aa72356; sin migración) (rama `fix/autoguardado-msi`, worktree ../greenlight-autoguardado)
+Equipo: «si te tardas tantito en seguir escribiendo y se guarda… lo toma como un cambio de otra persona» y «Meses Sin Intereses… siempre me dice que mejor corregir a Meses sin Intereses». Las dos eran ciertas.
+- [x] `lib/cola-guardado.ts`: un guardado a la vez; el siguiente sale con la base nueva (planos, estáticos, encabezado y Copies usan el mismo hook)
+- [x] Ortografía: no propone cambios que toquen términos de marca (DiDi: Meses Sin Intereses, MSI, DiDi Card, DiDi, CASHBACK; otros clientes: su marca)
+- [x] Pruebas: npm test 9 suites (test-lib 1660/0); lógica vieja con servidor lento reproduce «Ahora dice: Per», la cola nueva 8/8
+- [x] Preview: escribir «Per», pausa, «sonaje de frente», pausa, « emocionado» → sin aviso; la base guarda el texto completo
+- [ ] Sin probar en pantalla: «Meses Sin Intereses» al enviar a revisión (la prueba del filtro sí pasa)
+
 ## ✅ 2026-12-15 — Editar los detalles de una tarea — EN VIVO (main f6fda0c, «Ship it» de Pedro; ROLLBACK dpl_7yEjgnhvRBzv25aL3oq1ncnCZ4Nz = main 66cba7e; 0123 APLICADA) (rama `feat/editar-tarea`, worktree ../greenlight-editar)
 Pedro: Admin y Master cambian Tipo de contenido, Canales, Tamaños (+ Marca, Género, Formato) con pastillas; X quita, «+ Agregar» enseña sólo lo que falta. Respuestas: 1 opción 1 (cada clic guarda) · 2 sí Marca/Género/Formato · 3 Video↔Imagen↔Copies sólo sin contenido; aviso «cambia el lead si hace falta» al entrar/salir de Real Person · 4 Duraciones siguen igual (todo el equipo).
 - [x] 0123 `rpc_editar_detalles` (una transacción; nunca borra un archivo con trabajo; aborta si las duraciones cambiaron en medio)
