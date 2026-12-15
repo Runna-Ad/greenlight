@@ -219,15 +219,16 @@ async function leerBase(con: ConexionFrameio, rec: Recurso): Promise<Base | null
   const cta = `/v4/accounts/${con.cuenta_id}`;
   if (rec.tipo === "version_stack") {
     const p = await fio<{ data?: Pila }>(con, `${cta}/version_stacks/${encodeURIComponent(rec.id)}`);
-    if (!p.ok) { if (p.status === 404) return null; throw new Error(p.error); }
+    if (!p.ok) { if (noEsPila(p.status)) return null; throw new Error(p.error); }
     if (!p.data?.data?.id) return null;
     return leerPila(con, p.data.data, null);
   }
   const a = await fio<{ data?: Archivo }>(con, `${cta}/files/${encodeURIComponent(rec.id)}`);
   if (!a.ok) {
-    if (a.status !== 404) throw new Error(a.error);
-    // Un id guardado o un link puede ser de una PILA (las filas se guardan bajo la pila): se
-    // prueba como pila antes de darlo por borrado.
+    // Un id guardado o un link («/view/<id>») puede ser de una PILA: Frame.io contesta 404 o
+    // «422: is not a file» (visto el 2026-12-15 con un link real de DiDi). Se prueba como pila
+    // antes de darlo por borrado. Cualquier otra falla se lanza.
+    if (!noEsPila(a.status)) throw new Error(a.error);
     return leerBase(con, { id: rec.id, tipo: "version_stack" });
   }
   const f = a.data?.data;
