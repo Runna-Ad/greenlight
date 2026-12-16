@@ -5113,5 +5113,22 @@ console.log("\n▶ 0123 — rpc_editar_detalles");
   await db.query(`delete from produccion.briefs where id=$1`, [brief]);
 }
 
+// ── 0124: el autor edita su cambio o su respuesta; queda la marca «editado» ──
+console.log("\n▶ 0124 — edited_at en comments y correccion_respuestas");
+{
+  const cols = await q(
+    `select table_name, data_type, is_nullable from information_schema.columns
+      where table_schema='produccion' and column_name='edited_at'
+        and table_name in ('comments','correccion_respuestas') order by table_name`,
+  );
+  eq("edited_at existe en las dos tablas", cols.map((c) => c.table_name).join(","), "comments,correccion_respuestas");
+  ok("…es timestamptz y acepta null (nada se marca editado solo)",
+    cols.every((c) => c.data_type === "timestamp with time zone" && c.is_nullable === "YES"));
+  eq("ninguna fila nace editada", (await q(
+    `select count(*)::int n from (select edited_at from produccion.comments union all
+       select edited_at from produccion.correccion_respuestas) x where edited_at is not null`,
+  ))[0].n, 0);
+}
+
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
 process.exit(fail === 0 ? 0 : 1);

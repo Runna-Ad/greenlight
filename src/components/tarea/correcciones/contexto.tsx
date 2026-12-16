@@ -13,6 +13,8 @@ import {
   descartarCorreccion,
   cerrarSinCambio,
   responderCorreccion,
+  editarCorreccion,
+  editarRespuesta,
   type CorreccionTarget,
 } from "@/app/(app)/[cliente]/tareas/[id]/correcciones-actions";
 import {
@@ -70,6 +72,9 @@ export type Ctx = {
   /** Responde en el hilo de un cambio (0082/0083). Devuelve el id de la respuesta si se
    *  guardó (null si no), para que el hilo la pinte ya y limpie la caja sólo entonces. */
   responder?: (id: string, body: string, destinoEsperado?: DestinoRespuesta) => Promise<string | null>;
+  /** Su autor edita el texto de un cambio o de una respuesta (0124). true = guardado. */
+  editar?: (id: string, body: string) => Promise<boolean>;
+  editarRespuesta?: (respuestaId: string, body: string) => Promise<boolean>;
   /** La pieza está a la vista en el portal del cliente (sólo entonces algo le puede llegar). */
   piezaEnPortal?: boolean;
   /** Los cambios del cliente siguen en la cancha del lead (aún no los pasa a un
@@ -223,6 +228,24 @@ export function CorreccionesProvider({
         if (res.destino === "cliente") toast.success("Enviado al cliente");
         start(() => router.refresh());
         return res.id;
+      },
+      editar: async (id, body) => {
+        const res = await editarCorreccion(ideaId, id, body);
+        if (!res.ok) {
+          toast.error(res.error);
+          return false;
+        }
+        start(() => router.refresh());
+        return true;
+      },
+      editarRespuesta: async (respuestaId, body) => {
+        const res = await editarRespuesta(ideaId, respuestaId, body);
+        if (!res.ok) {
+          toast.error(res.error);
+          return false;
+        }
+        start(() => router.refresh());
+        return true;
       },
       veredictos,
       validando,

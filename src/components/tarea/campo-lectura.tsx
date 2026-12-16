@@ -674,8 +674,13 @@ export function CampoLectura({
               )}
               <span className="font-medium text-foreground">{corrAbierta.body}</span>
             </div>
-            {corrAbierta.autor && (
-              <p className="mt-1.5 text-[10px] text-muted-foreground">{corrAbierta.autor}</p>
+            {(corrAbierta.autor || corrAbierta.editado) && (
+              <p className="mt-1.5 text-[10px] text-muted-foreground">
+                {corrAbierta.autor}
+                {corrAbierta.editado && (
+                  <span className="italic">{corrAbierta.autor ? " · " : ""}editado</span>
+                )}
+              </p>
             )}
           </div>,
           document.body,

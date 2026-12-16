@@ -304,7 +304,7 @@ export default async function TareaPage({
     target_campo: string | null; target_label: string | null;
     target_quote: string | null; target_start: number | null; target_end: number | null;
     atendido_at: string | null; resolved_at: string | null; author_member_id: string | null;
-    categoria: string | null;
+    categoria: string | null; edited_at: string | null;
   };
   // client_change (0037/0038): el cambio del cliente es una CORRECCIÓN de primera
   // clase — mismo lifecycle (atendido/confirmar/gate/rondas), única diferencia: badge
@@ -346,7 +346,7 @@ export default async function TareaPage({
       db
         .from("comments")
         .select(
-          "id, body, ronda, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, atendido_at, resolved_at, author_member_id, categoria",
+          "id, body, ronda, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, atendido_at, resolved_at, author_member_id, categoria, edited_at",
         )
         .eq("idea_id", idea.id)
         .eq("kind", "correction_request")
@@ -367,7 +367,7 @@ export default async function TareaPage({
       // Hilo interno bajo cada cambio (0082). Sólo esta página lo lee; el portal no.
       db
         .from("correccion_respuestas")
-        .select("id, comment_id, body, author_member_id, created_at, de_cliente, para_cliente")
+        .select("id, comment_id, body, author_member_id, created_at, de_cliente, para_cliente, edited_at")
         .eq("idea_id", idea.id)
         .order("created_at")
         .returns<
@@ -379,6 +379,7 @@ export default async function TareaPage({
             created_at: string;
             de_cliente: boolean;
             para_cliente: boolean;
+            edited_at: string | null;
           }[]
         >(),
     ]);
@@ -502,6 +503,9 @@ export default async function TareaPage({
       createdAt: r.created_at,
       deCliente: r.de_cliente,
       paraCliente: r.para_cliente,
+      // 0124: «Editar» sólo en lo propio del equipo; «editado» si su autor lo cambió.
+      mia: !!soy && !r.de_cliente && r.author_member_id === soy.id,
+      editado: !!r.edited_at,
     });
     respuestasPorCambio.set(r.comment_id, lista);
   }
@@ -526,6 +530,8 @@ export default async function TareaPage({
       estado: estadoDeTimestamps(r),
       categoria: r.categoria,
       respuestas: respuestasPorCambio.get(r.id) ?? [],
+      mia: !!soy && r.author_member_id === soy.id,
+      editado: !!r.edited_at,
     })),
     ...(cambiosCliente ?? []).map((c) => ({
       id: c.id,

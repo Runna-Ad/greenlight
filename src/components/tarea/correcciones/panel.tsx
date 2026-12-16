@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { BtnAccion, BG_CORAL, BG_GREEN } from "./btn-accion";
 import { HiloRespuestas } from "./hilo-respuestas";
+import { TextoEditable } from "./texto-editable";
 import { Trash2, ChevronDown, Sparkles, MessageSquare } from "lucide-react";
 import { useCorrecciones } from "./contexto";
 import { TagTipoCambio, BadgeCliente } from "../selector-tipo-cambio";
 import { VeredictoChip } from "../veredicto-chip";
 import {
+  CAMBIO_MAX,
   keyCampo,
   porRonda,
   sinResolver,
@@ -248,8 +250,17 @@ export function PanelCorrecciones() {
                           En &laquo;{c.targetQuote}&raquo;:
                         </p>
                       )}
-                      <p className="text-[12.5px] leading-snug text-foreground">{c.body}</p>
-                      {c.autor && <p className="mt-1 text-[10.5px] text-muted-foreground">{c.autor}</p>}
+                      {/* 0124: el autor edita su propio cambio; queda «editado». */}
+                      <TextoEditable
+                        texto={c.body}
+                        editado={c.editado}
+                        guardar={c.mia && !c.cliente && ctx.editar ? (t) => ctx.editar!(c.id, t) : null}
+                        max={CAMBIO_MAX}
+                        meta={c.autor ? <span>{c.autor}</span> : null}
+                        textoClassName="whitespace-pre-wrap text-[12.5px] leading-snug text-foreground"
+                        metaClassName="mt-1 text-[10.5px] text-muted-foreground"
+                        etiqueta="Editar el cambio"
+                      />
 
                       {/* Hilo INTERNO (0082): el especialista explica, el lead contesta. Nunca
                           en el portal: allá no hay `responder` ni se cargan las respuestas. */}
@@ -257,6 +268,7 @@ export function PanelCorrecciones() {
                         <HiloRespuestas
                           c={c}
                           responder={ctx.responder}
+                          editar={ctx.editarRespuesta ?? null}
                           texto={borradores.get(c.id) ?? ""}
                           setTexto={(t) => fijarBorrador(c.id, t)}
                           colorCliente={ctx.marcaColor}

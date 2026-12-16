@@ -271,6 +271,27 @@ export const Campo = memo(function Campo({
     if (el) setReferenceEl(el);
   }, [cardAbierta, anchorId, valor, cs.length]);
 
+  // Una tarjeta FIJADA (clic en el círculo) se cierra con un clic en cualquier otro
+  // lado o con Escape. Antes sólo la cerraba otro clic en el MISMO círculo, y el equipo
+  // se quedaba con tarjetas pegadas encima del texto (Pedro 2026-12-16). El clic en el
+  // propio círculo lo maneja su onClick (alterna), por eso aquí se ignora.
+  useEffect(() => {
+    if (!fijado) return;
+    const alPresionar = (e: PointerEvent) => {
+      if (pinRef.current?.contains(e.target as Node)) return;
+      setFijado(false);
+    };
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFijado(false);
+    };
+    document.addEventListener("pointerdown", alPresionar, true);
+    document.addEventListener("keydown", alTeclear);
+    return () => {
+      document.removeEventListener("pointerdown", alPresionar, true);
+      document.removeEventListener("keydown", alTeclear);
+    };
+  }, [fijado]);
+
   const puedeSeleccionar = !!ctx?.esRevisor && !soloLectura;
   const capturarSeleccion = () => {
     const ta = taRef.current;
@@ -532,7 +553,12 @@ export const Campo = memo(function Campo({
                   </p>
                 )}
                 <p className="text-[12.5px] leading-snug text-foreground">{c.body}</p>
-                {c.autor && <p className="mt-1 text-[10px] text-muted-foreground">{c.autor}</p>}
+                {(c.autor || c.editado) && (
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {c.autor}
+                    {c.editado && <span className="italic">{c.autor ? " · " : ""}editado</span>}
+                  </p>
+                )}
               </div>
             ))}
           </div>,

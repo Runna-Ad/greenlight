@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useId, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { BtnAccion } from "./btn-accion";
+import { TextoEditable } from "./texto-editable";
 import { RESPUESTA_MAX, type Correccion, type DestinoRespuesta, type RespuestaCorreccion } from "@/lib/correcciones";
 
 /**
@@ -19,6 +20,7 @@ import { RESPUESTA_MAX, type Correccion, type DestinoRespuesta, type RespuestaCo
 export function HiloRespuestas({
   c,
   responder,
+  editar = null,
   texto,
   setTexto,
   vaPara,
@@ -30,6 +32,8 @@ export function HiloRespuestas({
   /** null = no puede responder aquí (sólo lee el hilo). */
   /** El tercer argumento es el destino que se ENSEÑÓ: el server rechaza si ya cambió. */
   responder: ((id: string, body: string, destinoEsperado: DestinoRespuesta) => Promise<string | null>) | null;
+  /** Su autor edita una respuesta (0124). null = no se edita aquí (p. ej. el portal). */
+  editar?: ((respuestaId: string, body: string) => Promise<boolean>) | null;
   texto: string;
   setTexto: (t: string) => void;
   /** "Va para: …" — a quién le llega lo que se escriba ahora. */
@@ -94,6 +98,7 @@ export function HiloRespuestas({
           createdAt: new Date().toISOString(),
           deCliente: vistaCliente,
           paraCliente: !vistaCliente && alCliente,
+          mia: !vistaCliente,
         },
       ]);
       cerrar();
@@ -129,16 +134,27 @@ export function HiloRespuestas({
                   : undefined
               }
             >
-              <p className="whitespace-pre-wrap text-[12px] leading-snug text-foreground">{r.body}</p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[10.5px] text-muted-foreground">
-                <span>{autorVisible(r, vistaCliente)}</span>
-                <span aria-hidden>·</span>
-                <span>{fechaCorta(r.createdAt)}</span>
-                {/* Lado interno: marca qué cruzó al cliente, para que nadie lo confunda con
-                    lo interno. En el portal todo lo que se ve es del cliente o para él. */}
-                {!vistaCliente && r.deCliente && <ChipCliente color={colorCliente}>Del cliente</ChipCliente>}
-                {!vistaCliente && r.paraCliente && <ChipCliente color={colorCliente}>Para el cliente</ChipCliente>}
-              </p>
+              {/* 0124: el autor edita su propia respuesta; queda «editado» (también en el portal). */}
+              <TextoEditable
+                texto={r.body}
+                editado={r.editado}
+                guardar={editar && r.mia && !r.deCliente && !vistaCliente ? (t) => editar(r.id, t) : null}
+                max={RESPUESTA_MAX}
+                textoClassName="whitespace-pre-wrap text-[12px] leading-snug text-foreground"
+                metaClassName="mt-0.5 text-[10.5px] text-muted-foreground"
+                etiqueta="Editar tu respuesta"
+                meta={
+                  <>
+                    <span>{autorVisible(r, vistaCliente)}</span>
+                    <span aria-hidden>·</span>
+                    <span>{fechaCorta(r.createdAt)}</span>
+                    {/* Lado interno: marca qué cruzó al cliente, para que nadie lo confunda con
+                        lo interno. En el portal todo lo que se ve es del cliente o para él. */}
+                    {!vistaCliente && r.deCliente && <ChipCliente color={colorCliente}>Del cliente</ChipCliente>}
+                    {!vistaCliente && r.paraCliente && <ChipCliente color={colorCliente}>Para el cliente</ChipCliente>}
+                  </>
+                }
+              />
             </li>
           ))}
         </ul>

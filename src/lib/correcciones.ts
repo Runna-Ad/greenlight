@@ -63,6 +63,10 @@ export type Correccion = {
   /** Hilo INTERNO lead ↔ especialista (0082), en orden. Sólo lo llena la página interna
    *  de la tarea; el portal del cliente nunca lo carga. */
   respuestas?: RespuestaCorreccion[];
+  /** Lo escribió quien tiene la sesión abierta: sólo entonces sale «Editar» (0124). */
+  mia?: boolean;
+  /** Su autor lo editó después de escribirlo: nota chica «editado» (0124). */
+  editado?: boolean;
 };
 
 export type RespuestaCorreccion = {
@@ -74,6 +78,10 @@ export type RespuestaCorreccion = {
   deCliente?: boolean;
   /** La escribió el equipo PARA el cliente (0083): el cliente la ve. */
   paraCliente?: boolean;
+  /** La escribió quien tiene la sesión abierta (y no es del cliente): sale «Editar» (0124). */
+  mia?: boolean;
+  /** Su autor la editó: nota chica «editado» (0124). */
+  editado?: boolean;
 };
 
 /** A quién va una respuesta del EQUIPO: al cliente (la ve en su portal) o sólo al equipo. */
@@ -103,6 +111,9 @@ export function destinoRespuesta(a: {
 
 /** Tope de una respuesta del hilo — el mismo que el CHECK de 0082. */
 export const RESPUESTA_MAX = 2000;
+
+/** Tope del texto de un cambio pedido al EDITARLO (0124). Sin CHECK en la base. */
+export const CAMBIO_MAX = 4000;
 
 /** El estado de una fila de `comments` a partir de sus timestamps. */
 export function estadoDeTimestamps(row: {

@@ -13,7 +13,7 @@ import { getCurrentUser } from "@/lib/identity";
 import { assertCanActOnTask } from "@/lib/auth/task-scope";
 import { faltaCortinilla, MSG_FALTA_LEGAL } from "@/lib/cortinilla";
 import { enCanchaDelLead, MSG_CANCHA_DEL_LEAD } from "@/lib/cambios-pendientes";
-import { RESPUESTA_MAX, destinoRespuesta, type DestinoRespuesta } from "@/lib/correcciones";
+import { CAMBIO_MAX, RESPUESTA_MAX, destinoRespuesta, type DestinoRespuesta } from "@/lib/correcciones";
 import { piezaEnPortal } from "@/lib/portal-bucket";
 
 export type CorreccionResultado = { ok: true; id?: string } | { ok: false; error: string };
@@ -432,4 +432,72 @@ export async function devolverARevision(
   revalida(clienteSlug);
   after(() => despacharAvisos());
   return { ok: true };
+}
+
+
+/**
+ * Edita el texto de un cambio pedido (0124). SÓLO su autor: el filtro `author_member_id`
+ * va en el mismo UPDATE, así no hay hueco entre "¿es tuyo?" y "guárdalo". Sólo cambios
+ * internos (`correction_request`): los del cliente los escribe el cliente. Deja
+ * `edited_at` para la nota «editado»; no avisa a nadie (Pedro 2026-12-16).
+ */
+export async function editarCorreccion(
+  ideaId: string,
+  commentId: string,
+  body: string,
+): Promise<CorreccionResultado> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  const soy = await getSoy();
+  if (!soy) return { ok: false, error: "Sólo quien lo escribió puede editarlo." };
+  const texto = body.trim();
+  if (!texto) return { ok: false, error: "Escribe el cambio." };
+  if (texto.length > CAMBIO_MAX) return { ok: false, error: `El texto pasa de ${CAMBIO_MAX} caracteres.` };
+  const scope = await assertCanActOnTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
+
+  const { data, error } = await supabaseAdmin()
+    .from("comments")
+    .update({ body: texto, edited_at: new Date().toISOString() })
+    .eq("id", commentId)
+    .eq("idea_id", ideaId)
+    .eq("kind", "correction_request")
+    .eq("author_member_id", soy.id)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: "Sólo quien lo escribió puede editarlo (o ya no existe)." };
+  return { ok: true, id: commentId };
+}
+
+/**
+ * Edita una respuesta del hilo (0124). SÓLO su autor del equipo (`de_cliente` = false):
+ * mismo candado en el UPDATE. Si la respuesta le llegó al cliente, él verá el texto nuevo
+ * con «editado».
+ */
+export async function editarRespuesta(
+  ideaId: string,
+  respuestaId: string,
+  body: string,
+): Promise<CorreccionResultado> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  const soy = await getSoy();
+  if (!soy) return { ok: false, error: "Sólo quien la escribió puede editarla." };
+  const texto = body.trim();
+  if (!texto) return { ok: false, error: "Escribe tu respuesta." };
+  if (texto.length > RESPUESTA_MAX) {
+    return { ok: false, error: `La respuesta pasa de ${RESPUESTA_MAX} caracteres.` };
+  }
+  const scope = await assertCanActOnTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
+
+  const { data, error } = await supabaseAdmin()
+    .from("correccion_respuestas")
+    .update({ body: texto, edited_at: new Date().toISOString() })
+    .eq("id", respuestaId)
+    .eq("idea_id", ideaId)
+    .eq("de_cliente", false)
+    .eq("author_member_id", soy.id)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: "Sólo quien la escribió puede editarla (o ya no existe)." };
+  return { ok: true, id: respuestaId };
 }
