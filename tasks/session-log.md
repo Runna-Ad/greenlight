@@ -3925,3 +3925,4 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Preview probada (cuenta Runna Advertising, tarea B3): tarjeta fijada se cierra con clic afuera y con Escape; sin «Editar» en lo de Vero; cambio de prueba creado → editado → «editado» en panel, tarjeta y tras recargar → descartado (0 filas, tarea sigue published, 0 avisos nuevos).
 - Sin probar en pantalla: editar una RESPUESTA (el código es el mismo componente) y el «editado» del portal del cliente.
 - Siguiente: «ship it» (0124 ya está en la base).
+- «Ship it» (Pedro): main 370a363 (fast-forward), dpl_EteiZhjr87L8HmEThdPQHUEMn6na Ready en greenlight.runna.agency; rollback dpl_56GCEhAQF9DGzbEjvGUvTbVNxaKo. Revisado en vivo: tarea B3 carga cambios y respuestas, 0 errores de consola. Esta línea va en main como commit local SIN push (un push a main es otro deploy).
