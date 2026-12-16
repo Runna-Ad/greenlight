@@ -3912,3 +3912,8 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Frame.io labels («Cliente · Necesita cambios») seen with a test task (then deleted); fixed version-stack links (422) and label/link spacing; merged main into feat/frameio, all checks green.
 - «Ship it»: main adff0d8, deploy dpl_56GCEhAQF9DGzbEjvGUvTbVNxaKo; rollback dpl_6NJPcLMXnvr5mcHUU8ZFjAoKHanr. Clock on (hourly read + 5-min queue, both 200); Frame.io alerts registered to the live site.
 - Pick up: first real DiDi file linking by name + its alert in frameio_eventos; a real field change moving a column; then step 7 (Diseño score). Full notes on feat/frameio (2044e8e).
+
+## 2026-12-16 Session: limpieza de 22 worktrees
+- Pedro dijo «Yes, delete the 22»: borradas 22 carpetas de worktree ya en vivo (0 archivos sin guardar, 0 commits fuera de origin/main, revisado justo antes); `git worktree remove` sin --force, 22/22. Las ramas se quedan.
+- Quedan 14: greenlight-frameio (commit de notas 2044e8e no está en main) y greenlight-produccion (1 archivo sin guardar) a propósito; otras 12 sin revisar (admin-jr, borrar-plan, clientes, crear-login, cta, drive, hilos, ideas, plan-ajustes, plan-rodaje, rrss, zoom-fondo).
+- Siguiente: revisar esas 12 en la próxima limpieza; main sigue 3 commits de notas por delante de origin, sin push.
