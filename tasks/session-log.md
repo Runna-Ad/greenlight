@@ -3917,3 +3917,11 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Pedro dijo «Yes, delete the 22»: borradas 22 carpetas de worktree ya en vivo (0 archivos sin guardar, 0 commits fuera de origin/main, revisado justo antes); `git worktree remove` sin --force, 22/22. Las ramas se quedan.
 - Quedan 14: greenlight-frameio (commit de notas 2044e8e no está en main) y greenlight-produccion (1 archivo sin guardar) a propósito; otras 12 sin revisar (admin-jr, borrar-plan, clientes, crear-login, cta, drive, hilos, ideas, plan-ajustes, plan-rodaje, rrss, zoom-fondo).
 - Siguiente: revisar esas 12 en la próxima limpieza; main sigue 3 commits de notas por delante de origin, sin push.
+
+## 2026-12-16 Session: tarjetas pegadas + Editar con «editado»
+- El equipo reportó: (1) no se quitaban los recuadros de comentarios, (2) no se podía editar después de responder. (1) era bug: el círculo ✓ fijaba la tarjeta y sólo otro clic en ese círculo la cerraba. (2) no existía editar.
+- Pedro eligió opción 2: sólo el autor edita (cambio o respuesta), nota chica «editado», sin avisos.
+- Rama feat/editar-comentarios (worktree ../greenlight-editar-com), d779902. 0124 (edited_at en comments y correccion_respuestas) APLICADA con «Apply 0124». 9 suites en verde (test-db 1387/0); revisión Opus sin bloqueos.
+- Preview probada (cuenta Runna Advertising, tarea B3): tarjeta fijada se cierra con clic afuera y con Escape; sin «Editar» en lo de Vero; cambio de prueba creado → editado → «editado» en panel, tarjeta y tras recargar → descartado (0 filas, tarea sigue published, 0 avisos nuevos).
+- Sin probar en pantalla: editar una RESPUESTA (el código es el mismo componente) y el «editado» del portal del cliente.
+- Siguiente: «ship it» (0124 ya está en la base).
