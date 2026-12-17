@@ -30,7 +30,7 @@ export type PersonaProduccion = { id: string; name: string; color: string; es_le
 
 export type TareaProduccion = Pick<
   Task,
-  "id" | "code" | "status" | "naming_base" | "concepto" | "tipo_asset" | "plataformas" | "tamanos" | "marca" | "marca_logo_url" | "brief_id" | "brief_title" | "file_count" | "track"
+  "id" | "code" | "status" | "naming_base" | "concepto" | "tipo_asset" | "formato_code" | "plataformas" | "tamanos" | "marca" | "marca_logo_url" | "brief_id" | "brief_title" | "file_count" | "track"
 > & {
   /** Revisor del cliente (0099): la misma pastilla «Revisa:» que en Creativo. */
   revisorCliente: PersonaCliente | null;
@@ -146,6 +146,8 @@ export async function cargarTableroProduccion(
       naming_base: t.naming_base,
       concepto: t.concepto,
       tipo_asset: t.tipo_asset,
+      // In-house / UGC, para el filtro «Tipo de asset» (F2).
+      formato_code: t.formato_code,
       plataformas: t.plataformas,
       tamanos: t.tamanos,
       revisorCliente: null,

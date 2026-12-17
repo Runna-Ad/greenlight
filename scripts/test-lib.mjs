@@ -2520,6 +2520,31 @@ console.log("\n▶ Fase 2 — filtro Brief / paquete del tablero (Pedro 2026-11-
   eq("un valor viejo no deja pasar nada", pasa("g:d:2025-01-01"), 0);
 }
 
+console.log("\n▶ F2 — filtro «Tipo de asset» en los tres tableros (equipo 2026-12-17)");
+{
+  const { tipoAssetFiltro, opcionesTipoAsset } = await import("../src/lib/filtro-tablero.ts");
+  const t = (tipo_asset, formato_code = null) => ({ tipo_asset, formato_code });
+  eq("RP Video + UGC", tipoAssetFiltro(t("RP Video", "UGC")), "Video Real UGC");
+  eq("RP Video + IN-HOUSE (así lo guarda DiDi)", tipoAssetFiltro(t("RP Video", "IN-HOUSE")), "Video Real In-house");
+  eq("RP Video + INHOUSE / in house también", tipoAssetFiltro(t("RP Video", " in house ")), "Video Real In-house");
+  eq("RP Video sin quién lo produce: su propio nombre", tipoAssetFiltro(t("RP Video", null)), "Video Real");
+  eq("Normal Video (Stock, Ilustración…)", tipoAssetFiltro(t("Normal Video", "STOCK")), "Video Normal");
+  eq("Images", tipoAssetFiltro(t("Images", "STOCK")), "Imagen");
+  eq("un tipo fuera de los cuatro sale con su nombre", tipoAssetFiltro(t("GIF")), "GIF");
+  eq("sin tipo: null", tipoAssetFiltro(t("  ")), null);
+  // Los 21 de DiDi en vivo (2026-12-17): 7 UGC, 6 In-house, 6 Normal Video, 2 Images.
+  const didi = [
+    ...Array(7).fill(t("RP Video", "UGC")),
+    ...Array(6).fill(t("RP Video", "IN-HOUSE")),
+    ...Array(6).fill(t("Normal Video", "STOCK")),
+    ...Array(2).fill(t("Images", "STOCK")),
+  ];
+  eq("DiDi: las cuatro, en el orden de Pedro", opcionesTipoAsset(didi).join(" | "), "Video Real UGC | Video Real In-house | Video Normal | Imagen");
+  eq("Quiksilver (sólo Normal): sin opciones de Real", opcionesTipoAsset([t("Images"), t("Normal Video", "ILLUS")]).join(" | "), "Video Normal | Imagen");
+  eq("las de fuera van después, por nombre", opcionesTipoAsset([t("GIF"), t("Copies"), t("Images")]).join(" | "), "Imagen | Copies | GIF");
+  eq("tablero vacío: sin opciones (el selector no sale)", opcionesTipoAsset([]).length, 0);
+}
+
 console.log("\n▶ Fase 2 — Entregas: un card por brief (Real + Normal) y tareas por paquete (Pedro 2026-11-13)");
 {
   const { agruparArchivo } = await import("../src/lib/entregas-archivo.ts");

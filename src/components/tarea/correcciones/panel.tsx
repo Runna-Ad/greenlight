@@ -102,8 +102,13 @@ export function PanelCorrecciones() {
   const soloBorrador = ctx.borrador && ctx.correcciones.every((c) => c.estado === "open" && !c.cliente);
 
   return (
-    <aside className="rounded-xl border border-border bg-card shadow-sm">
-      <div className="border-b border-border p-3.5">
+    // C3 (equipo, 2026-12-17): en escritorio el panel cabe en la pantalla, entre el menú de
+    // arriba y la barra de abajo, y la lista de rondas se recorre SOLA. `overscroll-contain`:
+    // al llegar al final de la lista, la rueda no sigue moviendo el guion. La cabecera (título
+    // y «Revisar cambios con H.Ü.E») queda fija. El alto sale de las dos barras pegadas de la
+    // página de la tarea (arriba top-32, abajo ~3.25rem) y un respiro.
+    <aside className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:max-h-[calc(100dvh-12.5rem)]">
+      <div className="shrink-0 border-b border-border p-3.5">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           Control de Cambios
           {pendientes > 0 && (
@@ -139,7 +144,7 @@ export function PanelCorrecciones() {
         )}
       </div>
 
-      <div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
         {grupos.map(({ ronda, items }) => {
           const cerrada = items.every((c) => c.estado === "closed");
           // Por defecto: la ronda actual abierta, las pasadas colapsadas. El

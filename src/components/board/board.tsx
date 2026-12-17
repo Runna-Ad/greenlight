@@ -39,8 +39,8 @@ import {
   puedeSerEspecialista,
   type ViewRole,
 } from "@/lib/roles";
-import { gruposFiltroBrief, pasaFiltroBrief } from "@/lib/filtro-tablero";
-import { FilterBar, TODOS_FILTRO } from "./filtros-tablero";
+import { gruposFiltroBrief, opcionesTipoAsset, pasaFiltroBrief } from "@/lib/filtro-tablero";
+import { FilterBar, TODOS_FILTRO, pasaFiltroTipo } from "./filtros-tablero";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Pill, type PillStatus } from "@/components/ui/pill";
@@ -215,6 +215,7 @@ export function Board({
   );
   const [fPlataforma, setFPlataforma] = useState(ALL);
   const [fMarca, setFMarca] = useState(ALL);
+  const [fTipo, setFTipo] = useState(ALL);
 
   const plataformas = useMemo(
     () => [...new Set(tasks.flatMap((t) => t.plataformas ?? []))].filter(Boolean).sort(),
@@ -224,6 +225,8 @@ export function Board({
     () => [...new Set(tasks.map((t) => t.marca).filter(Boolean) as string[])].sort(),
     [tasks],
   );
+  // «Tipo de asset» (F2): la misma regla que Producción y Diseño (lib/filtro-tablero).
+  const tipos = useMemo(() => opcionesTipoAsset(tasks), [tasks]);
 
   // «Brief / paquete» (fase 2): cada brief UNA vez (Real y Normal juntos) y sus paquetes.
   const gruposBrief = useMemo(() => gruposFiltroBrief(briefs, tasks), [briefs, tasks]);
@@ -235,9 +238,10 @@ export function Board({
           (fPersona === ALL || t.members.some((m) => m.id === fPersona)) &&
           pasaFiltroBrief(fBrief, ALL, gruposBrief, t) &&
           (fPlataforma === ALL || (t.plataformas ?? []).includes(fPlataforma)) &&
-          (fMarca === ALL || t.marca === fMarca),
+          (fMarca === ALL || t.marca === fMarca) &&
+          pasaFiltroTipo(fTipo, t),
       ),
-    [tasks, fPersona, fBrief, gruposBrief, fPlataforma, fMarca],
+    [tasks, fPersona, fBrief, gruposBrief, fPlataforma, fMarca, fTipo],
   );
 
   // Agrupa las tarjetas visibles por columna UNA sola vez por render. Así cada
@@ -256,12 +260,13 @@ export function Board({
     return map;
   }, [visible]);
 
-  const filtersOn = [fPersona, fBrief, fPlataforma, fMarca].some((f) => f !== ALL);
+  const filtersOn = [fPersona, fBrief, fPlataforma, fMarca, fTipo].some((f) => f !== ALL);
   const clearFilters = () => {
     setFPersona(ALL);
     setFBrief(ALL);
     setFPlataforma(ALL);
     setFMarca(ALL);
+    setFTipo(ALL);
   };
 
   const sensors = useSensors(
@@ -411,14 +416,17 @@ export function Board({
         grupos={gruposBrief}
         plataformas={plataformas}
         marcas={marcas}
+        tipos={tipos}
         fPersona={fPersona}
         fBrief={fBrief}
         fPlataforma={fPlataforma}
         fMarca={fMarca}
+        fTipo={fTipo}
         setFPersona={setFPersona}
         setFBrief={setFBrief}
         setFPlataforma={setFPlataforma}
         setFMarca={setFMarca}
+        setFTipo={setFTipo}
         onClear={filtersOn ? clearFilters : undefined}
         showing={visible.length}
         total={tasks.length}

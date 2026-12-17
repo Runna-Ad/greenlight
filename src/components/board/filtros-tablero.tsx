@@ -4,11 +4,19 @@ import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { gruposFiltroBrief, pasaFiltroBrief, type GrupoFiltro, type PestanaFiltro, type TareaFiltro } from "@/lib/filtro-tablero";
+import {
+  gruposFiltroBrief,
+  opcionesTipoAsset,
+  pasaFiltroBrief,
+  tipoAssetFiltro,
+  type GrupoFiltro,
+  type PestanaFiltro,
+  type TareaFiltro,
+} from "@/lib/filtro-tablero";
 
-// La barra de filtros de los tableros (persona · brief/paquete · plataforma · marca). La misma en
-// Creativo, Producción y Diseño (Pedro 2026-12-14: «both produccion and design tableros are
-// missing the filters»).
+// La barra de filtros de los tableros (persona · brief/paquete · plataforma · marca · tipo de
+// asset). La misma en Creativo, Producción y Diseño (Pedro 2026-12-14: «both produccion and design
+// tableros are missing the filters»; «Tipo de asset» del equipo, 2026-12-17).
 
 export const TODOS_FILTRO = "__todas__";
 
@@ -20,14 +28,18 @@ export function FilterBar(props: {
   grupos: GrupoFiltro[];
   plataformas: string[];
   marcas: string[];
+  /** Las opciones de «Tipo de asset» que tienen tarjetas aquí (opcionesTipoAsset). */
+  tipos: string[];
   fPersona: string;
   fBrief: string;
   fPlataforma: string;
   fMarca: string;
+  fTipo: string;
   setFPersona: (v: string) => void;
   setFBrief: (v: string) => void;
   setFPlataforma: (v: string) => void;
   setFMarca: (v: string) => void;
+  setFTipo: (v: string) => void;
   onClear?: () => void;
   showing: number;
   total: number;
@@ -87,6 +99,17 @@ export function FilterBar(props: {
         </select>
       )}
 
+      {props.tipos.length > 0 && (
+        <select className={sel} value={props.fTipo} onChange={(e) => props.setFTipo(e.target.value)} aria-label="Filtrar por tipo de asset">
+          <option value={ALL}>Tipo de asset</option>
+          {props.tipos.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      )}
+
       {props.onClear && (
         <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={props.onClear}>
           <X className="size-3" /> Limpiar
@@ -102,10 +125,19 @@ export function FilterBar(props: {
   );
 }
 
-type Filtrable = TareaFiltro & { plataformas: string[] | null; marca: string | null };
+type Filtrable = TareaFiltro & {
+  plataformas: string[] | null;
+  marca: string | null;
+  tipo_asset: string | null;
+  formato_code: string | null;
+};
+
+/** ¿La tarea pasa «Tipo de asset»? Una sola regla para los tres tableros. */
+export const pasaFiltroTipo = (fTipo: string, t: { tipo_asset: string | null; formato_code: string | null }): boolean =>
+  fTipo === TODOS_FILTRO || tipoAssetFiltro(t) === fTipo;
 
 /**
- * Los cuatro filtros de Producción y Diseño, con la misma lógica que Creativo. `personasDe`
+ * Los cinco filtros de Producción y Diseño, con la misma lógica que Creativo. `personasDe`
  * dice quién está en cada tarjeta (todas las áreas): la lista del selector sale de ahí.
  */
 export function useFiltrosTablero<T extends Filtrable>(
@@ -117,6 +149,7 @@ export function useFiltrosTablero<T extends Filtrable>(
   const [fBrief, setFBrief] = useState(TODOS_FILTRO);
   const [fPlataforma, setFPlataforma] = useState(TODOS_FILTRO);
   const [fMarca, setFMarca] = useState(TODOS_FILTRO);
+  const [fTipo, setFTipo] = useState(TODOS_FILTRO);
 
   const members = useMemo(() => {
     const m = new Map<string, PersonaFiltro>();
@@ -125,6 +158,7 @@ export function useFiltrosTablero<T extends Filtrable>(
   }, [tareas, personasDe]);
   const plataformas = useMemo(() => [...new Set(tareas.flatMap((t) => t.plataformas ?? []))].filter(Boolean).sort(), [tareas]);
   const marcas = useMemo(() => [...new Set(tareas.map((t) => t.marca).filter(Boolean) as string[])].sort(), [tareas]);
+  const tipos = useMemo(() => opcionesTipoAsset(tareas), [tareas]);
   const grupos = useMemo(() => gruposFiltroBrief(briefs, tareas), [briefs, tareas]);
 
   const visibles = useMemo(
@@ -134,26 +168,30 @@ export function useFiltrosTablero<T extends Filtrable>(
           (fPersona === TODOS_FILTRO || personasDe(t).some((p) => p.id === fPersona)) &&
           pasaFiltroBrief(fBrief, TODOS_FILTRO, grupos, t) &&
           (fPlataforma === TODOS_FILTRO || (t.plataformas ?? []).includes(fPlataforma)) &&
-          (fMarca === TODOS_FILTRO || t.marca === fMarca),
+          (fMarca === TODOS_FILTRO || t.marca === fMarca) &&
+          pasaFiltroTipo(fTipo, t),
       ),
-    [tareas, personasDe, fPersona, fBrief, grupos, fPlataforma, fMarca],
+    [tareas, personasDe, fPersona, fBrief, grupos, fPlataforma, fMarca, fTipo],
   );
 
-  const activos = [fPersona, fBrief, fPlataforma, fMarca].some((f) => f !== TODOS_FILTRO);
+  const activos = [fPersona, fBrief, fPlataforma, fMarca, fTipo].some((f) => f !== TODOS_FILTRO);
   const barra = (
     <FilterBar
       members={members}
       grupos={grupos}
       plataformas={plataformas}
       marcas={marcas}
+      tipos={tipos}
       fPersona={fPersona}
       fBrief={fBrief}
       fPlataforma={fPlataforma}
       fMarca={fMarca}
+      fTipo={fTipo}
       setFPersona={setFPersona}
       setFBrief={setFBrief}
       setFPlataforma={setFPlataforma}
       setFMarca={setFMarca}
+      setFTipo={setFTipo}
       onClear={
         activos
           ? () => {
@@ -161,6 +199,7 @@ export function useFiltrosTablero<T extends Filtrable>(
               setFBrief(TODOS_FILTRO);
               setFPlataforma(TODOS_FILTRO);
               setFMarca(TODOS_FILTRO);
+              setFTipo(TODOS_FILTRO);
             }
           : undefined
       }
