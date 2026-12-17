@@ -6,6 +6,7 @@ import { useCorrecciones, type Ctx } from "@/components/tarea/correcciones/conte
 import { HiloRespuestas } from "@/components/tarea/correcciones/hilo-respuestas";
 import { keyCampo, porRonda, ultimoVisibleDe, type Correccion } from "@/lib/correcciones";
 import { cn } from "@/lib/utils";
+import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
 
 // Semáforo del flujo de cambios (Pedro): SOLICITADO=rojo (sin enviar) → HECHO/APLICADO=
 // amarillo (el equipo lo hizo) → APROBADO=verde (a nivel tarea). Mismo lenguaje que el
@@ -226,11 +227,11 @@ function Tarjeta({
       </div>
       {c.targetQuote && (
         <p className="mb-0.5 flex flex-wrap items-center gap-1 text-[11px] italic text-muted-foreground">
-          <span>&laquo;{c.targetQuote}&raquo;</span>
+          <span>&laquo;<TextoConLigas texto={c.targetQuote} />&raquo;</span>
           <ArrowRight className="size-3 not-italic" />
         </p>
       )}
-      <p className="text-[12.5px] leading-snug text-foreground">{c.body}</p>
+      <p className="text-[12.5px] leading-snug text-foreground"><TextoConLigas texto={c.body} /></p>
       {hilo}
 
       <div className="mt-2 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>

@@ -21,6 +21,7 @@ import {
   ETIQUETA_ESTADO,
   type EstadoCorreccion,
 } from "@/lib/correcciones";
+import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
 
 const ANILLO: Record<EstadoCorreccion, string> = {
   open: "0 0 0 3px color-mix(in srgb, var(--status-corrections) 16%, transparent)",
@@ -549,10 +550,12 @@ export const Campo = memo(function Campo({
                 </div>
                 {c.targetQuote && (
                   <p className="mb-1 truncate text-[11px] italic text-status-corrections" title={c.targetQuote}>
-                    &laquo;{c.targetQuote}&raquo;
+                    &laquo;<TextoConLigas texto={c.targetQuote} clicable={false} />&raquo;
                   </p>
                 )}
-                <p className="text-[12.5px] leading-snug text-foreground">{c.body}</p>
+                <p className="text-[12.5px] leading-snug text-foreground">
+                  <TextoConLigas texto={c.body} clicable={false} />
+                </p>
                 {(c.autor || c.editado) && (
                   <p className="mt-1 text-[10px] text-muted-foreground">
                     {c.autor}
