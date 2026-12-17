@@ -215,9 +215,9 @@ export function HiloRespuestas({
 }
 
 /** Quién firma una respuesta. En el portal: "Tú" lo del cliente, "Equipo Rünna" lo demás
- *  (el cliente no necesita los nombres internos). */
+ *  (el cliente no necesita los nombres internos); con `autor`, lo que decidió portal-data. */
 function autorVisible(r: RespuestaCorreccion, vistaCliente: boolean): string {
-  if (vistaCliente) return r.deCliente ? "Tú" : "Equipo Rünna";
+  if (vistaCliente) return r.autor ?? (r.deCliente ? "Tú" : "Equipo Rünna");
   return r.autor ?? (r.deCliente ? "Cliente" : "Equipo");
 }
 

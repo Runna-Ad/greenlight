@@ -35,6 +35,7 @@ export function HeroTarea({
   revisorSlot,
   equipo,
   fechas,
+  fechasEditor,
   naming,
   status,
   notaGuion,
@@ -59,6 +60,8 @@ export function HeroTarea({
   equipo?: GrupoArea[];
   /** Las fechas clave de la tarea (0118, su paquete y su flujo). Sólo para el equipo. */
   fechas?: FechaTarea[];
+  /** «Editar fechas del paquete» (F1): sólo para quien puede ponerlas. */
+  fechasEditor?: React.ReactNode;
   naming: string | null;
   status: AssetStatus;
   notaGuion: string | null;
@@ -138,7 +141,12 @@ export function HeroTarea({
       {/* Fechas clave (0118): un botón que abre las 5 y, al lado, sólo la más cercana (Pedro
           2026-12-11). En Modo Lectura y Edición; el cliente nunca las recibe (la página sólo las
           manda al equipo; el portal no las pasa). */}
-      {fechas && fechas.length > 0 && <FechasClavePopover fechas={fechas} className="mt-2" />}
+      {((fechas && fechas.length > 0) || fechasEditor) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {fechas && fechas.length > 0 && <FechasClavePopover fechas={fechas} />}
+          {fechasEditor}
+        </div>
+      )}
 
       {/* notas de guión (SÓLO guión/video — estático y copies no las tienen) + botón
           de entrega del cliente */}

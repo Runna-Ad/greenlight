@@ -2169,7 +2169,8 @@ console.log("\n▶ \"Te respondieron\" — le toca al cliente cuando el equipo e
 
 // ── Rama de cada persona (0089) ──
 {
-  ok("rama: hay tres", RAMAS.length === 3 && RAMAS.every(esRama));
+  eq("rama: hay cuatro", RAMAS.join(","), "creativo,diseno,produccion,cuentas");
+  ok("rama: todas valen", RAMAS.every(esRama));
   ok("rama: una inventada no vale", !esRama("ventas") && !esRama(null) && !esRama(undefined));
   ok("rama: lead y especialista tienen la suya", ramaDe({ role: "lead", rama: "diseno" }) === "diseno" && ramaDe({ role: "creative", rama: "produccion" }) === "produccion");
   ok("rama: admin y master son globales", ramaDe({ role: "admin", rama: "diseno" }) === null && ramaDe({ role: "master", rama: "creativo" }) === null);
@@ -3765,6 +3766,76 @@ console.log("\n▶ editar-detalles — opciones, validación y archivos");
   eq("Images → Copies sí", JSON.stringify(cambiaPlantilla("Images", "Copies")), JSON.stringify({ de: "estatico", a: "copies" }));
   ok("RP Video → Normal Video sale de Real Person (aviso del lead)", cambiaRealPerson("RP Video", "Normal Video"));
   ok("Normal Video → GIF no toca Real Person", !cambiaRealPerson("Normal Video", "GIF"));
+}
+
+// ── Cuentas / Project Manager (0129/0130, F1 del equipo 2026-12-17) ──
+{
+  const R = await import("../src/lib/roles.ts");
+  const { acomodarRolRama, esSinTrack, esRolGlobal, ROLES_ASIGNABLES } = await import("../src/lib/equipo.ts");
+  const { eventosParaRol, EVENTOS_VALIDOS, NOTIF_EVENTOS } = await import("../src/lib/notif-eventos.ts");
+  const { tipoEmailea } = await import("../src/lib/notif-routing.ts");
+  const P = await import("../src/lib/produccion.ts");
+  const D = await import("../src/lib/diseno.ts");
+  const { readFileSync } = await import("node:fs");
+
+  const NAV = ["clientes", "mi-trabajo", "prisma", "talentos", "performance", "tablero", "briefs", "sync", "entregas", "portal", "portal-archivo", "admin", "mi-perfil"];
+  eq("pm: su menú", NAV.filter((k) => R.canSee("pm", k)).join(","), "clientes,tablero,briefs,entregas,portal,portal-archivo,mi-perfil");
+  eq("pm: la rama Cuentas no le recorta el menú", NAV.filter((k) => R.canSeeEn("pm", "cuentas", k)).join(","), NAV.filter((k) => R.canSee("pm", k)).join(","));
+
+  // Nace sin nada: cada permiso de lead/admin, y editar, en no. Si alguien agrega un permiso nuevo
+  // a roles.ts, entra solo a esta lista y tiene que decir que no para el PM.
+  const permisos = Object.entries(R).filter(([n, f]) => typeof f === "function" && n.startsWith("can") && !n.startsWith("canSee"));
+  ok("pm: se revisaron los permisos de roles.ts", permisos.length >= 11, `(${permisos.length})`);
+  eq("pm: ningún permiso de roles.ts le da algo", permisos.filter(([, f]) => f("pm", "cuentas") || f("pm", false)).map(([n]) => n).join(","), "");
+  for (const f of ["tieneAccesoPrisma", "tieneHueCreativo", "tieneAccesoTalentos"]) ok(`pm: ${f} no, aunque tenga el interruptor`, !R[f]("pm", true));
+  eq("pm: sin equipos (se acota por cliente; si una pantalla lo olvida, sale vacía)", JSON.stringify(R.tracksVisibles("pm", ["real", "normal"])), "[]");
+  const yo = { role: "pm", track: null, tracks: null, rama: "cuentas" };
+  ok("pm: nunca es lead ni especialista de una tarea", !R.puedeSerAsignado(yo, "real") && !R.puedeSerAsignado({ ...yo, track: "real", tracks: ["real", "normal"] }, "normal"));
+  ok("pm: ni en Producción ni en Diseño", !P.puedeSerLeadProduccion(yo) && !P.puedeSerEspecialistaProduccion(yo) && !P.mandaEnProduccion(yo) && !P.veTableroProduccion(yo)
+    && !P.veInterruptorTableros("pm") && !D.puedeSerLeadDiseno(yo) && !D.puedeSerEspecialistaDiseno(yo) && !D.mandaEnDiseno(yo) && !D.veTableroDiseno(yo));
+
+  const ESTADOS = ["todo", "in_progress", "under_review", "in_corrections", "pre_approved", "completed", "published", "delivered"];
+  eq("pm: ningún botón en ningún estado, ni estando asignado de antes", ESTADOS.flatMap((s) => [true, false].flatMap((isAssignee) =>
+    actionsFor(s, { role: "pm", isAssignee, hasAssignee: true, hasSpecialist: true }))).length, 0);
+  ok("pm: en Briefs ve todas las tareas del cliente", filtroBundle("pm", "x", null)({ id: "1", status: "todo", member_ids: [], track: "real" }));
+
+  // Cuentas ⇔ Project Manager
+  const par = (a, p) => JSON.stringify(acomodarRolRama(a, p));
+  const lead = { role: "lead", rama: "diseno" }, pm = { role: "pm", rama: "cuentas" };
+  eq("rama → Cuentas lo hace PM", par(lead, { rama: "cuentas" }), '{"role":"pm","rama":"cuentas"}');
+  eq("rol → PM lo pasa a Cuentas", par(lead, { role: "pm" }), '{"role":"pm","rama":"cuentas"}');
+  eq("sacarlo de Cuentas lo deja de Especialista", par(pm, { rama: "diseno" }), '{"role":"creative","rama":"diseno"}');
+  eq("quitarle el rol lo regresa a Creativo", par(pm, { role: "lead" }), '{"role":"lead","rama":"creativo"}');
+  eq("con los dos, se respetan", par(pm, { role: "lead", rama: "produccion" }), '{"role":"lead","rama":"produccion"}');
+  eq("si se contradicen gana el rol", par(lead, { role: "lead", rama: "cuentas" }), '{"role":"lead","rama":"creativo"}');
+  eq("subir un PM a admin no lo deja en Cuentas", par(pm, { role: "admin" }), '{"role":"admin","rama":"creativo"}');
+  eq("cambiar otra cosa no toca rol ni rama", par(pm, {}), "{}");
+  eq("cambiar de rama fuera de Cuentas no toca el rol", par(lead, { rama: "produccion" }), '{"rama":"produccion"}');
+  eq("cambiar de rol fuera de Cuentas no toca la rama", par(lead, { role: "creative" }), '{"role":"creative"}');
+  // La base sólo guarda pares válidos (track_members_pm_cuentas): ninguna combinación la hace tronar.
+  const malos = [];
+  for (const role of ROLES_ASIGNABLES) for (const rama of RAMAS) {
+    if ((role === "pm") !== (rama === "cuentas")) continue;
+    for (const r2 of [undefined, ...ROLES_ASIGNABLES]) for (const m2 of [undefined, ...RAMAS]) {
+      const fin = { role, rama, ...acomodarRolRama({ role, rama }, { role: r2, rama: m2 }) };
+      if ((fin.role === "pm") !== (fin.rama === "cuentas")) malos.push(`${role}/${rama}+${r2}/${m2}`);
+    }
+  }
+  eq("ningún cambio deja un par que la base rechaza", malos.join(" "), "");
+  ok("pm: sin track, pero no es global", esSinTrack("pm") && !esRolGlobal("pm") && esSinTrack("admin") && !esSinTrack("lead"));
+
+  // Avisos
+  eq("pm: los avisos que puede apagar", eventosParaRol("pm").join(","), "paquete_listo,change_reply");
+  ok("«Paquete listo» se puede guardar y por omisión llega por correo y Slack", EVENTOS_VALIDOS.has("paquete_listo") && tipoEmailea("paquete_listo"));
+  ok("…y no sale en los ajustes de los demás", !NOTIF_EVENTOS.some((e) => e.key === "paquete_listo"));
+
+  // El portal: pide cambios a nombre del cliente, aprobar no.
+  const portal = readFileSync("src/app/(app)/[cliente]/portal/portal-actions.ts", "utf8");
+  const aprobar = portal.slice(portal.indexOf("export async function clienteAprobar"));
+  ok("portal: clienteAprobar rechaza a un PM antes de tocar la base", aprobar.indexOf("if (actor.pm) return { ok: false") > 0 && aprobar.indexOf("if (actor.pm)") < aprobar.indexOf("db.rpc("));
+  const propio = /\.filter\("author_member_id", (?:actor|visor)\.pm \? "eq" : "is", (?:actor|visor)\.pm\)/;
+  ok("portal: cada quien ve y quita sólo SUS notas sin enviar", propio.test(portal) && propio.test(readFileSync("src/app/(app)/[cliente]/portal/portal-data.ts", "utf8")));
+  eq("portal: las cinco acciones preguntan quién actúa", (portal.match(/const actor = await quienActua\(/g) ?? []).length, 5);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

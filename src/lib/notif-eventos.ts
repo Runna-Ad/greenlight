@@ -9,7 +9,8 @@ export type NotifEvento =
   | "task_approved"
   | "task_published"
   | "brief_created"
-  | "change_reply";
+  | "change_reply"
+  | "paquete_listo";
 
 export const NOTIF_EVENTOS: { key: NotifEvento; label: string; hint: string }[] = [
   { key: "task_assigned", label: "Se me asignó una tarea", hint: "Cuando te asignan una tarea" },
@@ -21,6 +22,12 @@ export const NOTIF_EVENTOS: { key: NotifEvento; label: string; hint: string }[] 
   { key: "change_reply", label: "Respuestas en cambios", hint: "Cuando te contestan en un cambio" },
 ];
 
+// Cuentas (0130, F1): a un Project Manager no se le avisa tarea por tarea, sólo el paquete completo.
+// Aparte del catálogo de arriba porque nadie más lo recibe.
+export const NOTIF_EVENTOS_CUENTAS: { key: NotifEvento; label: string; hint: string }[] = [
+  { key: "paquete_listo", label: "Paquete listo para enviar", hint: "Cuando todas las tareas de un paquete están listas para el cliente" },
+];
+
 // Eventos de cara al CLIENTE (portal). Separados del catálogo interno: el cliente no
 // ve la matriz interna. Hoy sólo "ready_for_review" (0051); su default de email es ON.
 export const NOTIF_EVENTOS_CLIENTE: { key: string; label: string; hint: string }[] = [
@@ -30,6 +37,7 @@ export const NOTIF_EVENTOS_CLIENTE: { key: string; label: string; hint: string }
 
 export const EVENTOS_VALIDOS = new Set<string>([
   ...NOTIF_EVENTOS.map((e) => e.key),
+  ...NOTIF_EVENTOS_CUENTAS.map((e) => e.key),
   ...NOTIF_EVENTOS_CLIENTE.map((e) => e.key),
 ]);
 
@@ -39,6 +47,8 @@ export function eventosParaRol(role: string): string[] {
   if (role === "admin" || role === "master") return NOTIF_EVENTOS.map((e) => e.key);
   if (role === "lead")
     return ["task_submitted", "task_changes_requested", "task_approved", "task_published", "brief_created", "change_reply"];
+  // Cuentas: el paquete completo, y lo que el equipo le contesta al cliente en un cambio que puso él.
+  if (role === "pm") return ["paquete_listo", "change_reply"];
   // creative / especialista: sólo eventos de SUS tareas
   return ["task_assigned", "task_changes_requested", "task_approved", "task_published", "change_reply"];
 }

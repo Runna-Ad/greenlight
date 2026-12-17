@@ -6,7 +6,16 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { PaqueteEquipo } from "@/lib/bundle";
 import { conteoPaquete, entregaDePaquete, etiquetaTarea, piezasDeFila } from "@/lib/paquetes";
 import { contarOtroRevisor } from "@/lib/revisor-cliente";
-import { fechasDeTarea, hubDelPaquete, proximaDelFlujo, type Fechas, type FechaTarea, type FilaFechas } from "@/lib/fechas-clave";
+import { fechasDeTarea, flujosDe, hubDelPaquete, proximaDelFlujo, type Fechas, type FechaTarea, type FilaFechas, type Flujo } from "@/lib/fechas-clave";
+
+/** Los flujos del pop up de fechas clave (0118): las divisiones del cliente, o uno solo. */
+export async function flujosDeCliente(clientId: string): Promise<Flujo[]> {
+  const { data, error } = await supabaseAdmin()
+    .from("divisiones").select("id, nombre, activa").eq("client_id", clientId).order("orden").order("created_at")
+    .returns<{ id: string; nombre: string; activa: boolean }[]>();
+  if (error) console.error("flujosDeCliente:", error.message);
+  return flujosDe(data ?? []);
+}
 
 export async function cargarPaquetes(clientId: string, ids: (string | null)[]): Promise<Map<string, PaqueteEquipo>> {
   const unicos = [...new Set(ids.filter((x): x is string => !!x))];

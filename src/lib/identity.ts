@@ -38,7 +38,7 @@ export type CurrentMember = {
   hue_creativo: boolean;
   /** Pool de Talentos (0103). Leer con `tieneAccesoTalentos`. */
   talentos_acceso: boolean;
-  /** Rama guardada (0089): creativo | diseno | produccion. Para decidir con ella usa
+  /** Rama guardada (0089): creativo | diseno | produccion | cuentas. Para decidir con ella usa
    *  `esDeProduccion` (lib/produccion), que ignora la rama de admin/master. */
   rama: string | null;
 };
@@ -84,6 +84,8 @@ export function appRoleToViewRole(role: string | null | undefined): ViewRole {
       return "admin";
     case "lead":
       return "lead";
+    case "pm":
+      return "pm";
     case "client":
       return "client";
     // creative, specialist_lead (dead), delivery, and anything unexpected:

@@ -106,7 +106,7 @@ export function filtroBundle(
     if (!tracks || !tracks.length) return () => false;
     return (t) => tracks.includes(t.track);
   }
-  return () => true; // admin/master: vista global
+  return () => true; // admin/master: vista global; pm: todo lo de un cliente que lleva (lo revisa la página)
 }
 
 /**

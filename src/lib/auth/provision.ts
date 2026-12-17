@@ -2,7 +2,7 @@ import "server-only";
 import { supabaseAdminSinCandado } from "@/lib/supabase-admin";
 import { agencyRoleForEmail } from "./allowlist";
 import type { Track } from "@/lib/vocab";
-import { esRolGlobal } from "@/lib/equipo";
+import { esSinTrack } from "@/lib/equipo";
 
 /**
  * `.ilike()` trata `_` y `%` como COMODINES. Aquí el patrón es el correo que ENTRA:
@@ -21,7 +21,7 @@ export function sinComodines(email: string): string {
 const DEFAULT_TRACK: Track = "normal";
 
 export type ProvisionResult =
-  | { ok: true; role: "master" | "admin" | "admin_jr" | "lead" | "creative" | "delivery"; memberId: string | null }
+  | { ok: true; role: "master" | "admin" | "admin_jr" | "lead" | "creative" | "pm" | "delivery"; memberId: string | null }
   | { ok: false; reason: "not-allowed" };
 
 /**
@@ -74,7 +74,7 @@ export async function provisionAgencyLogin(params: {
 
   const finalRole = (
     agency === "master" ? "master" : (existing?.role ?? designado ?? "creative")
-  ) as "master" | "admin" | "admin_jr" | "lead" | "creative" | "delivery";
+  ) as "master" | "admin" | "admin_jr" | "lead" | "creative" | "pm" | "delivery";
 
   await admin
     .from("profiles")
@@ -125,12 +125,13 @@ async function bindOrCreateMember(
   //    fall back to a disambiguated name rather than failing the login.
   const appRole = m.role === "client" ? "creative" : m.role; // clients never reach here
   // admin/master are GLOBAL roles → no track (they see every team). Only doers
-  // (lead/creative) land in a track. (Pedro 2026-08-21.)
-  const track: Track | null = esRolGlobal(appRole) ? null : DEFAULT_TRACK;
+  // (lead/creative) land in a track. (Pedro 2026-08-21.) Un Project Manager tampoco, y vive en
+  // Cuentas: la base no guarda un PM en otra rama (0130).
+  const track: Track | null = esSinTrack(appRole) ? null : DEFAULT_TRACK;
   const attempt = async (name: string) =>
     admin
       .from("track_members")
-      .insert({ track, name, color: "#775cbf", role: appRole, email: m.email, profile_id: m.userId })
+      .insert({ track, name, color: "#775cbf", role: appRole, email: m.email, profile_id: m.userId, ...(appRole === "pm" ? { rama: "cuentas" } : {}) })
       .select("id")
       .maybeSingle();
 

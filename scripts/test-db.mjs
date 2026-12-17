@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)", "produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)"]) {
+for (const fn of ["produccion.cuentas_lleva_idea(uuid,uuid)", "produccion.avisar_paquete_listo()", "produccion.rpc_client_add_change(uuid,text,uuid,text,text,text,text,int,int,uuid)", "produccion.rpc_client_submit_changes(uuid,uuid)", "produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)", "produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -5285,6 +5285,190 @@ console.log("\n▶ 0126/0127 — Pre-aprobados");
 
   await db.query(`delete from produccion.comments where idea_id=$1`, [I]);
   await forzar(I, antes);
+}
+
+// ── 0129 + 0130: Cuentas (F1) — el PM, sus clientes, cambios a nombre del cliente y «Paquete completo» ──
+console.log("\n▶ 0129/0130 — Cuentas / Project Manager");
+{
+  const errCode = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.code ?? "error"; } };
+  const err = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const forzar = (id, st) => db.exec(`select set_config('produccion.lead_override','on',false);
+    update produccion.ideas set status='${st}' where id='${id}';
+    select set_config('produccion.lead_override','',false)`);
+  const persona = async (nombre, n, rama = "cuentas", role = "pm") => {
+    const perfil = `00000000-0000-0000-0000-0000000c00${n}`;
+    await db.query(`insert into produccion.profiles (id, email, full_name, role) values ($1,$2,$3,$4::produccion.app_role)`,
+      [perfil, `cuentas${n}@runna.mx`, nombre, role]);
+    const id = await scalar(`insert into produccion.track_members (name, track, role, rama, profile_id)
+      values ($1, null, $2::produccion.app_role, $3, $4) returning id`, [nombre, role, rama, perfil]);
+    return { id, perfil };
+  };
+
+  // ── El área y el rol van juntos ──
+  eq("un lead no puede vivir en Cuentas", await errCode(
+    `insert into produccion.track_members (name, track, role, rama) values ('X0130','real','lead','cuentas')`), "23514");
+  eq("un PM no puede vivir en otra área", await errCode(
+    `insert into produccion.track_members (name, role, rama) values ('X0130','pm','creativo')`), "23514");
+  eq("para la base un PM no es equipo ni lead (RLS nace cerrado)", await (async () => {
+    const { perfil } = await persona("PM RLS", "09");
+    await asUser(perfil);
+    const r = await scalar(`select produccion.is_team()::text || ',' || produccion.is_lead()::text || ',' || produccion.is_client_user()::text`);
+    await db.exec(`select set_config('request.jwt.claims', '', false);`);
+    return r;
+  })(), "false,false,false");
+
+  // ── Sus clientes ──
+  const QS = await scalar(`insert into produccion.clients (name, slug) values ('Otro 0130','otro-0130') returning id`);
+  const ana = await persona("Ana Cuentas", "01");
+  const beto = await persona("Beto Cuentas", "02");
+  const filas = async (id) => Number(await scalar(`select count(*) from produccion.cliente_equipo where member_id=$1`, [id]));
+  eq("un PM nuevo nace sin clientes", await filas(ana.id), 0);
+  const lleva = (quien, cliente) => db.query(`insert into produccion.cliente_equipo (client_id, member_id) values ($1,$2)`, [cliente, quien.id]);
+  await lleva(ana, DIDI);
+  await lleva(beto, QS);
+  await db.query(`update produccion.track_members set active=false where id=$1`, [ana.id]);
+  await db.query(`update produccion.track_members set active=true where id=$1`, [ana.id]);
+  eq("editar a un PM no le quita DiDi (el espejo de 0109 lo deja en paz)", await filas(ana.id), 1);
+  const mudada = await scalar(`insert into produccion.track_members (name, track, role) values ('Mudada 0130','real','creative') returning id`);
+  ok("una especialista entra sola al equipo de DiDi", (await filas(mudada)) === 1);
+  await db.query(`update produccion.track_members set role='pm', rama='cuentas', track=null, tracks=null where id=$1`, [mudada]);
+  eq("al pasar a Cuentas empieza sin clientes", await filas(mudada), 0);
+  await db.query(`insert into produccion.cliente_equipo (client_id, member_id) values ($1,$2),($3,$2)`, [DIDI, mudada, QS]);
+  await db.query(`update produccion.track_members set role='creative', rama='creativo', track='normal' where id=$1`, [mudada]);
+  eq("al salir de Cuentas pierde esos clientes y vuelve a su división de DiDi", JSON.stringify(
+    await q(`select client_id, division_id is not null as division from produccion.cliente_equipo where member_id=$1`, [mudada])),
+    JSON.stringify([{ client_id: DIDI, division: true }]));
+
+  // ── Un brief con un paquete de tres tareas, y otro brief con una más del MISMO paquete ──
+  const brief = (t, c = DIDI) => scalar(`insert into produccion.briefs (client_id, code, title, track, brief_date)
+    values ($1,$2,$2,'normal','2026-12-17') returning id`, [c, t]);
+  const B = await brief("T0130A"), B2 = await brief("T0130B");
+  const P = await scalar(`insert into produccion.paquetes (client_id, brief_date, nombre) values ($1,'2026-12-17','LT 0130') returning id`, [DIDI]);
+  const fam = (b) => scalar(`insert into produccion.idea_families (brief_id, letter) values ($1,'Z') returning id`, [b]);
+  const F = await fam(B), F2 = await fam(B2);
+  const idea = (b, f, n) => scalar(`insert into produccion.ideas (family_id, brief_id, variant_number, track, naming_kind, paquete_id)
+    values ($1,$2,$3,'normal','normal',$4) returning id`, [f, b, n, P]);
+  const [i1, i2, i3] = [await idea(B, F, 1), await idea(B, F, 2), await idea(B, F, 3)];
+  const avisos = (p) => q(`select id, recipient_member_id, entity_type, title, body, url from produccion.notifications
+    where type='paquete_listo' and recipient_id=$1 order by created_at`, [p.perfil]);
+
+  await forzar(i1, "completed");
+  await forzar(i2, "completed");
+  eq("faltando una tarea, Cuentas no recibe nada", (await avisos(ana)).length, 0);
+  await forzar(i3, "under_review");
+  // El camino real: Pre-aprobar → Aprobar.
+  const quien = await scalar(`select id from produccion.track_members where active and role='lead' limit 1`);
+  await scalar(`select produccion.rpc_task_pre_approve($1,$2,null,null)`, [i3, quien]);
+  eq("pre-aprobar la última todavía no avisa", (await avisos(ana)).length, 0);
+  await scalar(`select produccion.rpc_task_approve($1,$2,null,null)`, [i3, quien]);
+  const a1 = await avisos(ana);
+  eq("la última tarea del paquete avisa UNA vez", a1.length, 1);
+  eq("…con el paquete en el título", a1[0]?.title, "Paquete completo: LT 0130 está listo para enviar");
+  ok("…el brief y cuántas son en el texto", / · Brief 17\/12\. Sus 3 tareas están en «Listo para enviar»\.$/.test(a1[0]?.body ?? ""), a1[0]?.body);
+  eq("…la liga abre el tablero en ese paquete", a1[0]?.url, `/${await scalar(`select slug from produccion.clients where id=$1`, [DIDI])}/tablero?paquete=${P}`);
+  eq("…va a su perfil (así manda su interruptor de Mi perfil)", a1[0]?.recipient_member_id, null);
+  eq("…por la campana, el correo y Slack", (await q(`select channel::text || ':' || status as c from produccion.notification_deliveries where notification_id=$1 order by 1`, [a1[0]?.id])).map((r) => r.c).join(" "),
+    "email:pending in_app:sent slack:pending");
+  eq("el PM de otro cliente no recibe nada", (await avisos(beto)).length, 0);
+
+  // Una regresa y vuelve: es un paquete completo otra vez.
+  await scalar(`select produccion.rpc_task_send_client($1,$2,null)`, [i1, quien]);
+  await forzar(i2, "in_progress");
+  await forzar(i2, "completed");
+  const a2 = await avisos(ana);
+  eq("una tarea que regresó y se volvió a aprobar avisa otra vez", a2.length, 2);
+  ok("…y dice cuántas ya tiene el cliente", (a2[1]?.body ?? "").endsWith("2 de sus 3 tareas están en «Listo para enviar»; la otra ya la tiene el cliente."), a2[1]?.body);
+
+  // Papelera: se va la única pendiente.
+  const j1 = await idea(B2, F2, 1), j2 = await idea(B2, F2, 2);
+  eq("agregar pendientes no avisa", (await avisos(ana)).length, 2);
+  await db.query(`update produccion.ideas set deleted_at=now() where id = any($1::uuid[])`, [[j1, j2]]);
+  eq("borrar de un golpe las dos que faltaban avisa UNA vez", (await avisos(ana)).length, 3);
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [i2]);
+  eq("borrar una que ya estaba lista no avisa", (await avisos(ana)).length, 3);
+  await db.query(`update produccion.track_members set active=false where id=$1`, [ana.id]);
+  await forzar(i3, "in_progress");
+  await forzar(i3, "completed");
+  eq("un PM desactivado no recibe", (await avisos(ana)).length, 3);
+  await db.query(`update produccion.track_members set active=true where id=$1`, [ana.id]);
+  await forzar(i3, "in_progress");
+  await db.query(`update produccion.ideas set deleted_at=now() where paquete_id=$1 and deleted_at is null`, [P]);
+  eq("borrar el paquete entero no avisa", (await avisos(ana)).length, 3);
+  eq("ningún aviso falló en silencio", Number(await scalar(
+    `select count(*) from produccion.activity_log where verb='notify_failed' and payload->>'aviso'='paquete_listo'`)), 0);
+
+  // ── Cambios a nombre del cliente ──
+  const k = await idea(B, F, 4);
+  await db.query(`insert into produccion.idea_assignments (idea_id, member_id, es_lead) values ($1,$2,true)`, [k, quien]);
+  const nota = (miembro) => scalar(`select produccion.rpc_client_add_change($1,'ideas',null,'nota_guion','Notas',$2,null,null,null,$3)`, [k, "Cambia el cierre", miembro]);
+  eq("si nunca se le envió al cliente, el PM no puede poner cambios", await err(() => nota(ana.id)), "Esta idea no está disponible para revisión.");
+  await forzar(k, "published");
+  await db.query(`update produccion.ideas set published_at=coalesce(published_at, now()) where id=$1`, [k]);
+  await forzar(k, "in_corrections");
+  eq("…ni cuando ya regresó al equipo", await err(() => nota(ana.id)), "Esta idea ya no está en revisión del cliente.");
+  await forzar(k, "published");
+  eq("el PM de otro cliente tampoco", await err(() => nota(beto.id)), "No llevas este cliente.");
+  eq("ni alguien que no es de Cuentas", await err(() => nota(quien)), "No llevas este cliente.");
+  const c1 = await nota(ana.id);
+  eq("el PM del cliente sí, y queda su nombre", await scalar(`select author_member_id from produccion.comments where id=$1`, [c1]), ana.id);
+  const c2 = await scalar(`select produccion.rpc_client_add_change($1,'ideas',null,'nota_guion','Notas','Del cliente')`, [k]);
+  eq("el código de antes (sin actor) sigue sirviendo: lo puso el cliente", await scalar(`select author_member_id from produccion.comments where id=$1`, [c2]), null);
+  eq("otro PM no puede enviarlos", await err(() => scalar(`select produccion.rpc_client_submit_changes($1,$2)`, [k, beto.id])), "No llevas este cliente.");
+  await db.query(`delete from produccion.notifications where entity_id=$1`, [k]);
+  eq("el PM los envía → En correcciones", await scalar(`select produccion.rpc_client_submit_changes($1,$2)::text`, [k, ana.id]), "in_corrections");
+  eq("…sólo los suyos: lo que el cliente dejó a medias sigue sin enviar", await scalar(`select ronda from produccion.comments where id=$1`, [c2]), null);
+  eq("…es cancha del lead de Creativo, como si lo pidiera el cliente", await scalar(`select cambios_cliente_en_lead from produccion.ideas where id=$1`, [k]), true);
+  eq("…el aviso dice quién los puso", await scalar(`select distinct body from produccion.notifications where entity_id=$1 and type='task_changes_requested'`, [k]),
+    "Ana Cuentas (Cuentas) pidió 1 cambio a nombre del cliente. Hazlos tú o asígnalos a un especialista.");
+  eq("…y el historial también", await scalar(`select actor_member_id from produccion.status_events where idea_id=$1 and to_status='in_corrections' order by created_at desc limit 1`, [k]), ana.id);
+  const resp = (miembro, perfil) => scalar(`select produccion.rpc_responder_cambio($1,$2,'Ya quedó hablado',true,false,$3,$4)`, [c1, k, miembro, perfil]);
+  eq("otro PM no contesta por el cliente", await err(() => resp(beto.id, beto.perfil)), "No llevas este cliente.");
+  await resp(ana.id, ana.perfil);
+  ok("su respuesta dice que es a nombre del cliente", String(await scalar(
+    `select title from produccion.notifications where entity_id=$1 and type='change_reply' limit 1`, [k])).startsWith("Ana Cuentas (a nombre del cliente) respondió en "));
+  await resp(null, null);
+  eq("sin actor sigue diciendo «El cliente»", Number(await scalar(
+    `select count(*) from produccion.notifications where entity_id=$1 and title like 'El cliente respondió en %'`, [k])) > 0, true);
+  // Lo que el equipo le contesta al cliente le llega al PM que puso el cambio; la plática interna no.
+  const contesta = async (alCliente) => {
+    await db.query(`delete from produccion.notifications where entity_id=$1`, [k]);
+    await scalar(`select produccion.rpc_responder_cambio($1,$2,'Va de nuevo',false,$4,$3,null)`, [c1, k, quien, alCliente]);
+    return (await q(`select type || ' → ' || url as t from produccion.notifications where entity_id=$1 and recipient_id=$2`, [k, ana.perfil])).map((r) => r.t).join(" | ");
+  };
+  eq("una respuesta interna no le llega al PM", await contesta(false), "");
+  ok("la respuesta al cliente sí, con liga al portal", /^change_reply → \/[^/]+\/portal\?.*tarea=/.test(await contesta(true)));
+  const suyo = await scalar(`select client_id from produccion.briefs where id=$1`, [B]);
+  await db.query(`delete from produccion.cliente_equipo where member_id=$1 and client_id=$2`, [ana.id, suyo]);
+  eq("…y si ya no lleva al cliente, tampoco", await contesta(true), "");
+  await db.query(`insert into produccion.cliente_equipo (client_id, member_id, division_id) values ($1,$2,null)`, [suyo, ana.id]);
+
+  // Al revés: con notas del cliente y del PM a medias, el cliente envía sólo las suyas.
+  const k2 = await idea(B, F, 5);
+  await db.query(`insert into produccion.idea_assignments (idea_id, member_id, es_lead) values ($1,$2,true)`, [k2, quien]);
+  await forzar(k2, "published");
+  await db.query(`update produccion.ideas set published_at=coalesce(published_at, now()) where id=$1`, [k2]);
+  const dePm = await scalar(`select produccion.rpc_client_add_change($1,'ideas',null,'nota_guion','Notas','Del PM',null,null,null,$2)`, [k2, ana.id]);
+  eq("con sólo notas del PM, el cliente no tiene nada que enviar", await err(() => scalar(`select produccion.rpc_client_submit_changes($1)`, [k2])), "No hay cambios que enviar.");
+  const deCl = await scalar(`select produccion.rpc_client_add_change($1,'ideas',null,'nota_guion','Notas','Del cliente')`, [k2]);
+  await scalar(`select produccion.rpc_client_submit_changes($1)`, [k2]);
+  eq("el cliente envía la suya y la del PM no sale en su nombre", await scalar(
+    `select string_agg(case when id=$2 then 'pm' else 'cliente' end || ':' || coalesce(ronda::text,'sin enviar'), ',' order by created_at, id=$3) from produccion.comments where idea_id=$1 and kind='client_change'`, [k2, dePm, deCl]), "pm:sin enviar,cliente:1");
+
+  for (const f of ["cuentas_lleva_idea(uuid,uuid)", "rpc_client_add_change(uuid,text,uuid,text,text,text,text,int,int,uuid)", "rpc_client_submit_changes(uuid,uuid)"]) {
+    eq(`anon no puede llamar ${f}`, await scalar(`select has_function_privilege('anon', 'produccion.' || $1, 'execute')`, [f]), false);
+    eq(`service_role sí puede llamar ${f}`, await scalar(`select has_function_privilege('service_role', 'produccion.' || $1, 'execute')`, [f]), true);
+  }
+  eq("no queda una segunda versión de los RPC (PostgREST no sabría cuál llamar)", Number(await scalar(
+    `select count(*) from pg_proc where proname in ('rpc_client_add_change','rpc_client_submit_changes')`)), 2);
+
+  await db.query(`delete from produccion.ideas where brief_id = any($1::uuid[])`, [[B, B2]]);
+  await db.query(`delete from produccion.paquetes where id=$1`, [P]);
+  await db.query(`delete from produccion.idea_families where id = any($1::uuid[])`, [[F, F2]]);
+  await db.query(`delete from produccion.briefs where id = any($1::uuid[])`, [[B, B2]]);
+  await db.query(`delete from produccion.track_members where rama='cuentas' or id=$1`, [mudada]);
+  await db.query(`delete from produccion.profiles where email like 'cuentas0%'`);
+  await db.query(`delete from produccion.clients where id=$1`, [QS]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

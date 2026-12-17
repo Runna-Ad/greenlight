@@ -175,7 +175,7 @@ export function AdminShell({
           )}
           <fieldset disabled={soloLectura && tab !== "actividad"} className="contents">
           {tab === "perfil" && <PerfilTab soy={soy} />}
-          {tab === "equipo" && <EquipoTab inicial={equipoInicial} esMaster={esMaster} />}
+          {tab === "equipo" && <EquipoTab inicial={equipoInicial} esMaster={esMaster} clientes={marcas.map(({ id, name }) => ({ id, name }))} />}
           {tab === "invitaciones" && (
             <InvitacionesTab pendientes={invitaciones.pendientes} clientes={invitaciones.clientes} />
           )}

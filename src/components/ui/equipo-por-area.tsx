@@ -16,6 +16,7 @@ const COLOR_AREA: Record<Rama, string> = {
   creativo: "#775cbf",
   produccion: "#fbae42",
   diseno: "#de5a5f",
+  cuentas: "#64748b", // nadie de Cuentas se asigna a una tarea: sólo completa el mapa
 };
 
 function EtiquetaArea({ label, className }: { label: string; className?: string }) {

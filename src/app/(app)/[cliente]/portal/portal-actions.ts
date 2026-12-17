@@ -8,33 +8,41 @@ import { getCurrentUser } from "@/lib/identity";
 import type { CorreccionTarget } from "@/app/(app)/[cliente]/tareas/[id]/correcciones-actions";
 import { RESPUESTA_MAX } from "@/lib/correcciones";
 import { ESTADOS_PORTAL } from "@/lib/portal-bucket";
+import { puedeVerCliente } from "@/lib/cuentas-db";
 
 export type PortalResultado = { ok: true } | { ok: false; error: string };
 
 /** Tope de un cambio pedido por el cliente (se guarda, se pinta y va al modelo). */
 const MAX_CAMBIO_CHARS = 4000;
 
+/** Quién actúa en el portal. `pm` = su id de miembro cuando es de Cuentas escribiendo A NOMBRE del
+ *  cliente (F1): lo que haga queda con su nombre. null = el cliente mismo, o el Master probando. */
+type ActorPortal = { pm: string | null };
+
 /**
  * ¿El usuario autenticado puede ACTUAR en el portal de ESTE slug (fijar/quitar/
- * enviar cambios, aprobar)? Sí cuando:
+ * enviar cambios, contestar)? Regresa quién es, o null si no. Sí cuando:
  *   · ES el cliente de esta marca (Partner — no otro tenant), o
  *   · es el MASTER BUILDER (Pedro), que puede actuar como cliente para reproducir
- *     o probar una queja ("el portal no me deja X").
+ *     o probar una queja ("el portal no me deja X"), o
+ *   · es el PROJECT MANAGER que lleva este cliente: el cliente a veces pide ajustes fuera de
+ *     Greenlight y él los pone a su nombre. APROBAR no: eso sólo el cliente (`clienteAprobar`).
  * Los demás roles de agencia (admin/lead) NO actúan: admin ve el portal en modo
  * SÓLO-LECTURA; lead ni siquiera entra (canSee). Cierra el hueco de que el path de
  * ESCRITURA confiaba en el slug de la URL. Con el login apagado no hay sesión → no
  * procede (correcto).
  */
-async function puedeActuarComoCliente(
+async function quienActua(
   db: ReturnType<typeof supabaseAdmin>,
   clienteSlug: string,
-): Promise<boolean> {
+): Promise<ActorPortal | null> {
   const u = await getCurrentUser();
-  if (!u) return false;
-  if (u.role === "master") return true; // master actúa como cliente (test/soporte)
-  if (u.role !== "client" || !u.clientId) return false;
+  if (!u) return null;
+  if (u.role === "master") return { pm: null }; // master actúa como cliente (test/soporte)
+  if (u.role === "pm") return u.member && (await puedeVerCliente(clienteSlug)) ? { pm: u.member.id } : null;
+  if (u.role !== "client" || !u.clientId) return null;
   const { data } = await db.from("clients").select("id").eq("slug", clienteSlug).maybeSingle();
-  return (data as { id: string } | null)?.id === u.clientId;
+  return (data as { id: string } | null)?.id === u.clientId ? { pm: null } : null;
 }
 
 /**
@@ -95,9 +103,8 @@ export async function clienteFijarCambio(
   }
 
   const db = supabaseAdmin();
-  if (!(await puedeActuarComoCliente(db, clienteSlug))) {
-    return { ok: false, error: "No tienes acceso a este portal." };
-  }
+  const actor = await quienActua(db, clienteSlug);
+  if (!actor) return { ok: false, error: "No tienes acceso a este portal." };
   if (!(await esDelCliente(db, clienteSlug, ideaId))) {
     return { ok: false, error: "Esta idea no está disponible para revisión." };
   }
@@ -111,6 +118,7 @@ export async function clienteFijarCambio(
     p_target_quote: target.quote ?? null,
     p_target_start: target.start ?? null,
     p_target_end: target.end ?? null,
+    p_actor_member: actor.pm,
   });
   if (error) return { ok: false, error: error.message };
 
@@ -118,7 +126,8 @@ export async function clienteFijarCambio(
   return { ok: true };
 }
 
-/** El cliente quita un cambio que fijó y aún no ha enviado (borra el pin). */
+/** Quita un cambio aún sin enviar (borra el pin). Cada quien los suyos: el cliente los del cliente,
+ *  un PM los que puso él. */
 export async function clienteQuitarCambio(
   clienteSlug: string,
   ideaId: string,
@@ -127,9 +136,8 @@ export async function clienteQuitarCambio(
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
 
   const db = supabaseAdmin();
-  if (!(await puedeActuarComoCliente(db, clienteSlug))) {
-    return { ok: false, error: "No tienes acceso a este portal." };
-  }
+  const actor = await quienActua(db, clienteSlug);
+  if (!actor) return { ok: false, error: "No tienes acceso a este portal." };
   if (!(await esDelCliente(db, clienteSlug, ideaId))) {
     return { ok: false, error: "Esta idea no está disponible para revisión." };
   }
@@ -139,6 +147,7 @@ export async function clienteQuitarCambio(
     .eq("id", commentId)
     .eq("idea_id", ideaId)
     .eq("kind", "client_change")
+    .filter("author_member_id", actor.pm ? "eq" : "is", actor.pm)
     .is("ronda", null); // sólo BORRADORES sin enviar (0038: enviado = ronda asignada,
                         // ya no es borrador y no se puede quitar — sigue el lifecycle interno)
   if (error) return { ok: false, error: error.message };
@@ -166,9 +175,8 @@ export async function clienteResponderCambio(
   }
 
   const db = supabaseAdmin();
-  if (!(await puedeActuarComoCliente(db, clienteSlug))) {
-    return { ok: false, error: "No tienes acceso a este portal." };
-  }
+  const actor = await quienActua(db, clienteSlug);
+  if (!actor) return { ok: false, error: "No tienes acceso a este portal." };
   if (!(await esDelCliente(db, clienteSlug, ideaId))) {
     return { ok: false, error: "Esta idea no está disponible para revisión." };
   }
@@ -199,7 +207,7 @@ export async function clienteResponderCambio(
     p_body: texto,
     p_de_cliente: true,
     p_para_cliente: false,
-    p_actor_member: null,
+    p_actor_member: actor.pm,
     p_actor_profile: u?.userId ?? null,
   });
   if (error?.code === "23503") return { ok: false, error: "Ese cambio ya no existe." };
@@ -211,7 +219,8 @@ export async function clienteResponderCambio(
   return { ok: true, id: data as string };
 }
 
-/** El cliente ENVÍA todos sus cambios pendientes al equipo (published→in_corrections). */
+/** El cliente ENVÍA todos sus cambios pendientes al equipo (published→in_corrections). Un PM, los que
+ *  puso él (0130). */
 export async function clienteEnviarCambios(
   clienteSlug: string,
   ideaId: string,
@@ -219,13 +228,12 @@ export async function clienteEnviarCambios(
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
 
   const db = supabaseAdmin();
-  if (!(await puedeActuarComoCliente(db, clienteSlug))) {
-    return { ok: false, error: "No tienes acceso a este portal." };
-  }
+  const actor = await quienActua(db, clienteSlug);
+  if (!actor) return { ok: false, error: "No tienes acceso a este portal." };
   if (!(await esDelCliente(db, clienteSlug, ideaId))) {
     return { ok: false, error: "Esta idea no está disponible para revisión." };
   }
-  const { error } = await db.rpc("rpc_client_submit_changes", { p_idea_id: ideaId });
+  const { error } = await db.rpc("rpc_client_submit_changes", { p_idea_id: ideaId, p_actor_member: actor.pm });
   if (error) return { ok: false, error: error.message };
 
   revalidarPortalYEquipo(clienteSlug);
@@ -233,7 +241,8 @@ export async function clienteEnviarCambios(
   return { ok: true };
 }
 
-/** El cliente aprueba una idea publicada. */
+/** El cliente aprueba una idea publicada. Sólo él (o el Master probando): Cuentas pide cambios a su
+ *  nombre, pero no aprueba por él. */
 export async function clienteAprobar(
   clienteSlug: string,
   ideaId: string,
@@ -241,9 +250,9 @@ export async function clienteAprobar(
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
 
   const db = supabaseAdmin();
-  if (!(await puedeActuarComoCliente(db, clienteSlug))) {
-    return { ok: false, error: "No tienes acceso a este portal." };
-  }
+  const actor = await quienActua(db, clienteSlug);
+  if (!actor) return { ok: false, error: "No tienes acceso a este portal." };
+  if (actor.pm) return { ok: false, error: "Aprobar le toca al cliente." };
   if (!(await esDelCliente(db, clienteSlug, ideaId))) {
     return { ok: false, error: "Esta idea no está disponible para revisión." };
   }

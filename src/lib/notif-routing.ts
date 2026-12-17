@@ -14,6 +14,7 @@ export const EMAIL_TYPES = new Set<string>([
   "ready_for_review", // "lista para TU revisión" → al CLIENTE (0051)
   "change_reply", // "te contestaron en un cambio" → lead/especialista (0083)
   "change_reply_client", // "el equipo te contestó" → al CLIENTE (0083)
+  "paquete_listo", // "el paquete completo ya se puede enviar" → a Cuentas (0130)
 ]);
 
 /** Avisos de cara al CLIENTE: su liga va al PORTAL (no se reescribe a /tareas) y el pie del

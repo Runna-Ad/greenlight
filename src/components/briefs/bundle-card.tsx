@@ -29,13 +29,14 @@ const TONO_COLOR: Record<TonoEntrega, string> = {
 
 /**
  * Un paquete dentro del card de su brief: nombre, sus ideas y sus piezas por tipo, y su fecha.
- * Admin/master pone o cambia la fecha aquí mismo; los demás la ven.
+ * Admin/master y el PM del cliente ponen o cambian la fecha aquí mismo; los demás la ven.
  */
 // El padre le pone `key` con la fecha guardada: si cambia (otra persona, o tras guardar), el
 // campo arranca de nuevo con el valor real en vez de quedarse con uno viejo.
 function PaqueteFila({
   p,
   cliente,
+  puedeEditar,
   puedeFecha,
   tareas,
   esDidi,
@@ -44,6 +45,9 @@ function PaqueteFila({
 }: {
   p: PaqueteEquipo;
   cliente: string;
+  /** admin/master: la carpeta de Drive y el revisor. */
+  puedeEditar: boolean;
+  /** admin/master y el PM de este cliente (F1): las fechas. */
   puedeFecha: boolean;
   esDidi: boolean;
   /** Los flujos del cliente (DiDi: Real y Normal): las columnas del pop up de fechas clave. */
@@ -65,7 +69,7 @@ function PaqueteFila({
   const nota = notaEntrega({ entregadoEl: p.entregadoEl, diasAntes: p.diasAntes }, p.fechaEntrega, "equipo");
   // Un revisor dado de baja o de otra empresa no está entre los usuarios activos: cuenta como «sin revisor».
   const revisor = revisores.find((r) => r.id === p.revisorId) ?? null;
-  const puedeRevisor = puedeFecha; // admin y master, en cualquier estado (Pedro 2026-12-11)
+  const puedeRevisor = puedeEditar; // admin y master, en cualquier estado (Pedro 2026-12-11)
   const guardarRevisor = async (id: string | null) => {
     const r = await asignarRevisorPaquete(cliente, p.id, id);
     if (!r.ok) return r;
@@ -101,8 +105,8 @@ function PaqueteFila({
         )}
         {/* La carpeta de Drive: admin/master la pega en cualquier momento (Pedro 2026-11-19).
             Los demás sólo la ven si ya hay link o el paquete está Greenlit («pendiente»). */}
-        {(puedeFecha || p.driveUrl || p.entregadoEl) && (
-          <CampoDrive key={p.driveUrl ?? ""} cliente={cliente} paqueteId={p.id} nombre={p.nombre} driveUrl={p.driveUrl} puedeEditar={puedeFecha} />
+        {(puedeEditar || p.driveUrl || p.entregadoEl) && (
+          <CampoDrive key={p.driveUrl ?? ""} cliente={cliente} paqueteId={p.id} nombre={p.nombre} driveUrl={p.driveUrl} puedeEditar={puedeEditar} />
         )}
         <BotonTareas n={tareas.length} abierto={abierto} onClick={() => setAbierto((v) => !v)} />
         {verFechas && (
@@ -302,6 +306,7 @@ export function BundleCard({
   bundle,
   cliente,
   puedeBorrar = false,
+  puedeEditar = false,
   puedeFecha = false,
   esDidi = true,
   revisores = [],
@@ -317,7 +322,9 @@ export function BundleCard({
   esDidi?: boolean;
   /** master/admin: puede borrar el brief entero (con todas sus tareas). */
   puedeBorrar?: boolean;
-  /** master/admin: pone la fecha de entrega de cada paquete (Pedro 2026-11-12). */
+  /** master/admin: link del brief, carpeta de Drive y revisor de cada paquete. */
+  puedeEditar?: boolean;
+  /** master/admin (Pedro 2026-11-12) y el PM de este cliente (F1): fechas de brief y paquetes. */
   puedeFecha?: boolean;
 }) {
   const router = useRouter();
@@ -391,7 +398,7 @@ export function BundleCard({
                 Real y Normal. */}
             <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{desgloseDeBundle(bundle.tasks)}</p>
             {/* El Google Sheet del brief (0102): encima de la capa del botón para poder darle clic. */}
-            {(puedeFecha || bundle.briefUrl) && (
+            {(puedeEditar || bundle.briefUrl) && (
               <div className="relative z-10 w-fit">
                 <CampoLinkBrief
                   key={bundle.briefUrl ?? ""}
@@ -399,7 +406,7 @@ export function BundleCard({
                   briefIds={bundle.brief_ids}
                   nombre={bundle.brief_title ?? "el brief"}
                   briefUrl={bundle.briefUrl ?? null}
-                  puedeEditar={puedeFecha}
+                  puedeEditar={puedeEditar}
                 />
               </div>
             )}
@@ -473,7 +480,7 @@ export function BundleCard({
           </p>
           <ul className="divide-y divide-border/40">
             {bundle.paquetes.map((p) => (
-              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} revisores={revisores} flujos={flujos} />
+              <PaqueteFila key={`${p.id}|${p.fechaEntrega ?? ""}`} p={p} cliente={cliente} puedeEditar={puedeEditar} puedeFecha={puedeFecha} tareas={tareasDe(p.id)} esDidi={esDidi} revisores={revisores} flujos={flujos} />
             ))}
             {sinPaquete.length > 0 && <SinPaqueteFila tareas={sinPaquete} cliente={cliente} esDidi={esDidi} />}
           </ul>

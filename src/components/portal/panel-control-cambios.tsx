@@ -232,6 +232,7 @@ function Tarjeta({
         </p>
       )}
       <p className="text-[12.5px] leading-snug text-foreground"><TextoConLigas texto={c.body} /></p>
+      {c.autor && <p className="mt-1 text-[11px] text-muted-foreground">{c.autor}</p>}
       {hilo}
 
       <div className="mt-2 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>

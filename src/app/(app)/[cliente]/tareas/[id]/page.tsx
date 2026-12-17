@@ -33,7 +33,10 @@ import { posicionEnBundle } from "@/lib/bundle";
 import { veTodo } from "@/lib/task-actions";
 import { cargarBundle } from "@/lib/bundle-data";
 import { etiquetaBrief } from "@/lib/paquetes";
-import { paquetesDeTareas } from "@/lib/paquetes-data";
+import { cargarPaquetes, flujosDeCliente, paquetesDeTareas } from "@/lib/paquetes-data";
+import { puedeFechar } from "@/lib/cuentas-db";
+import { BotonFechasPaquete } from "@/components/tarea/boton-fechas-paquete";
+import { BannerCuentas } from "@/components/tarea/banner-cuentas";
 import { CorreccionesProvider } from "@/components/tarea/correcciones/contexto";
 import { WorkspaceProvider } from "@/components/tarea/workspace-provider";
 import { PanelCorrecciones } from "@/components/tarea/correcciones/panel";
@@ -52,7 +55,7 @@ import { piezaEnPortal } from "@/lib/portal-bucket";
 import { equipoPuedeCambiar, faltaRevisor } from "@/lib/revisor-cliente";
 import { revisoresDe, usuariosCliente } from "@/lib/revisor-cliente-data";
 import { RevisorClientePill } from "@/components/revisor-cliente-pill";
-import { estadoDeTimestamps, bloqueoEnvioPieza, motivoBloqueoEnvio, type Correccion, type RespuestaCorreccion } from "@/lib/correcciones";
+import { estadoDeTimestamps, firmaCuentas, bloqueoEnvioPieza, motivoBloqueoEnvio, type Correccion, type RespuestaCorreccion } from "@/lib/correcciones";
 import type { RefVista } from "@/components/tarea/referencias-plano";
 import { COLS_PLANO, type EstaticoVista, type PlanoVista } from "@/lib/vista-tipos";
 import { equipoPorArea } from "@/lib/equipo-por-area-data";
@@ -128,10 +131,12 @@ export default async function TareaPage({
   const esProduccion = esDeProduccion({ role, rama: soy?.rama ?? null });
   // Diseño (0119) igual que Producción: Modo Lectura + Rünna tools + link de Frame.io (Pedro 2026-12-11).
   const esDiseno = esDeDiseno({ role, rama: soy?.rama ?? null });
+  // Cuentas (F1) igual: lee la tarea de sus clientes; los cambios a nombre del cliente van por el portal.
+  const esCuentas = role === "pm";
   // Admin Jr (0113) igual: ve la tarea entera pero sin pluma, sin asignar, sin aprobar.
   // `rolVista` decide QUÉ ve (Admin Jr = admin); `rolTarea`, qué puede HACER.
-  const soloVer = esProduccion || esDiseno || cuentaSoloLectura;
-  const rolVista: ViewRole = esProduccion || esDiseno ? "creative" : role;
+  const soloVer = esProduccion || esDiseno || esCuentas || cuentaSoloLectura;
+  const rolVista: ViewRole = esProduccion || esDiseno || esCuentas ? "creative" : role;
   const rolTarea: ViewRole = soloVer ? "creative" : role;
 
   // La tarea tiene que ser DEL cliente de la URL: la ruta cargaba por `id` y usaba el
@@ -221,6 +226,15 @@ export default async function TareaPage({
   const paq = idea.paquete_id ? (await paquetesDeTareas([idea.id])).get(idea.id) ?? null : null;
   const paqueteNombre = paq?.nombre ?? null;
   const fechasTarea = paq?.fechas ?? [];
+  // Desde la tarea se editan las fechas de su PAQUETE (F1). Si sus fechas no se pudieron leer, el
+  // botón no sale: abriría el pop up vacío y guardar pisaría las de verdad.
+  // (Se llama abajo, en el Promise.all: no suma espera.)
+  const cargarEditorFechas = async () => {
+    if (!paq || !dueño?.client_id || !(await puedeFechar(cliente))) return null;
+    const [ps, flujos] = await Promise.all([cargarPaquetes(dueño.client_id, [paq.id]), flujosDeCliente(dueño.client_id)]);
+    const p = ps.get(paq.id);
+    return p?.fechasOk ? { paquete: { id: p.id, nombre: p.nombre, filas: p.fechasClave }, flujos } : null;
+  };
 
   // El bundle: las tareas hermanas de este brief, con el MISMO filtro y orden
   // que los cards de /briefs (lib/bundle.ts es la única fuente).
@@ -324,10 +338,13 @@ export default async function TareaPage({
     target_label: string | null; target_quote: string | null;
     target_start: number | null; target_end: number | null;
     body: string; atendido_at: string | null; resolved_at: string | null; sin_cambio: boolean;
+    /** Quién de Cuentas lo puso a nombre del cliente (0130); null = el cliente. */
+    author_member_id: string | null;
   };
   // TODO lo que sólo depende de idea.* corre EN PARALELO (antes: bundle, legales,
   // correcciones y feedback del cliente iban en serie, un viaje de red tras otro).
   const [
+    editorFechas,
     bundle,
     [{ data: bibliotecaLegal }, { data: idSnippets }],
     { data: corrRows },
@@ -335,7 +352,8 @@ export default async function TareaPage({
     { data: respuestaRows, error: errRespuestas },
   ] =
     await Promise.all([
-      cargarBundle(idea.brief_id, rolVista, soy?.id ?? null, soy?.tracks ?? null),
+      cargarEditorFechas(),
+      cargarBundle(idea.brief_id, esCuentas ? "pm" : rolVista, soy?.id ?? null, soy?.tracks ?? null),
       Promise.all([
         db
           .from("snippets")
@@ -365,7 +383,7 @@ export default async function TareaPage({
       db
         .from("comments")
         .select(
-          "id, ronda, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, body, atendido_at, resolved_at, sin_cambio",
+          "id, ronda, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, body, atendido_at, resolved_at, sin_cambio, author_member_id",
         )
         .eq("idea_id", idea.id)
         .eq("kind", "client_change")
@@ -491,13 +509,16 @@ export default async function TareaPage({
 
   const autorIds = [
     ...new Set(
-      [...(corrRows ?? []), ...(respuestaRows ?? [])].map((r) => r.author_member_id).filter(Boolean) as string[],
+      [...(corrRows ?? []), ...(cambiosCliente ?? []), ...(respuestaRows ?? [])].map((r) => r.author_member_id).filter(Boolean) as string[],
     ),
   ];
   const { data: autores } = autorIds.length
     ? await db.from("track_members").select("id, name").in("id", autorIds).returns<{ id: string; name: string }[]>()
     : { data: [] as { id: string; name: string }[] };
   const nombrePorId = new Map((autores ?? []).map((a) => [a.id, a.name]));
+  // Lo del cliente dice «Cliente»; si lo puso Cuentas a su nombre (0130), también quién.
+  const firmaCliente = (miembro: string | null) =>
+    miembro ? firmaCuentas(nombrePorId.get(miembro)) : "Cliente";
   // Si el hilo no carga, la tarea se ve igual (sin respuestas) pero que quede en el log:
   // un fallo silencioso parecería "nadie contestó".
   if (errRespuestas) console.error("correccion_respuestas:", errRespuestas.message);
@@ -507,7 +528,7 @@ export default async function TareaPage({
     lista.push({
       id: r.id,
       body: r.body,
-      autor: r.de_cliente ? "Cliente" : r.author_member_id ? nombrePorId.get(r.author_member_id) ?? null : null,
+      autor: r.de_cliente ? firmaCliente(r.author_member_id) : r.author_member_id ? nombrePorId.get(r.author_member_id) ?? null : null,
       createdAt: r.created_at,
       deCliente: r.de_cliente,
       paraCliente: r.para_cliente,
@@ -551,7 +572,7 @@ export default async function TareaPage({
       targetStart: c.target_start,
       targetEnd: c.target_end,
       body: c.body,
-      autor: "Cliente",
+      autor: firmaCliente(c.author_member_id),
       ronda: c.ronda ?? 1,
       estado: estadoDeTimestamps(c),
       categoria: null,
@@ -757,6 +778,10 @@ export default async function TareaPage({
             />
           )}
 
+          {esCuentas && idea.status === "published" && piezaEnPortal(idea) && (
+            <BannerCuentas href={`/${cliente}/portal?marca=${idea.marca_id ?? "__none__"}&brief=${idea.brief_id}&tarea=${idea.id}`} />
+          )}
+
           {clienteSinLegales && esEquipo && !soloLectura && (
             <p className="flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_10%,transparent)] px-2.5 py-1.5 text-xs text-foreground">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-status-warning" />
@@ -769,7 +794,7 @@ export default async function TareaPage({
               <Lock className="size-3.5 shrink-0" />
               {cuentaSoloLectura
                 ? "Sólo lectura: Admin Jr ve todo, pero no cambia nada"
-                : esProduccion || esDiseno
+                : esProduccion || esDiseno || esCuentas
                   ? "Sólo lectura: el guion es de Creativo"
                   : "Cerrada — sólo un lead puede reabrirla"}
             </p>
@@ -784,6 +809,7 @@ export default async function TareaPage({
             revisorSlot={revisorSlot}
             equipo={esEquipo ? equipoTarea : undefined}
             fechas={esEquipo ? fechasTarea : undefined}
+            fechasEditor={editorFechas && <BotonFechasPaquete cliente={cliente} paquete={editorFechas.paquete} flujos={editorFechas.flujos} />}
             naming={idea.naming_base}
             status={idea.status}
             notaGuion={idea.nota_guion}

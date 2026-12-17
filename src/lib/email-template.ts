@@ -25,6 +25,7 @@ const TIPO: Record<string, TipoConfig> = {
   task_assigned: { chip: "Tarea asignada", color: "#9d4edd", cta: "Ver la tarea" }, // púrpura neón
   ready_for_review: { chip: "Lista para tu revisión", color: "#00c2ff", cta: "Abrir mi portal" }, // azul neón — al CLIENTE
   change_reply: { chip: "Respuesta", color: "#ff2d6f", cta: "Ver la conversación" }, // rosa-rojo: es de un cambio
+  paquete_listo: { chip: "Paquete completo", color: "#00e676", cta: "Ver el paquete", darkChip: true }, // verde logo — a Cuentas
   change_reply_client: { chip: "Te respondieron", color: "#00c2ff", cta: "Ver la respuesta" }, // azul: de cara al cliente
   slack_por_aprobar: { chip: "Slack por aprobar", color: "#ff9e2c", cta: "Revisar en Integraciones" }, // ámbar — al MASTER
   vigia_propuestas: { chip: "Prisma · Vigía", color: "#00c2ff", cta: "Revisar en el Hub" }, // azul neón — al MASTER
@@ -220,6 +221,7 @@ const PLURAL: Record<string, string> = {
   task_approved: "tareas aprobadas",
   task_published: "tareas enviadas al cliente",
   change_reply: "respuestas en cambios",
+  paquete_listo: "paquetes listos para enviar",
 };
 
 export function asuntoAgrupado(avisos: AvisoAgrupado[], esCliente: boolean): string {

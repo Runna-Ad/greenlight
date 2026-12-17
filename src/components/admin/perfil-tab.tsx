@@ -19,6 +19,7 @@ import {
 } from "@/app/(app)/admin/actions";
 import {
   NOTIF_EVENTOS,
+  NOTIF_EVENTOS_CUENTAS,
   eventosParaRol,
   SCOPES,
   type NotifScope,
@@ -183,7 +184,7 @@ export function PerfilTab({
         <div>
           <p className="text-lg font-semibold text-foreground">{soy.name}</p>
           <p className="text-xs text-muted-foreground">
-            {soy.track ? `Equipo ${soy.track === "real" ? "Real" : "Normal"}` : "Vista global"}
+            {soy.track ? `Equipo ${soy.track === "real" ? "Real" : "Normal"}` : role === "pm" ? "Cuentas · Project Manager" : "Vista global"}
           </p>
         </div>
       </div>
@@ -316,7 +317,7 @@ export function PerfilTab({
 
           <div className="mt-1 divide-y divide-border/60">
             {eventos.map((key) => {
-              const meta = NOTIF_EVENTOS.find((e) => e.key === key);
+              const meta = [...NOTIF_EVENTOS, ...NOTIF_EVENTOS_CUENTAS].find((e) => e.key === key);
               if (!meta) return null;
               return (
                 <label key={key} className="flex items-center justify-between gap-3 py-2">

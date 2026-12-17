@@ -25,15 +25,20 @@
 import type { Track } from "./vocab";
 import { esRolGlobal } from "./equipo.ts";
 
-export type ViewRole = "master" | "admin" | "lead" | "creative" | "client";
+// `pm` = Project Manager, el área «Cuentas» (0129, F1 del equipo 2026-12-17). NO es un lead de otra
+// área: nace sin permisos y sólo tiene los suyos (fechas, cambios a nombre del cliente), siempre en
+// los clientes que lleva (lib/cuentas-db). Una puerta nueva que pregunte «¿no es cliente?» o «¿no es
+// especialista?» lo dejaría pasar: pregunta por quién SÍ.
+export type ViewRole = "master" | "admin" | "lead" | "creative" | "pm" | "client";
 
-export const VIEW_ROLES: ViewRole[] = ["master", "admin", "lead", "creative", "client"];
+export const VIEW_ROLES: ViewRole[] = ["master", "admin", "lead", "creative", "pm", "client"];
 
 export const ROLE_LABEL: Record<ViewRole, string> = {
   master: "Master Builder",
   admin: "Admin",
   lead: "Dept Head / Lead",
   creative: "Especialista",
+  pm: "Project Manager",
   client: "Partner",
 };
 
@@ -42,6 +47,7 @@ export const ROLE_HINT: Record<ViewRole, string> = {
   admin: "Ve y hace todo, incluida la configuración",
   lead: "Asigna, revisa, aprueba y envía al cliente",
   creative: "Sólo sus tareas asignadas",
+  pm: "Fechas clave y cambios a nombre del cliente, en los clientes que lleva",
   client: "Sólo lo publicado para su marca (Partner)",
 };
 
@@ -119,6 +125,9 @@ const NAV_BY_ROLE: Record<ViewRole, NavKey[]> = {
   // El especialista entra a trabajar lo suyo: su lista, el tablero y los
   // bundles (donde sólo ve las tareas que tiene asignadas) + su Mi perfil.
   creative: ["mi-trabajo", "prisma", "tablero", "briefs", "mi-perfil"],
+  // Cuentas (F1): sus clientes, y de cada uno el tablero (sólo lectura), los briefs con sus fechas,
+  // el portal (para pedir cambios a nombre del cliente) y lo entregado.
+  pm: ["clientes", "tablero", "briefs", "entregas", "portal", "portal-archivo", "mi-perfil"],
   // El cliente no entra a la app interna en absoluto — sólo a su portal.
   client: ["portal", "portal-archivo"],
 };
@@ -162,8 +171,9 @@ export const canDeleteTask = (role: ViewRole, rama: string | null | undefined): 
 export const canNotasLeads = (role: ViewRole, soloLectura: boolean): boolean =>
   !soloLectura && canOverrideStatus(role);
 
-/** Quién puede mover una tarea por el flujo normal. */
-export const canMoveStatus = (role: ViewRole): boolean => role !== "client";
+/** Quién puede mover una tarea por el flujo normal. También es la puerta de casi toda edición de la
+ *  tarea: ni el cliente ni Cuentas. */
+export const canMoveStatus = (role: ViewRole): boolean => role !== "client" && role !== "pm";
 
 /**
  * Quién puede CREAR un brief. Aparte de canSee("briefs"): el especialista ahora
@@ -315,5 +325,7 @@ export function puedeSerEspecialista(
 export function tracksVisibles(role: ViewRole, soyTracks: Track[] | null): Track[] | null {
   if (esNivelAdmin(role)) return null;
   if (role === "lead") return soyTracks && soyTracks.length ? soyTracks : [];
-  return []; // creative/client no entran a la Evaluación
+  // creative/client no entran a la Evaluación. Un PM no se acota por equipo sino por CLIENTE
+  // (lib/cuentas-db): aquí nada, para que una pantalla que olvide ese filtro salga vacía.
+  return [];
 }

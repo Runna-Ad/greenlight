@@ -6,7 +6,7 @@ import type { AssetStatus } from "@/lib/brand";
 import { COLS_PLANO, type PlanoVista, type EstaticoVista } from "@/lib/vista-tipos";
 import type { RefVista } from "@/components/tarea/referencias-plano";
 import type { TemaRow } from "@/components/tarea/documento-copies";
-import { estadoDeTimestamps, equipoEscribioUltimo, type Correccion } from "@/lib/correcciones";
+import { estadoDeTimestamps, equipoEscribioUltimo, firmaCuentas, type Correccion } from "@/lib/correcciones";
 import { ESTADOS_PORTAL, ESTADOS_EN_PRODUCCION, estadoBriefPanel } from "@/lib/portal-bucket";
 import { compararCodigoIdea, compararPaquetes, type PaqueteEquipo } from "@/lib/bundle";
 import { cargarPaquetes } from "@/lib/paquetes-data";
@@ -477,13 +477,27 @@ type PinRow = {
   atendido_at: string | null;
   resolved_at: string | null;
   sin_cambio: boolean;
+  /** Quién de Cuentas lo puso a nombre del cliente (0130); null = el cliente. */
+  author_member_id: string | null;
+};
+
+/** Quién mira la pieza, para decir quién puso cada cambio. Por omisión, el cliente. */
+export type VisorPortal = {
+  /** Es del equipo: puede ver nombres. Al cliente nunca le viajan (Pedro 2026-12-09). */
+  equipo: boolean;
+  /** Su id de miembro si es de Cuentas: sólo ve, quita y envía las notas sin enviar que puso él. */
+  pm: string | null;
 };
 
 /**
  * Los datos de UNA tarea para la vista de sólo lectura del portal. Guarda que la
  * tarea sea de ESTE cliente y esté enviada (published_at != null); si no, null.
  */
-export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Promise<TareaPortal | null> {
+export async function cargarTareaPortal(
+  clienteSlug: string,
+  ideaId: string,
+  visor: VisorPortal = { equipo: false, pm: null },
+): Promise<TareaPortal | null> {
   if (!hasSupabase()) return null;
   const db = supabaseAdmin();
 
@@ -548,17 +562,20 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
       .order("orden")
       .limit(1)
       .maybeSingle<EstaticoVista>(),
+    // Cada quien ve y envía SUS borradores (0130): un PM los suyos; el cliente (y quien ve su portal)
+    // los del cliente. Así una nota a medias de Cuentas no le quita al cliente su «Aprobar».
     // Los pins del cliente aún SIN ENVIAR (ronda null = borrador) — se pintan como
     // resaltados y se pueden quitar antes de "Pedir cambios". Al enviar se les asigna
     // ronda (0038); enviado ya no es borrador y entra al lifecycle interno.
     db
       .from("comments")
       .select(
-        "id, body, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, ronda, atendido_at, resolved_at, sin_cambio",
+        "id, body, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, ronda, atendido_at, resolved_at, sin_cambio, author_member_id",
       )
       .eq("idea_id", idea.id)
       .eq("kind", "client_change")
       .is("ronda", null)
+      .filter("author_member_id", visor.pm ? "eq" : "is", visor.pm)
       // Sólo pins ANCLADOS (0037): los client_change de texto libre legacy (0036, sin
       // target) no son pins que el cliente pueda ver/quitar — no inflan el conteo.
       .not("target_campo", "is", null)
@@ -570,7 +587,7 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
     db
       .from("comments")
       .select(
-        "id, body, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, ronda, atendido_at, resolved_at, sin_cambio",
+        "id, body, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, ronda, atendido_at, resolved_at, sin_cambio, author_member_id",
       )
       .eq("idea_id", idea.id)
       .eq("kind", "client_change")
@@ -588,7 +605,7 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
     db
       .from("comments")
       .select(
-        "id, body, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, ronda, atendido_at, resolved_at, sin_cambio",
+        "id, body, target_tabla, target_fila_id, target_campo, target_label, target_quote, target_start, target_end, ronda, atendido_at, resolved_at, sin_cambio, author_member_id",
       )
       .eq("idea_id", idea.id)
       .eq("kind", "client_change")
@@ -649,6 +666,20 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
     .maybeSingle<{ snippets: { body: string | null } | null }>();
   const legal = legalSnip?.snippets?.body?.trim() || idea.legales_libres?.trim() || null;
 
+  // Los nombres de quienes pusieron cambios a nombre del cliente (0130), sólo si mira el equipo.
+  const nombreDe = new Map<string, string>();
+  const guardarNombres = async (ids: (string | null)[]) => {
+    const faltan = [...new Set(ids.filter((x): x is string => !!x && !nombreDe.has(x)))];
+    if (!visor.equipo || !faltan.length) return;
+    const { data } = await db.from("track_members").select("id, name").in("id", faltan).returns<{ id: string; name: string }[]>();
+    for (const m of data ?? []) nombreDe.set(m.id, m.name);
+  };
+  await guardarNombres([pinsRes, revsRes, enProcRes].flatMap((x) => (x.data ?? []).map((r) => r.author_member_id)));
+
+  // Sin firma = lo escribió el cliente.
+  const firmaPortal = (miembro: string | null): string | null =>
+    !miembro ? null : visor.equipo ? firmaCuentas(nombreDe.get(miembro)) : "Rünna, a tu nombre";
+
   const aCorreccion = (r: PinRow): Correccion => ({
     id: r.id,
     targetTabla: r.target_tabla,
@@ -659,7 +690,7 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
     targetStart: r.target_start,
     targetEnd: r.target_end,
     body: r.body,
-    autor: null,
+    autor: firmaPortal(r.author_member_id),
     ronda: r.ronda ?? 1,
     estado: estadoDeTimestamps(r),
     categoria: null,
@@ -678,21 +709,26 @@ export async function cargarTareaPortal(clienteSlug: string, ideaId: string): Pr
   if (enviados.length) {
     const { data: resp, error: errResp } = await db
       .from("correccion_respuestas")
-      .select("id, comment_id, body, created_at, de_cliente, para_cliente, edited_at")
+      .select("id, comment_id, body, created_at, de_cliente, para_cliente, edited_at, author_member_id")
       .eq("idea_id", idea.id)
       .in("comment_id", enviados.map((c) => c.id))
       .or("de_cliente.eq.true,para_cliente.eq.true")
       .order("created_at")
       .returns<
-        { id: string; comment_id: string; body: string; created_at: string; de_cliente: boolean; para_cliente: boolean; edited_at: string | null }[]
+        { id: string; comment_id: string; body: string; created_at: string; de_cliente: boolean; para_cliente: boolean; edited_at: string | null; author_member_id: string | null }[]
       >();
+    await guardarNombres((resp ?? []).map((r) => (r.de_cliente ? r.author_member_id : null)));
+    // En el portal: «Tú» lo del cliente y «Equipo Rünna» lo demás (autor null). Con autor, cuando lo
+    // del cliente lo escribió Cuentas, o cuando quien mira es de Cuentas («Tú» sería él).
+    const autorDe = (r: { de_cliente: boolean; author_member_id: string | null }): string | null =>
+      r.de_cliente ? firmaPortal(r.author_member_id) ?? (visor.pm ? "Cliente" : null) : null;
     if (errResp) console.error("portal correccion_respuestas:", errResp.message);
     const porCambio = new Map<string, Correccion["respuestas"]>();
     for (const r of resp ?? []) {
       // Cinturón y tirantes: aunque la consulta ya filtra, nada interno pasa de aquí.
       if (!r.de_cliente && !r.para_cliente) continue;
       const lista = porCambio.get(r.comment_id) ?? [];
-      lista!.push({ id: r.id, body: r.body, autor: null, createdAt: r.created_at, deCliente: r.de_cliente, paraCliente: r.para_cliente, editado: !!r.edited_at });
+      lista!.push({ id: r.id, body: r.body, autor: autorDe(r), createdAt: r.created_at, deCliente: r.de_cliente, paraCliente: r.para_cliente, editado: !!r.edited_at });
       porCambio.set(r.comment_id, lista);
     }
     for (const c of enviados) c.respuestas = porCambio.get(c.id) ?? [];

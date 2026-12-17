@@ -20,6 +20,8 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { filtrarMias, COOKIE_MIS_TAREAS } from "@/lib/revisor-cliente";
 import { revisoresDe, usuariosCliente } from "@/lib/revisor-cliente-data";
+import { puedeVerCliente } from "@/lib/cuentas-db";
+import { ClienteAjeno } from "@/components/cliente-ajeno";
 import { RevisorPortalProvider, MisTareasToggle, type RevisorPortalValor } from "@/components/portal/revisor-portal";
 
 export const dynamic = "force-dynamic";
@@ -75,8 +77,11 @@ export default async function PortalPage({
   //   · client → sólo SU marca (nunca otra por editar el slug).
   //   · master → puede actuar (reproducir/probar una queja del cliente).
   //   · admin  → VE el portal pero SÓLO-LECTURA (no actúa como cliente).
+  //   · pm     → en los clientes que lleva, pide cambios a nombre del cliente; no aprueba (F1).
   //   · lead   → ni entra (lo corta canSee arriba).
-  let puedeActuar = role === "master";
+  const esCuentas = role === "pm";
+  if (!(await puedeVerCliente(cliente))) return <ClienteAjeno />;
+  let puedeActuar = role === "master" || esCuentas;
   if (role === "client") {
     let esSuyo = false;
     if (user?.clientId && hasSupabase()) {
@@ -259,12 +264,14 @@ export default async function PortalPage({
   }
 
   const tareaSel = (sp.tarea && briefObj?.tasks.some((t) => t.id === sp.tarea) ? sp.tarea : briefObj?.tasks[0]?.id) ?? null;
-  const tareaData = tareaSel ? await cargarTareaPortal(cliente, tareaSel) : null;
+  const tareaData = tareaSel
+    ? await cargarTareaPortal(cliente, tareaSel, { equipo: role !== "client" && !!user, pm: esCuentas ? user?.member?.id ?? null : null })
+    : null;
   // Una pieza de un brief archivado no venía en la carga del panel: su revisor se lee aparte.
   if (tareaSel && !(tareaSel in revisores)) Object.assign(revisores, await revisoresDe([tareaSel], clientIdPortal));
   return conRevisor(
     <PortalShell cliente={clienteInfo} briefs={unidades} selBriefId={briefSel} selTareaId={tareaSel}
       vistaBucket={null} marcaId={marcaSel} backHref={backHref} backLabel={backLabel} mostrarNav herramientas={herramientas}
-      vista={tareaData ? <PortalTarea t={tareaData} puedeActuar={puedeActuar} colorCliente={marca} /> : null} />,
+      vista={tareaData ? <PortalTarea t={tareaData} puedeActuar={puedeActuar} esCuentas={esCuentas} colorCliente={marca} /> : null} />,
   );
 }

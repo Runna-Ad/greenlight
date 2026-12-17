@@ -24,7 +24,18 @@ const noop = () => {};
  * `runna` se omite (oculta lead/equipo/comentarios/archivos), verCliente=true y
  * todos los callbacks de edición son no-op.
  */
-export function PortalTarea({ t, puedeActuar, colorCliente }: { t: TareaPortal; puedeActuar: boolean; colorCliente?: string }) {
+export function PortalTarea({
+  t,
+  puedeActuar,
+  esCuentas = false,
+  colorCliente,
+}: {
+  t: TareaPortal;
+  puedeActuar: boolean;
+  /** El Project Manager, a nombre del cliente: pide cambios, no aprueba. */
+  esCuentas?: boolean;
+  colorCliente?: string;
+}) {
   return (
     <WorkspaceProvider
       key={t.ideaId}
@@ -55,6 +66,7 @@ export function PortalTarea({ t, puedeActuar, colorCliente }: { t: TareaPortal; 
         reReview={t.status === "published" && t.revisiones.some((c) => !c.sinCambio)}
         nRevisados={t.revisiones.filter((c) => !c.sinCambio).length}
         puedeActuar={puedeActuar}
+        esCuentas={esCuentas}
         teRespondieron={equipoEscribioUltimo(
           // Sólo cambios abiertos: en uno ya cerrado no le toca contestar al cliente.
           t.enProceso.flatMap((c) =>

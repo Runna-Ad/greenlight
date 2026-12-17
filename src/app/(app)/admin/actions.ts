@@ -15,7 +15,7 @@ import { sendEmail, hasEmail } from "@/lib/email";
 import { htmlFor, textFor } from "@/lib/email-template";
 import { MAX_BYTES, EXT_POR_MIME, sniffImageMime } from "@/lib/referencia";
 import { TIPOGRAFIAS_BUCKET, TIPOGRAFIA_MAX_BYTES, TIPOGRAFIAS_POR_CLIENTE_MAX, archivoVisible, faltaTablaTipografias, leerTipografia, rutaTipografia } from "@/lib/prisma/formatos/tipografias";
-import { esRama, esRolGlobal, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
+import { acomodarRolRama, esRama, esSinTrack, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
 import { esSlackUserId } from "@/lib/slack-routing";
 import { BUCKET_EQUIPO } from "@/lib/persona-avatar";
 
@@ -61,7 +61,17 @@ export async function listarEquipo(): Promise<MiembroRow[]> {
     .order("track", { ascending: true })
     .order("sort_order", { ascending: true });
 
-  const rows = (miembros ?? []) as Omit<MiembroRow, "carga">[];
+  const rows = (miembros ?? []) as Omit<MiembroRow, "carga" | "clientes">[];
+
+  // Los clientes de cada Project Manager (0130): filas de «todo el cliente» en cliente_equipo.
+  const pms = rows.filter((r) => r.role === "pm").map((r) => r.id);
+  const { data: lleva, error: eLleva } = pms.length
+    ? await db.from("cliente_equipo").select("member_id, client_id").in("member_id", pms).is("division_id", null)
+        .returns<{ member_id: string; client_id: string }[]>()
+    : { data: [], error: null };
+  if (eLleva) console.error("listarEquipo (clientes de Cuentas):", eLleva.message);
+  const clientesDe = new Map<string, string[]>();
+  for (const f of lleva ?? []) clientesDe.set(f.member_id, [...(clientesDe.get(f.member_id) ?? []), f.client_id]);
 
   // Acotado al working set (patrón de cargarWorkload): sólo ideas VIVAS y activas, y
   // sólo las asignaciones de ésas. Antes se leían las dos tablas ENTERAS — crecen con el
@@ -81,7 +91,7 @@ export async function listarEquipo(): Promise<MiembroRow[]> {
     carga.set(a.member_id, (carga.get(a.member_id) ?? 0) + 1);
   }
 
-  return rows.map((r) => ({ ...r, carga: carga.get(r.id) ?? 0 }));
+  return rows.map((r) => ({ ...r, carga: carga.get(r.id) ?? 0, clientes: clientesDe.get(r.id) ?? [] }));
 }
 
 type Guardado = { ok: boolean; error?: string };
@@ -142,9 +152,9 @@ export async function guardarMiembro(
   // ni desactivarlo) — el guard de arriba sólo miraba el rol NUEVO, no el actual.
   const { data: actual } = await db
     .from("track_members")
-    .select("role, profile_id, track, email, slack_user_id")
+    .select("role, rama, profile_id, track, email, slack_user_id")
     .eq("id", id)
-    .maybeSingle<{ role: string; profile_id: string | null; track: string | null; email: string | null; slack_user_id: string | null }>();
+    .maybeSingle<{ role: string; rama: string; profile_id: string | null; track: string | null; email: string | null; slack_user_id: string | null }>();
   if (!actual) return { ok: false, error: "Esa persona ya no existe." };
   if (ROLES_SOLO_MASTER.has(String(actual.role)) && !canAssignAdmins(rol)) {
     return { ok: false, error: "Sólo el Master Builder puede editar a un admin." };
@@ -175,6 +185,11 @@ export async function guardarMiembro(
     }
   }
   if (!Object.keys(limpio).length) return { ok: false, error: "Nada que guardar." };
+  // Cuentas ⇔ Project Manager (0130): se completa el que falte. La pantalla usa la misma regla.
+  Object.assign(limpio, acomodarRolRama(actual, {
+    ...("role" in limpio ? { role: String(limpio.role) } : {}),
+    ...("rama" in limpio ? { rama: String(limpio.rama) } : {}),
+  }));
   // Un Slack escrito a mano es del espacio de Runna (el bot sólo llena otro espacio solo).
   // Sólo si CAMBIÓ: volver a guardar el mismo id no le borra su espacio.
   if ("slack_user_id" in limpio && limpio.slack_user_id !== actual.slack_user_id) limpio.slack_team_id = null;
@@ -196,8 +211,8 @@ export async function guardarMiembro(
   //  - si el rol EFECTIVO es global → track = null (ignora cualquier track del patch).
   //  - si pasa de global a doer y quedaría sin track → default 'normal'.
   const rolEfectivo = ("role" in limpio ? limpio.role : actual.role) as string;
-  const esGlobal = esRolGlobal(rolEfectivo);
-  if (esGlobal) {
+  const sinTrack = esSinTrack(rolEfectivo); // globales y Project Manager
+  if (sinTrack) {
     limpio.track = null;
   } else if (limpio.track == null && actual.track == null) {
     limpio.track = "normal";
@@ -209,7 +224,7 @@ export async function guardarMiembro(
   //  - global (admin/master) → sin grant: no viven en un track, lo miran todo.
   //  - doer con grant → su `track` HOME = el primero del grant, para que siempre tenga un
   //    track home DENTRO de su alcance (agrupa y ordena Equipo, y evita un home huérfano).
-  if (esGlobal) {
+  if (sinTrack) {
     limpio.tracks = null;
   } else if (Array.isArray(limpio.tracks) && limpio.tracks.length) {
     limpio.track = (limpio.tracks as string[])[0];
@@ -362,13 +377,16 @@ export async function crearMiembro(data: {
   const db = supabaseAdmin();
   // admin/master son GLOBALES → sin track (aunque la UI mande uno). lead/creative
   // conservan el suyo. (Pedro 2026-08-21.)
-  const rolNuevo = data.role ?? "creative";
-  const esGlobal = esRolGlobal(rolNuevo);
+  // Cuentas ⇔ Project Manager (0130): elegir uno completa el otro.
+  const par = acomodarRolRama({ role: "creative", rama: "creativo" }, { role: data.role, rama: data.rama });
+  const rolNuevo = par.role ?? "creative";
+  const rama = par.rama ?? "creativo";
+  const sinTrack = esSinTrack(rolNuevo); // globales y Project Manager
   const tracks = Array.isArray(data.tracks)
     ? [...new Set(data.tracks.filter((x): x is "real" | "normal" => TRACKS_VALIDOS.has(x)))]
     : [];
-  if (!esGlobal && !tracks.length) return { ok: false, error: "Elige al menos un track." };
-  const track: "real" | "normal" | null = esGlobal ? null : tracks[0];
+  if (!sinTrack && !tracks.length) return { ok: false, error: "Elige al menos un track." };
+  const track: "real" | "normal" | null = sinTrack ? null : tracks[0];
 
   // sort_order = siguiente en su track (para que aparezca al final). Con track
   // null (globales), `.is` — `.eq(null)` no matchea NULLs en Postgres.
@@ -388,8 +406,8 @@ export async function crearMiembro(data: {
     .insert({
       name: data.name.trim(),
       track,
-      tracks: esGlobal ? null : tracks,
-      rama: data.rama ?? "creativo",
+      tracks: sinTrack ? null : tracks,
+      rama,
       color: data.color ?? "#775cbf",
       role: rolNuevo,
       email: data.email?.trim() || null,
@@ -407,7 +425,30 @@ export async function crearMiembro(data: {
     return { ok: false, error: msg };
   }
   revalidatePath("/admin");
-  return { ok: true, miembro: { ...(creado as Omit<MiembroRow, "carga">), carga: 0 } };
+  return { ok: true, miembro: { ...(creado as Omit<MiembroRow, "carga" | "clientes">), carga: 0, clientes: [] } };
+}
+
+/**
+ * Pone o quita un cliente a un Project Manager (0130, F1). Sólo admin+. Es lo que decide qué ve en
+ * Greenlight: sin clientes no ve ninguno. Vale para todo el cliente (sus dos equipos).
+ */
+export async function ponerClienteCuentas(memberId: string, clientId: string, lleva: boolean): Promise<Guardado> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  if (!canAdmin(await getViewAs())) return { ok: false, error: "Sólo un admin edita el equipo." };
+  if (![memberId, clientId].every((x) => typeof x === "string" && UUID_RE.test(x)) || typeof lleva !== "boolean") {
+    return { ok: false, error: "Ese valor no es válido." };
+  }
+  const db = supabaseAdmin();
+  const { data: m } = await db.from("track_members").select("role").eq("id", memberId).maybeSingle<{ role: string }>();
+  if (m?.role !== "pm") return { ok: false, error: "Esa persona no es de Cuentas. Recarga la página." };
+  const { error } = lleva
+    ? await db.from("cliente_equipo").insert({ client_id: clientId, member_id: memberId, division_id: null, es_lead: false })
+    : await db.from("cliente_equipo").delete().eq("client_id", clientId).eq("member_id", memberId);
+  if (error && error.code !== "23505") { // ya lo llevaba: queda igual
+    return { ok: false, error: error.code === "23503" ? "Ese cliente ya no existe." : error.message };
+  }
+  revalidatePath("/admin");
+  return { ok: true };
 }
 
 // ── Actividad ──────────────────────────────────────────────
@@ -1006,11 +1047,16 @@ export async function eliminarMiembro(id: string): Promise<Guardado> {
   // Sus FK son CASCADE/SET NULL: borrar "tiene éxito" aunque tenga trabajo o autoría,
   // y se pierde en silencio (asignaciones borradas, autoría desligada). Se bloquea a
   // nivel app si tiene historial; para eso está el toggle "desactivar".
-  const [asigs, edits] = await Promise.all([
+  // Y lo que alguien de Cuentas escribió A NOMBRE del cliente (0130): sin su autor se leería como
+  // si lo hubiera escrito el cliente.
+  const historial = await Promise.all([
     db.from("idea_assignments").select("id", { count: "exact", head: true }).eq("member_id", id),
     db.from("field_edits").select("id", { count: "exact", head: true }).eq("member_id", id),
+    db.from("comments").select("id", { count: "exact", head: true }).eq("author_member_id", id).eq("kind", "client_change"),
+    db.from("correccion_respuestas").select("id", { count: "exact", head: true }).eq("author_member_id", id).eq("de_cliente", true),
   ]);
-  if ((asigs.count ?? 0) + (edits.count ?? 0) > 0) {
+  if (historial.some((h) => h.error)) return { ok: false, error: "No se pudo revisar su historial. Intenta de nuevo." };
+  if (historial.some((h) => (h.count ?? 0) > 0)) {
     return { ok: false, error: "Esta persona tiene tareas o autoría — desactívala en vez de borrarla." };
   }
 

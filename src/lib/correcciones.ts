@@ -36,6 +36,10 @@ export const ETIQUETA_ESTADO: Record<EstadoCorreccion, string> = {
   closed: "Confirmado",
 };
 
+/** Cómo se firma lo que Cuentas escribió a nombre del cliente (0130). Una sola frase para la tarea y
+ *  el portal; al cliente nunca le viaja el nombre (él lee «Rünna, a tu nombre»). */
+export const firmaCuentas = (nombre: string | null | undefined): string => `${nombre ?? "Cuentas"}, a nombre del cliente`;
+
 export type Correccion = {
   id: string;
   targetTabla: string | null;

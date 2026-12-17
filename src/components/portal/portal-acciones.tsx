@@ -25,6 +25,7 @@ export function PortalAcciones({
   reReview = false,
   nRevisados = 0,
   puedeActuar = true,
+  esCuentas = false,
   teRespondieron = false,
 }: {
   clienteSlug: string;
@@ -39,6 +40,8 @@ export function PortalAcciones({
   /** ¿El visor puede aprobar / pedir cambios? (cliente de esta marca o master).
    *  Un admin en sólo-lectura ve la barra informativa, sin botones. */
   puedeActuar?: boolean;
+  /** El Project Manager (F1): pide cambios a nombre del cliente. Aprobar le toca al cliente. */
+  esCuentas?: boolean;
 }) {
   const router = useRouter();
   const [pend, start] = useTransition();
@@ -58,7 +61,7 @@ export function PortalAcciones({
       <Barra>
         <div className="flex w-full items-center gap-2 text-[13px] text-muted-foreground">
           <Eye className="size-4 shrink-0" />
-          Vista de solo lectura — sólo el cliente (o el Master Builder) puede aprobar o pedir cambios.
+          Vista de solo lectura. Aprobar le toca al cliente; pedir cambios, al cliente o a su Project Manager.
         </div>
       </Barra>
     );
@@ -66,7 +69,7 @@ export function PortalAcciones({
   if (status === "delivered")
     return (
       <Barra>
-        <Estado tono="var(--status-completed)" Icon={Check} texto="Aprobaste esta idea. ¡Gracias!" />
+        <Estado tono="var(--status-completed)" Icon={Check} texto={esCuentas ? "El cliente aprobó esta idea." : "Aprobaste esta idea. ¡Gracias!"} />
       </Barra>
     );
   if (status === "in_corrections")
@@ -76,10 +79,14 @@ export function PortalAcciones({
           <Estado
             tono="var(--primary)"
             Icon={MessageSquare}
-            texto="El equipo te respondió en uno de tus cambios. Míralo en Control de Cambios y contéstale ahí."
+            texto={
+              esCuentas
+                ? "El equipo respondió en uno de los cambios. Míralo en Control de Cambios."
+                : "El equipo te respondió en uno de tus cambios. Míralo en Control de Cambios y contéstale ahí."
+            }
           />
         ) : (
-          <Estado tono="var(--status-corrections)" Icon={Clock} texto="Pediste cambios — el equipo está en ello." />
+          <Estado tono="var(--status-corrections)" Icon={Clock} texto={esCuentas ? "Cambios solicitados: el equipo está en ello." : "Pediste cambios — el equipo está en ello."} />
         )}
       </Barra>
     );
@@ -109,16 +116,19 @@ export function PortalAcciones({
   // Copy de la barra: al anotar cambios, el conteo; en la re-revisión (el equipo ya
   // aplicó lo pedido), un aviso claro de "revísalos"; si no, la instrucción base.
   const ayuda = hayCambios
-    ? `${n} ${n === 1 ? "cambio anotado" : "cambios anotados"}`
-    : reReview
-      ? `El equipo aplicó ${nRevisados} ${nRevisados === 1 ? "cambio que pediste" : "cambios que pediste"} — revísalos y aprueba, o pide más.`
-      : "Selecciona el texto que quieras cambiar, o aprueba la idea.";
+    ? `${n} ${n === 1 ? "cambio anotado" : "cambios anotados"}${esCuentas ? ". Se envían a nombre del cliente." : ""}`
+    : esCuentas
+      ? "Selecciona el texto y anota lo que pidió el cliente. Aprobar le toca a él."
+      : reReview
+        ? `El equipo aplicó ${nRevisados} ${nRevisados === 1 ? "cambio que pediste" : "cambios que pediste"} — revísalos y aprueba, o pide más.`
+        : "Selecciona el texto que quieras cambiar, o aprueba la idea.";
 
   return (
     <Barra>
       <p
         className={cn(
-          "hidden text-[13px] sm:block",
+          "text-[13px]",
+          !esCuentas && "hidden sm:block", // para Cuentas es la única línea de la barra
           reReview && !hayCambios ? "font-medium text-primary" : "text-muted-foreground",
         )}
       >
@@ -136,12 +146,12 @@ export function PortalAcciones({
           style={{ background: "color-mix(in srgb, var(--status-corrections) 82%, #000)" }}
         >
           <RefreshCw className="size-4 transition-transform duration-500 group-hover:rotate-180" />
-          Pedir {n === 1 ? "cambio" : "cambios"}
+          {esCuentas ? "Solicitar" : "Pedir"} {n === 1 ? "cambio" : "cambios"}
           <span className="ml-0.5 grid min-w-5 place-items-center rounded-full bg-white/25 px-1 text-xs tabular-nums">
             {n}
           </span>
         </button>
-      ) : confirmando ? (
+      ) : esCuentas ? null : confirmando ? (
         <div className="inline-flex items-center gap-2">
           <span className="hidden text-[13px] font-medium text-foreground sm:block">¿Aprobar esta idea?</span>
           <button

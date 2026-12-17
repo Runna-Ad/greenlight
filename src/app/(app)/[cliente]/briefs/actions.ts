@@ -12,6 +12,7 @@ import { piezaEnPortal } from "@/lib/portal-bucket";
 import { avisarAdminsDeBorrado, type AvisoBorrado } from "@/lib/aviso-borrado";
 import { MSG_REVISOR, puedeAsignarRevisorPaquete, revisorValido } from "@/lib/revisor-cliente";
 import { limpiarFilas } from "@/lib/fechas-clave";
+import { puedeFechar } from "@/lib/cuentas-db";
 
 export type EliminarBriefResultado =
   | { ok: true; aviso: AvisoBorrado | null }
@@ -117,8 +118,8 @@ export async function eliminarBrief(
 }
 
 /**
- * Pone (o quita, con `null`) la FECHA DE ENTREGA de un paquete — sólo admin/master
- * (Pedro 2026-11-12: "due dates are set by admins"). La fecha del brief no se guarda:
+ * Pone (o quita, con `null`) la FECHA DE ENTREGA de un paquete — admin/master
+ * (Pedro 2026-11-12: "due dates are set by admins") y el PM de ese cliente (F1, 2026-12-17). La fecha del brief no se guarda:
  * es la más lejana de sus paquetes, así que se mueve sola.
  */
 export async function ponerFechaPaquete(
@@ -127,9 +128,8 @@ export async function ponerFechaPaquete(
   fecha: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
-  const [role, soloLectura] = await Promise.all([getViewAs(), esCuentaSoloLectura()]);
-  if (soloLectura) return { ok: false, error: MSG_SOLO_LECTURA };
-  if (!canAdmin(role)) return { ok: false, error: "Sólo un admin o master pone la fecha de un paquete." };
+  if (await esCuentaSoloLectura()) return { ok: false, error: MSG_SOLO_LECTURA };
+  if (!(await puedeFechar(cliente))) return { ok: false, error: "Sólo un admin o el Project Manager de este cliente pone la fecha de un paquete." };
   // Una fecha de calendario real (31/02 no) entre 2020 y 2100: el navegador puede mandar
   // "0002-11-20" mientras se teclea el año.
   if (fecha !== null) {
@@ -307,7 +307,7 @@ export async function ponerLinkBrief(
  *   cada paquete tuviera (el pop up avisa antes si alguno se editó a mano).
  * - Desde un paquete («Ver fechas clave»): sólo ese paquete; queda marcado «editado a mano».
  * La «Fecha» del paquete (Entrega en Hub) la recalcula la base con cada guardado.
- * Admin y master; Admin Jr no.
+ * Admin y master (Admin Jr no) y el PM que lleva ese cliente (F1, 2026-12-17).
  */
 export async function guardarFechasClave(
   cliente: string,
@@ -315,9 +315,8 @@ export async function guardarFechasClave(
   filasEntrada: unknown,
 ): Promise<{ ok: true; paquetes: number } | { ok: false; error: string }> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
-  const [role, soloLectura] = await Promise.all([getViewAs(), esCuentaSoloLectura()]);
-  if (soloLectura) return { ok: false, error: MSG_SOLO_LECTURA };
-  if (!canAdmin(role)) return { ok: false, error: "Sólo un admin o master pone las fechas clave." };
+  if (await esCuentaSoloLectura()) return { ok: false, error: MSG_SOLO_LECTURA };
+  if (!(await puedeFechar(cliente))) return { ok: false, error: "Sólo un admin o el Project Manager de este cliente pone las fechas clave." };
   const filas = limpiarFilas(filasEntrada);
   if (!filas) return { ok: false, error: "Alguna fecha no es válida." };
   if (!filas.length) return { ok: true, paquetes: 0 };

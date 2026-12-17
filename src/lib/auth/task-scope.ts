@@ -3,11 +3,13 @@ import { getCurrentUser } from "@/lib/identity";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { esDeProduccion, esRealParaProduccion } from "@/lib/produccion";
 import { esDeDiseno } from "@/lib/diseno";
+import { puedeVerCliente } from "@/lib/cuentas-db";
 
 export type ScopeResult = { ok: true } | { ok: false; error: string };
 
 export const MSG_PRODUCCION_SOLO_LEE = "Producción ve lo de Creativo pero no lo cambia.";
 export const MSG_DISENO_SOLO_LEE = "Diseño ve lo de Creativo pero no lo cambia.";
+export const MSG_CUENTAS_SOLO_LEE = "Cuentas ve la tarea pero no la cambia.";
 
 /**
  * Quién puede ABRIR (leer) una tarea. Todo el que puede trabajarla (assertCanActOnTask), y
@@ -17,6 +19,17 @@ export const MSG_DISENO_SOLO_LEE = "Diseño ve lo de Creativo pero no lo cambia.
  */
 export async function assertCanViewTask(ideaId: string): Promise<ScopeResult> {
   const u = await getCurrentUser();
+  // Cuentas (0130): las tareas de los clientes que lleva, sólo para leer.
+  if (u?.role === "pm") {
+    const { data } = await supabaseAdmin()
+      .from("ideas")
+      .select("briefs(clients(slug))")
+      .eq("id", ideaId)
+      .is("deleted_at", null)
+      .maybeSingle<{ briefs: { clients: { slug: string } | null } | null }>();
+    const slug = data?.briefs?.clients?.slug;
+    return slug && (await puedeVerCliente(slug)) ? { ok: true } : { ok: false, error: "No llevas este cliente." };
+  }
   // Diseño (0119): su Lead abre cualquier tarea (su tablero las ve todas, también en WiP); su
   // especialista, las que su lead le asignó (asignaciones_diseno). Sólo leer, como Producción.
   if (u?.member && esDeDiseno({ role: u.role, rama: u.member.rama })) {
@@ -59,6 +72,7 @@ export async function assertCanViewTask(ideaId: string): Promise<ScopeResult> {
  *   • master / admin → agency-wide (any task).
  *   • lead           → DEPARTMENTAL: only tasks in their own track (ideas.track).
  *   • creative       → only tasks they're ASSIGNED to (idea_assignments.member_id).
+ *   • pm             → nunca (Cuentas la lee: assertCanViewTask; sus cambios van por el portal).
  *   • client / none  → denied.
  *
  * Closes two launch gaps: a specialist editing any task by URL, and a lead acting
@@ -70,6 +84,7 @@ export async function assertCanActOnTask(ideaId: string): Promise<ScopeResult> {
   if (!u) return { ok: false, error: "Inicia sesión para continuar." };
   if (u.role === "master" || u.role === "admin") return { ok: true };
   if (u.role === "client") return { ok: false, error: "Un cliente no trabaja tareas internas." };
+  if (u.role === "pm") return { ok: false, error: MSG_CUENTAS_SOLO_LEE };
   if (!u.member) return { ok: false, error: "Tu cuenta no está ligada a un miembro del equipo." };
   // La rama Producción LEE lo de Creativo pero no lo cambia (Pedro, imagen del tablero:
   // «sin poder editarlas, únicamente tendrán permiso de lectura»). Esta es la puerta de

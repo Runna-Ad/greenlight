@@ -39,7 +39,7 @@ export type TerminoAjuste = {
   borrable: boolean;
 };
 
-export type EquipoAjuste = { id: string; memberId: string; nombre: string; divisionId: string | null; esLead: boolean };
+export type EquipoAjuste = { id: string; memberId: string; nombre: string; divisionId: string | null; esLead: boolean; /** Project Manager (0130): se pone en Admin › Equipo. */ esPm: boolean };
 export type Candidato = { id: string; nombre: string; esLeadDeRol: boolean };
 
 export type AjustesCliente = {
@@ -146,18 +146,24 @@ export async function leerAjustesCliente(db: Db, slug: string): Promise<AjustesC
     .filter((p) => p.rama !== "produccion");
   const nombre = new Map(personas.map((p) => [p.id, p.name]));
   const filasEq = (eq.data ?? []) as { id: string; member_id: string; division_id: string | null; es_lead: boolean }[];
+  const pms = new Set<string>(); // Cuentas (0130): se ven aquí, se ponen en Admin › Equipo
   // Quien ya no puede estar (desactivado, otro rol o rama Producción) se ve con la razón.
   const faltan = [...new Set(filasEq.map((e) => e.member_id).filter((id) => !nombre.has(id)))];
   if (faltan.length) {
     const { data: otros, error: eo } = await db.from("track_members").select("id, name, role, rama, active").in("id", faltan);
     if (eo) throw new Error(`No se pudo leer el equipo: ${eo.message}`);
     for (const o of (otros ?? []) as { id: string; name: string; role: string; rama: string | null; active: boolean }[]) {
+      if (o.role === "pm" && o.active) {
+        pms.add(o.id);
+        nombre.set(o.id, o.name);
+        continue;
+      }
       const razon = !o.active ? "desactivado" : o.rama === "produccion" ? "rama Producción" : "rol sin equipo";
       nombre.set(o.id, `${o.name} (${razon})`);
     }
   }
   const equipo = filasEq
-    .map((e) => ({ id: e.id, memberId: e.member_id, nombre: nombre.get(e.member_id) ?? "Persona borrada", divisionId: e.division_id, esLead: e.es_lead }))
+    .map((e) => ({ id: e.id, memberId: e.member_id, nombre: nombre.get(e.member_id) ?? "Persona borrada", divisionId: e.division_id, esLead: e.es_lead, esPm: pms.has(e.member_id) }))
     .sort((x, y) => Number(y.esLead) - Number(x.esLead) || x.nombre.localeCompare(y.nombre, "es"));
 
   const otros: Sugerencia[] = ((ajenos.data ?? []) as {

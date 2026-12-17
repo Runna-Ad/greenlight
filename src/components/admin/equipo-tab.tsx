@@ -17,13 +17,15 @@ import { cn } from "@/lib/utils";
 import { Pill } from "@/components/ui/pill";
 import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import { ROLE_LABEL, type ViewRole } from "@/lib/roles";
-import { RAMAS, RAMA_LABEL, ROLES_ASIGNABLES, esRolGlobal, ramaDe, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
-import { crearMiembro, guardarMiembro, eliminarMiembro, enviarInvitacion } from "@/app/(app)/admin/actions";
+import { RAMAS, RAMA_LABEL, ROLES_ASIGNABLES, acomodarRolRama, esRolGlobal, esSinTrack, ramaDe, type MiembroRow, type Rama, type RolAsignable } from "@/lib/equipo";
+import { crearMiembro, guardarMiembro, eliminarMiembro, enviarInvitacion, ponerClienteCuentas } from "@/app/(app)/admin/actions";
 
 // admin_jr no es un rol de vista (ve como admin), así que su nombre vive aquí.
 const rolLabel = (r: string) => (r === "admin_jr" ? "Admin Jr" : (ROLE_LABEL[r as ViewRole] ?? r));
 
-export function EquipoTab({ inicial, esMaster }: { inicial: MiembroRow[]; esMaster: boolean }) {
+type ClienteOpcion = { id: string; name: string };
+
+export function EquipoTab({ inicial, esMaster, clientes }: { inicial: MiembroRow[]; esMaster: boolean; clientes: ClienteOpcion[] }) {
   const [miembros, setMiembros] = useState<MiembroRow[]>(inicial);
   const [confirmar, setConfirmar] = useState<MiembroRow | null>(null);
   const [confirmarBorrar, setConfirmarBorrar] = useState<MiembroRow | null>(null);
@@ -45,10 +47,15 @@ export function EquipoTab({ inicial, esMaster }: { inicial: MiembroRow[]; esMast
     // limpia el track localmente; al pasar de global a doer sin track, default normal.
     // Así la UI no muestra un estado imposible entre el guardado y el revalidate.
     const local: Partial<MiembroRow> = { ...patch };
-    if ("role" in patch) {
-      const esGlobal = esRolGlobal(patch.role as string);
-      if (esGlobal) local.track = null;
-      else if (prev && prev.track == null) local.track = "normal";
+    if (prev && ("role" in patch || "rama" in patch)) {
+      // Cuentas ⇔ Project Manager: la misma regla que el servidor completa el que falte.
+      const par = acomodarRolRama(prev, { role: patch.role, rama: patch.rama });
+      Object.assign(local, par);
+      const rol = par.role ?? prev.role;
+      if (esSinTrack(rol)) local.track = null;
+      else if (prev.track == null) local.track = "normal";
+      // Entrar o salir de Cuentas empieza sin clientes (0130).
+      if ((rol === "pm") !== (prev.role === "pm")) local.clientes = [];
     }
     setMiembros((ms) => ms.map((m) => (m.id === id ? { ...m, ...local } : m)));
     const r = await guardarMiembro(id, patch);
@@ -59,9 +66,24 @@ export function EquipoTab({ inicial, esMaster }: { inicial: MiembroRow[]; esMast
         setMiembros((ms) => ms.map((m) => (m.id === id ? { ...m, ...antes } : m)));
       }
       toast.error(r.error ?? "No se pudo guardar.");
-    } else if (prev && patch.rama) {
+    } else if (prev && local.rama && local.rama !== prev.rama) {
       // La tarjeta salta a otro grupo: se dice a dónde se fue.
-      toast.success(`${prev.name} ahora está en ${RAMA_LABEL[patch.rama]}.`);
+      toast.success(
+        local.rama === "cuentas"
+          ? `${prev.name} ahora es Project Manager en Cuentas. Elige qué clientes lleva.`
+          : `${prev.name} ahora está en ${RAMA_LABEL[local.rama]}.`,
+      );
+    }
+  }
+
+  async function ponerCliente(m: MiembroRow, clientId: string, lleva: boolean) {
+    const con = (l: boolean) => (ms: MiembroRow[]) =>
+      ms.map((x) => (x.id !== m.id ? x : { ...x, clientes: l ? [...new Set([...x.clientes, clientId])] : x.clientes.filter((c) => c !== clientId) }));
+    setMiembros(con(lleva));
+    const r = await ponerClienteCuentas(m.id, clientId, lleva).catch(() => ({ ok: false, error: "No hubo conexión." }));
+    if (!r.ok) {
+      setMiembros(con(!lleva));
+      toast.error(r.error ?? "No se pudo guardar.");
     }
   }
 
@@ -96,6 +118,8 @@ export function EquipoTab({ inicial, esMaster }: { inicial: MiembroRow[]; esMast
           guardar={guardar}
           onActivo={alternarActivo}
           onBorrar={setConfirmarBorrar}
+          clientes={clientes}
+          onCliente={ponerCliente}
         />
       ))}
 
@@ -199,6 +223,8 @@ function Grupo({
   guardar,
   onActivo,
   onBorrar,
+  clientes,
+  onCliente,
 }: {
   titulo: string;
   /** Con esto, el grupo se ve aunque no tenga a nadie. */
@@ -208,6 +234,9 @@ function Grupo({
   guardar: (id: string, patch: Partial<MiembroRow>) => void;
   onActivo: (m: MiembroRow, next: boolean) => void;
   onBorrar: (m: MiembroRow) => void;
+  /** Cuentas: los clientes entre los que se elige y cómo se guarda cada uno. */
+  clientes?: ClienteOpcion[];
+  onCliente?: (m: MiembroRow, clientId: string, lleva: boolean) => void;
 }) {
   if (miembros.length === 0 && !vacio) return null;
   return (
@@ -218,7 +247,7 @@ function Grupo({
       {miembros.length === 0 && <p className="text-sm text-muted-foreground">{vacio}</p>}
       <div className="space-y-2">
         {miembros.map((m) => (
-          <MiembroCard key={m.id} m={m} esMaster={esMaster} guardar={guardar} onActivo={onActivo} onBorrar={onBorrar} />
+          <MiembroCard key={m.id} m={m} esMaster={esMaster} guardar={guardar} onActivo={onActivo} onBorrar={onBorrar} clientes={clientes} onCliente={onCliente} />
         ))}
       </div>
     </section>
@@ -231,12 +260,16 @@ function MiembroCard({
   guardar,
   onActivo,
   onBorrar,
+  clientes = [],
+  onCliente,
 }: {
   m: MiembroRow;
   esMaster: boolean;
   guardar: (id: string, patch: Partial<MiembroRow>) => void;
   onActivo: (m: MiembroRow, next: boolean) => void;
   onBorrar: (m: MiembroRow) => void;
+  clientes?: ClienteOpcion[];
+  onCliente?: (m: MiembroRow, clientId: string, lleva: boolean) => void;
 }) {
   // El rol actual puede no estar en la lista corta (p.ej. un valor viejo): se
   // agrega para no perderlo del selector.
@@ -251,6 +284,17 @@ function MiembroCard({
   // track home mientras no se otorgue nada, así nadie se queda sin alcance.
   const tracksOtorgados =
     m.tracks && m.tracks.length ? m.tracks : m.track ? [m.track] : [];
+  // Entrar a Cuentas o salir de ahí borra cosas que no regresan solas (tracks o clientes): se pregunta.
+  const moverDeArea = (patch: { role?: string; rama?: Rama }) => {
+    const pregunta =
+      m.role === "pm"
+        ? `¿Sacar a ${m.name} de Cuentas? Pierde la lista de clientes que lleva.`
+        : patch.role === "pm" || patch.rama === "cuentas"
+          ? `¿Pasar a ${m.name} a Cuentas como Project Manager? Deja su rol y sus tracks de ahora, y empieza sin clientes.`
+          : null;
+    if (pregunta && !window.confirm(pregunta)) return;
+    guardar(m.id, patch);
+  };
 
   return (
     <div
@@ -315,7 +359,7 @@ function MiembroCard({
           ) : (
             <select
               value={m.rama}
-              onChange={(e) => guardar(m.id, { rama: e.target.value as Rama })}
+              onChange={(e) => moverDeArea({ rama: e.target.value as Rama })}
               aria-label={`Rama de ${m.name}`}
               className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -328,7 +372,7 @@ function MiembroCard({
         <Campo label="Rol">
           <select
             value={m.role}
-            onChange={(e) => guardar(m.id, { role: e.target.value })}
+            onChange={(e) => moverDeArea({ role: e.target.value })}
             className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {roles.map((r) => (
@@ -336,8 +380,13 @@ function MiembroCard({
             ))}
           </select>
         </Campo>
-        <Campo label="Tracks" hint={esGlobal ? undefined : "uno o ambos"}>
-          {esGlobal ? (
+        <Campo
+          label={m.role === "pm" ? "Clientes que lleva" : "Tracks"}
+          hint={esGlobal ? undefined : m.role === "pm" ? (m.clientes.length ? "sólo ve éstos" : "elige al menos uno") : "uno o ambos"}
+        >
+          {m.role === "pm" ? (
+            <ClientesMultiSelect nombre={m.name} clientes={clientes} value={m.clientes} onChange={(id, v) => onCliente?.(m, id, v)} />
+          ) : esGlobal ? (
             <span
               className="flex h-8 items-center rounded-md border border-dashed border-border px-2 text-sm text-muted-foreground"
               title="Admin/Master ven todos los equipos — no se acotan a un track"
@@ -373,7 +422,9 @@ function MiembroCard({
           <Switch checked={m.notify_email} onCheckedChange={(v) => guardar(m.id, { notify_email: v })} aria-label="Recibe emails" />
           Recibe emails
         </label>
-        {/* Lo decide sólo el Master, y el Master siempre entra: su propio acceso no se apaga. */}
+        {/* Lo decide sólo el Master, y el Master siempre entra: su propio acceso no se apaga.
+            Cuentas no usa HÜE: sus interruptores no salen (no le servirían de nada). */}
+        {m.role !== "pm" && (<>
         <label
           className="flex items-center gap-2 text-sm text-foreground"
           title={m.role === "master" ? "El Master Builder siempre tiene acceso" : esMaster ? "Decide si esta persona ve y usa HÜE Prisma" : "Sólo el Master Builder lo cambia"}
@@ -398,6 +449,7 @@ function MiembroCard({
           />
           HÜE Creativo
         </label>
+        </>)}
         {/* Pool de Talentos (0103): sólo Leads y arriba lo pueden usar, así que el
             interruptor no sale para un especialista (no le serviría de nada). */}
         {(esRolGlobal(m.role) || m.role === "lead") && (
@@ -454,6 +506,42 @@ function TrackMultiSelect({
     <div className="flex gap-1.5" role="group" aria-label="Tracks">
       {chip("real", "Real")}
       {chip("normal", "Normal")}
+    </div>
+  );
+}
+
+/** Los clientes de un Project Manager (0130): un botón por cliente; sin ninguno no ve nada. */
+function ClientesMultiSelect({
+  nombre,
+  clientes,
+  value,
+  onChange,
+}: {
+  nombre: string;
+  clientes: ClienteOpcion[];
+  value: string[];
+  onChange: (clientId: string, lleva: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Clientes de ${nombre}`}>
+      {clientes.map((c) => {
+        const lleva = value.includes(c.id);
+        return (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => onChange(c.id, !lleva)}
+            aria-pressed={lleva}
+            className={cn(
+              "flex h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-sm transition-colors",
+              lleva ? "border-primary bg-primary/10 text-primary" : "border-input text-muted-foreground hover:border-primary",
+            )}
+          >
+            {lleva && <Check className="size-3.5" />}
+            {c.name}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -541,6 +629,13 @@ function AgregarPersona({
   const [guardando, setGuardando] = useState(false);
   // admin/master son globales: sin track (el server lo pone null de todos modos).
   const esGlobalNuevo = esRolGlobal(role);
+  const esPm = role === "pm";
+  // Cuentas ⇔ Project Manager: elegir uno acomoda el otro (la misma regla del servidor).
+  const cambiar = (patch: { role?: string; rama?: string }) => {
+    const par = acomodarRolRama({ role, rama }, patch);
+    if (par.role) setRole(par.role as RolAsignable);
+    if (par.rama) setRama(par.rama as Rama);
+  };
 
   const reset = () => {
     setName(""); setTracks(["real"]); setRole("creative"); setRama("creativo");
@@ -603,7 +698,7 @@ function AgregarPersona({
                   Global · todas
                 </span>
               ) : (
-                <select id="f-rama" value={rama} onChange={(e) => setRama(e.target.value as Rama)}
+                <select id="f-rama" value={rama} onChange={(e) => cambiar({ rama: e.target.value })}
                   className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   {RAMAS.map((r) => (
                     <option key={r} value={r}>{RAMA_LABEL[r]}</option>
@@ -613,7 +708,7 @@ function AgregarPersona({
             </div>
             <div>
               <Label htmlFor="f-rol" className="mb-1 block">Rol</Label>
-              <select id="f-rol" value={role} onChange={(e) => setRole(e.target.value as RolAsignable)}
+              <select id="f-rol" value={role} onChange={(e) => cambiar({ role: e.target.value })}
                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {ROLES_ASIGNABLES.map((r) => (
                   <option key={r} value={r}>{rolLabel(r)}</option>
@@ -622,8 +717,12 @@ function AgregarPersona({
             </div>
           </div>
           <div>
-            <Label className="mb-1 block">Tracks {!esGlobalNuevo && <span className="text-muted-foreground">(uno o ambos)</span>}</Label>
-            {esGlobalNuevo ? (
+            <Label className="mb-1 block">{esPm ? "Clientes" : "Tracks"} {!esGlobalNuevo && !esPm && <span className="text-muted-foreground">(uno o ambos)</span>}</Label>
+            {esPm ? (
+              <p className="rounded-md border border-dashed border-border px-2 py-2 text-sm text-muted-foreground">
+                Al agregarla, elige en su tarjeta qué clientes lleva. Sin clientes no ve ninguno.
+              </p>
+            ) : esGlobalNuevo ? (
               <span
                 className="flex h-9 items-center rounded-md border border-dashed border-border px-2 text-sm text-muted-foreground"
                 title="Admin/Master ven todos los equipos — no se acotan a un track"

@@ -34,7 +34,11 @@ export function Equipo({ d }: { d: AjustesCliente }) {
           <li key={e.id} className="flex flex-wrap items-center gap-3 py-2">
             <span className="min-w-40 flex-1 text-sm font-medium text-foreground">{e.nombre}</span>
             <span className="text-xs text-muted-foreground">{e.divisionId ? divNombre.get(e.divisionId) ?? "?" : "Todo el cliente"}</span>
-            {d.esDidi ? (
+            {e.esPm ? (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Sus clientes se eligen en Admin › Equipo">
+                <Lock className="size-3" aria-hidden /> Project Manager
+              </span>
+            ) : d.esDidi ? (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Lock className="size-3" aria-hidden /> {e.esLead ? "Lead" : "Creativo"}
               </span>

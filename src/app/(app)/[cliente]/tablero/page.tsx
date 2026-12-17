@@ -19,6 +19,8 @@ import { esDeDiseno } from "@/lib/diseno";
 import { TableroDiseno } from "@/components/board/tablero-diseno";
 import { cargarTableroDiseno } from "@/lib/tablero-diseno-data";
 import { esDidiPorSlug } from "@/lib/formulario-cliente-db";
+import { puedeVerCliente } from "@/lib/cuentas-db";
+import { ClienteAjeno } from "@/components/cliente-ajeno";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,8 @@ type BoardData = { tasks: Task[]; members: Member[]; briefs: BriefOption[]; marc
  */
 function visibleParaRol(tasks: Task[], role: ViewRole, soy: Soy | null): Task[] {
   if (role === "master" || role === "admin") return tasks;
+  // Cuentas: todo el tablero del cliente (la página ya revisó que lo lleva), sólo para leer.
+  if (role === "pm") return tasks;
   // Lead: su alcance EFECTIVO de tracks (grant multi-track puede ser uno o ambos).
   if (role === "lead") return soy?.tracks?.length ? tasks.filter((t) => soy.tracks.includes(t.track)) : [];
   // Creative: sólo lo asignado, y NO las tareas con cambios del cliente sin resolver
@@ -197,6 +201,8 @@ export default async function TableroPage({
     );
   }
 
+  if (!(await puedeVerCliente(cliente))) return <ClienteAjeno />;
+
   // Qué tablero: la rama Producción SIEMPRE ve el suyo, y Diseño el suyo (0119); admin/master
   // eligen con el interruptor Creativo | Producción | Diseño (Pedro, P2); los demás, Creativo.
   const rama = soy?.rama ?? null;
@@ -270,7 +276,7 @@ export default async function TableroPage({
         <EmptyState
           icon={LayoutGrid}
           titulo="Todavía no hay tareas"
-          descripcion="Trae un proyecto del Google Sheet para empezar a producir."
+          descripcion={canSee(role, "sync") ? "Trae un proyecto del Google Sheet para empezar a producir." : "Aquí salen las tareas en cuanto el equipo las cree."}
         >
           {canSee(role, "sync") && (
             <Button asChild variant="outline">
@@ -293,7 +299,7 @@ export default async function TableroPage({
           soyId={soy?.id ?? null}
           marcaColor={data?.marcaColor ?? null}
           revisorOpciones={data?.revisorOpciones ?? []}
-          soloLectura={soloLectura}
+          soloLectura={soloLectura || role === "pm"}
           esDidi={esDidi}
         />
       )}

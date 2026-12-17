@@ -7,9 +7,12 @@ import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canAdmin, canCreateBrief, canSee } from "@/lib/roles";
 import { cargarBundles } from "@/lib/bundle-data";
+import { flujosDeCliente } from "@/lib/paquetes-data";
 import { usuariosCliente } from "@/lib/revisor-cliente-data";
 import { flujosDe, type Flujo } from "@/lib/fechas-clave";
 import { BundleCard } from "@/components/briefs/bundle-card";
+import { puedeFechar, puedeVerCliente } from "@/lib/cuentas-db";
+import { ClienteAjeno } from "@/components/cliente-ajeno";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +46,10 @@ export default async function BriefsPage({
     );
   }
 
+  if (!(await puedeVerCliente(cliente))) return <ClienteAjeno />;
+  // Las fechas también las pone Cuentas en sus clientes (F1); lo demás del card sigue siendo de admin.
+  const ponerFechas = await puedeFechar(cliente);
+
   const cli = hasSupabase()
     ? (await supabaseAdmin().from("clients").select("id").eq("slug", cliente).maybeSingle<{ id: string }>()).data
     : null;
@@ -52,15 +59,7 @@ export default async function BriefsPage({
         esDidiPorSlug(supabaseAdmin(), cliente),
         // Usuarios activos del portal de ESTE cliente: los revisores posibles de cada paquete (0117).
         cli ? usuariosCliente(cli.id) : [],
-        // Los flujos del pop up de fechas clave (0118): las divisiones del cliente, o uno solo.
-        cli
-          ? supabaseAdmin().from("divisiones").select("id, nombre, activa").eq("client_id", cli.id).order("orden").order("created_at")
-              .returns<{ id: string; nombre: string; activa: boolean }[]>()
-              .then(({ data, error }) => {
-                if (error) console.error("briefs (divisiones):", error.message);
-                return flujosDe(data ?? []);
-              })
-          : flujosDe([]),
+        cli ? flujosDeCliente(cli.id) : flujosDe([]),
       ])
     : [[], true, [], flujosDe([]) as Flujo[]];
   // Quien puede asignar ve la lista entera; los demás sólo los nombres ya puestos en sus paquetes
@@ -105,7 +104,7 @@ export default async function BriefsPage({
           <p className="mt-3 text-sm text-muted-foreground">
             {esEspecialista
               ? "Ningún brief tiene tareas tuyas todavía."
-              : "Aún no hay briefs con tareas. Crea el primero para capturar ideas."}
+              : `Aún no hay briefs con tareas.${creaBrief ? " Crea el primero para capturar ideas." : ""}`}
           </p>
           {creaBrief && (
             <Button asChild variant="outline" className="mt-4">
@@ -116,7 +115,7 @@ export default async function BriefsPage({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {bundles.map((b) => (
-            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeFecha={editaBrief} esDidi={esDidi} revisores={revisores} flujos={flujos} />
+            <BundleCard key={b.brief_ids.join(",")} bundle={b} cliente={cliente} puedeBorrar={editaBrief} puedeEditar={editaBrief} puedeFecha={ponerFechas} esDidi={esDidi} revisores={revisores} flujos={flujos} />
           ))}
         </div>
       )}

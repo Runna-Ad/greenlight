@@ -9,6 +9,8 @@ export type AppRole =
   | "admin"
   | "lead"
   | "specialist_lead"
+  | "admin_jr"
+  | "pm"
   | "creative"
   | "delivery"
   | "client";

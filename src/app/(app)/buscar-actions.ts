@@ -5,6 +5,7 @@ import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getCurrentUser } from "@/lib/identity";
 import { tracksVisibles } from "@/lib/roles";
+import { clientesDeCuentas } from "@/lib/cuentas-db";
 import { contextoDeTareas } from "@/lib/paquetes-data";
 import { ddmm } from "@/lib/paquetes";
 
@@ -24,7 +25,7 @@ export type ResultadoBusqueda = {
  * Búsqueda global desde el topbar: tareas (por naming/código/concepto), paquetes (por
  * nombre; fase 3, Pedro 2026-11-13: abre el tablero ya filtrado) y briefs (por título). Acotada por identidad, IGUAL que el tablero/bundle — un cliente no busca
  * (sólo su portal); un especialista sólo ve sus tareas; un lead, sus tracks;
- * admin/master, todo. Sin esto, el buscador sería una fuga cross-tenant. (reap 2026-09-02)
+ * un PM, los clientes que lleva; admin/master, todo. Sin esto, el buscador sería una fuga cross-tenant. (reap 2026-09-02)
  */
 export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
   if (!hasSupabase()) return [];
@@ -38,7 +39,11 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
   // Escapa comodines de PostgREST ilike: %, _ y la coma (separa filtros en .or()).
   const patron = `%${q.replace(/[%_,]/g, (c) => `\\${c}`)}%`;
 
-  const tracks = tracksVisibles(u.role, u.member?.tracks ?? null); // null = todos
+  // Cuentas se acota por cliente, no por equipo: todos los tracks, sólo los clientes que lleva.
+  const cuentas = await clientesDeCuentas(); // null = no es PM
+  if (cuentas && !cuentas.length) return [];
+  const slugs = cuentas?.map((c) => c.slug) ?? null;
+  const tracks = cuentas ? null : tracksVisibles(u.role, u.member?.tracks ?? null); // null = todos
   const soyId = u.member?.id ?? null;
 
   // ── Tareas (board_tasks ya trae slug, miembros y track) ──
@@ -48,6 +53,7 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
     .or(`naming_base.ilike.${patron},code.ilike.${patron},concepto.ilike.${patron}`)
     .limit(30);
   if (tracks) tq = tq.in("track", tracks); // lead: sus tracks
+  if (slugs) tq = tq.in("client_slug", slugs); // PM: sus clientes
   const { data: tareasRaw } = await tq.returns<{
     id: string; naming_base: string | null; code: string | null; concepto: string | null;
     client_slug: string | null; track: string; member_ids: string[];
@@ -71,15 +77,17 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
     slug: t.client_slug,
   }));
 
-  // ── Paquetes (lead/admin/master, como los briefs): por nombre. Sólo los que tienen tareas
+  // ── Paquetes (lead/admin/master/PM, como los briefs): por nombre. Sólo los que tienen tareas
   //    vivas que esta persona ve (un lead, las de su equipo). Abren el tablero de su cliente
   //    ya filtrado a ese paquete. ──
   const rPaquetes: ResultadoBusqueda[] = [];
   if (u.role !== "creative") {
-    const { data: paqs } = await db
+    let pq = db
       .from("paquetes")
       .select("id, nombre, brief_date, clients(slug)")
-      .ilike("nombre", patron)
+      .ilike("nombre", patron);
+    if (cuentas) pq = pq.in("client_id", cuentas.map((c) => c.id));
+    const { data: paqs } = await pq
       // Holgado: los que no tienen tareas que esta persona ve se descartan DESPUÉS.
       .limit(100)
       .returns<{ id: string; nombre: string; brief_date: string | null; clients: { slug: string } | { slug: string }[] | null }[]>();
@@ -111,13 +119,15 @@ export async function buscar(qRaw: string): Promise<ResultadoBusqueda[]> {
   // ── Briefs (sólo roles que ven /briefs con panorama; el creative igual entra por
   //    sus tareas). Acotado por los clientes que ya salieron en las tareas + búsqueda
   //    directa por título, y por track del lead vía sus tareas. Para simplificar y no
-  //    filtrar de más, los briefs se buscan sólo para lead/admin/master. ──
+  //    filtrar de más, los briefs se buscan sólo para lead/admin/master/PM. ──
   const rBriefs: ResultadoBusqueda[] = [];
   if (u.role !== "creative") {
-    const { data: briefsRaw } = await db
+    let bq = db
       .from("board_tasks")
       .select("brief_id, brief_title, client_slug, track")
-      .ilike("brief_title", patron)
+      .ilike("brief_title", patron);
+    if (slugs) bq = bq.in("client_slug", slugs);
+    const { data: briefsRaw } = await bq
       .limit(60)
       .returns<{ brief_id: string; brief_title: string | null; client_slug: string | null; track: string }[]>();
     const vistos = new Set<string>();

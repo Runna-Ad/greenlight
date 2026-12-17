@@ -105,8 +105,8 @@ export function transicionRequiereLead(from: AssetStatus, to: AssetStatus): bool
  * o el lead esperando a que el especialista mande a revisión).
  */
 export function actionsFor(status: AssetStatus, ctx: TaskContext): TaskAction[] {
-  // El cliente nunca mueve trabajo interno.
-  if (ctx.role === "client") return [];
+  // El cliente nunca mueve trabajo interno; Cuentas lo ve, tampoco lo mueve.
+  if (ctx.role === "client" || ctx.role === "pm") return [];
 
   switch (status) {
     case "todo":

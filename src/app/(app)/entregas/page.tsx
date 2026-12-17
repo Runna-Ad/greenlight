@@ -4,6 +4,7 @@ import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { ROLE_LABEL, canSee, canSeeEn, canAdmin, tracksVisibles } from "@/lib/roles";
+import { clientesDeCuentas } from "@/lib/cuentas-db";
 import type { Track } from "@/lib/vocab";
 import { EntregasBoard, type BriefArchivo } from "@/components/entregas/entregas-board";
 import { paquetesDeTareas, cargarPaquetes } from "@/lib/paquetes-data";
@@ -20,8 +21,8 @@ import { agruparArchivo } from "@/lib/entregas-archivo";
 const fmtFecha = (iso: string | null): string | null =>
   iso ? new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : null;
 
-async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
-  if (!hasSupabase()) return [];
+async function cargarArchivo(tracks: Track[] | null, clienteIds: string[] | null): Promise<BriefArchivo[]> {
+  if (!hasSupabase() || clienteIds?.length === 0) return [];
   const db = supabaseAdmin();
   // TODO el trabajo Greenlit (delivered), más reciente primero. Cota de seguridad de
   // 1000 (deuda: paginar si el archivo llega a crecer tanto — reap "sin caps silenciosos").
@@ -29,14 +30,16 @@ async function cargarArchivo(tracks: Track[] | null): Promise<BriefArchivo[]> {
   // (grant multi-track) — antes veía el archivo de AMBOS equipos. (reap S4)
   let q = db
     .from("ideas")
-    .select("id, code, naming_base, brief_id, track, delivered_at")
+    .select("id, code, naming_base, brief_id, track, delivered_at, briefs!inner(client_id)")
     .eq("status", "delivered")
     .not("delivered_at", "is", null)
     .is("deleted_at", null) // papelera 0057: lo borrado sale también del ARCHIVO
     .order("delivered_at", { ascending: false })
     .limit(1000);
   if (tracks) q = q.in("track", tracks);
-  const { data: ideas } = await q;
+  if (clienteIds) q = q.in("briefs.client_id", clienteIds); // un PM: sólo los clientes que lleva
+  const { data: ideas, error } = await q;
+  if (error) console.error("entregas (archivo):", error.message);
   const rows = (ideas ?? []) as {
     id: string;
     code: string | null;
@@ -156,7 +159,12 @@ export default async function EntregasPage() {
   }
 
   // Scope por track: un lead ve sólo su(s) equipo(s); admin/master (null) ven todo. (reap S4)
-  const briefs = await cargarArchivo(tracksVisibles(role, soy?.tracks ?? null));
+  // Cuentas se acota por cliente, no por equipo.
+  const cuentas = await clientesDeCuentas();
+  const briefs = await cargarArchivo(
+    cuentas ? null : tracksVisibles(role, soy?.tracks ?? null),
+    cuentas?.map((c) => c.id) ?? null,
+  );
   // Admin Jr (0113) ve Entregas sin marcar ganadores ni pegar la carpeta de Drive.
   const puedeEstrellar = canAdmin(role) && !(await esCuentaSoloLectura());
   return (

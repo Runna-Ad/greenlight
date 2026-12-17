@@ -4,6 +4,7 @@ import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getViewAs, esCuentaSoloLectura } from "@/lib/view-as";
 import { getCurrentUser } from "@/lib/identity";
 import { canSee, canAdmin, tracksVisibles, ROLE_LABEL } from "@/lib/roles";
+import { clientesDeCuentas } from "@/lib/cuentas-db";
 import type { Track } from "@/lib/vocab";
 import { ESTADOS_ACTIVOS } from "@/lib/workload";
 
@@ -31,15 +32,16 @@ type ClientCard = {
   atrasados: number;
 };
 
-async function cargarClientes(tracks: Track[] | null): Promise<ClientCard[]> {
+async function cargarClientes(tracks: Track[] | null, soloIds: string[] | null): Promise<ClientCard[]> {
   if (!hasSupabase()) return [];
   const db = supabaseAdmin();
 
-  const { data: clientsRaw } = await db
+  let clientesQ = db
     .from("clients")
     .select("id, slug, name, tagline, brand_color")
-    .eq("active", true)
-    .order("name");
+    .eq("active", true);
+  if (soloIds) clientesQ = clientesQ.in("id", soloIds); // un PM: sólo los que lleva
+  const { data: clientsRaw } = await clientesQ.order("name");
   const clients = (clientsRaw ?? []) as {
     id: string;
     slug: string;
@@ -123,8 +125,10 @@ export default async function ClientesPage() {
 
   // Scope por track del que MIRA: admin/master → null (todos), lead → su grant (1 o 2).
   const u = await getCurrentUser();
-  const tracksVis = tracksVisibles(role, u?.member?.tracks ?? null);
-  const clientes = await cargarClientes(tracksVis);
+  // Cuentas se acota por cliente, no por equipo: todo el trabajo de los que lleva.
+  const cuentas = await clientesDeCuentas();
+  const tracksVis = cuentas ? null : tracksVisibles(role, u?.member?.tracks ?? null);
+  const clientes = await cargarClientes(tracksVis, cuentas?.map((c) => c.id) ?? null);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -140,6 +144,12 @@ export default async function ClientesPage() {
           asignado, sus instrucciones y legales. Nada se mezcla entre clientes.
         </p>
       </div>
+
+      {cuentas && !clientes.length && (
+        <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          Todavía no llevas ningún cliente. Pide a un admin que te los agregue en Admin › Equipo.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {clientes.map((client) => (
