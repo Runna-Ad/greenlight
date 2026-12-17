@@ -571,6 +571,21 @@ const { urlDeLinea } = await import("../src/lib/referencia.ts");
 eq("http se abre tal cual", urlDeLinea("https://drive.google.com/x"), "https://drive.google.com/x");
 eq("www. se le antepone https", urlDeLinea("www.tiktok.com/@x"), "https://www.tiktok.com/@x");
 eq("dominio con path se abre", urlDeLinea("drive.google.com/file/d/abc"), "https://drive.google.com/file/d/abc");
+
+// Ligas cortas en tarjetas de cambio (2026-12-17)
+const { partirLigas, ligaCorta } = await import("../src/lib/referencia.ts");
+const J = (x) => JSON.stringify(x);
+const DBX = "https://www.dropbox.com/scl/fo/9xyln4i6i7b3ktg3acwfz/AIfeKfbnG1NHzT8lhJ86jk0?rlkey=tu6373fyf83otw3nsolzw497x&dl=0";
+eq("liga corta: host + /…", ligaCorta(DBX), "dropbox.com/…");
+eq("liga corta sin path: sólo host", ligaCorta("https://www.runna.mx/"), "runna.mx");
+eq("partir: texto + liga + punto final", J(partirLigas(`Ver ${DBX}.`)), J([
+  { tipo: "texto", texto: "Ver " }, { tipo: "liga", url: DBX, corta: "dropbox.com/…" }, { tipo: "texto", texto: "." },
+]));
+eq("partir: www. se abre con https", J(partirLigas("en www.tiktok.com/@x ok")[1]), J({ tipo: "liga", url: "https://www.tiktok.com/@x", corta: "tiktok.com/…" }));
+eq("partir: sin ligas = un solo texto", J(partirLigas("Cambiar el tono")), J([{ tipo: "texto", texto: "Cambiar el tono" }]));
+eq("partir: javascript: no es liga", partirLigas("javascript:alert(1)").every((p) => p.tipo === "texto"), true);
+eq("partir: dos ligas", partirLigas("a https://x.com/1 y https://y.com/2").filter((p) => p.tipo === "liga").length, 2);
+eq("partir: texto vacío", partirLigas("").length, 0);
 eq("un archivo .mp4 NO es URL", urlDeLinea("asset_final.mp4"), null);
 eq("texto suelto NO es URL", urlDeLinea("recrear este asset"), null);
 
