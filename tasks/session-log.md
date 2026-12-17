@@ -3934,3 +3934,9 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Sin probar en pantalla: editar una RESPUESTA (el código es el mismo componente) y el «editado» del portal del cliente.
 - Siguiente: «ship it» (0124 ya está en la base).
 - «Ship it» (Pedro): main 370a363 (fast-forward), dpl_EteiZhjr87L8HmEThdPQHUEMn6na Ready en greenlight.runna.agency; rollback dpl_56GCEhAQF9DGzbEjvGUvTbVNxaKo. Revisado en vivo: tarea B3 carga cambios y respuestas, 0 errores de consola. Esta línea va en main como commit local SIN push (un push a main es otro deploy).
+
+## 2026-12-17 Session: links largos cortados en la tarjeta de cambio
+- Pedro mandó captura: en Control de Cambios (portal) un link de Dropbox en un cambio de DiDi (tarea A4) se salía de la tarjeta y se cortaba, junto con el comentario.
+- Causa: un link no tiene espacios; la tarjeta (hijo de grid) crecía al ancho del link y el panel `overflow-hidden` cortaba. Fix: `min-w-0 [overflow-wrap:anywhere]` en la tarjeta del portal y en la del panel del equipo. Commit 613e4cb en `fix/texto-largo` (worktree ../greenlight-texto-largo), preview READY.
+- tsc + eslint limpios. NO visto en pantalla: la preview pide login. Siguiente: Pedro entra, revisar A4 en la preview, luego «ship it» → ff a main.
+- Pedro eligió opción 1 de ligas cortas: `partirLigas`/`ligaCorta` en src/lib/referencia.ts + `TextoConLigas` (correcciones/texto-con-ligas.tsx) en tarjeta del portal, panel del equipo, respuestas (TextoEditable), tarjeta de lectura y tarjeta flotante (sin clic ahí). Texto guardado intacto; link completo en el title. Commit fe492a2; 8 pruebas nuevas, npm test verde (test-lib 1731/0). Visto en la preview: A4 enseña «dropbox.com/…» clicable, sin errores de consola. Portal del cliente no visto (pide login de cliente). Siguiente: «ship it» → ff a main.
