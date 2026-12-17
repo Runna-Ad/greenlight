@@ -1,7 +1,8 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 📝 2026-12-17 — Seis pedidos del equipo (F1 PM/Cuentas · F2 filtro Tipo de asset · F3 Notas Leads · C1 duración editable · C2 Pre-aprobados · C3 scroll del Control de Cambios)
-Next Step: «ship it» de Pedro para el grupo 1 (C3 + F2, ya probado en la preview); después grupo 2 (F3 + C1).
+Next Step: grupo 2 (F3 Notas Leads + C1 duración editable) en una rama nueva desde main 9af6a26; lleva migración (número libre al construir).
+**Grupo 1 EN VIVO 2026-12-17:** «Ship it» de Pedro → main 9af6a26 (= c198de0 probado + notas), dpl_64qCc5EKV52XwqPBHSh2AWL9MouU Ready en greenlight.runna.agency; ROLLBACK dpl_9U7TYFQkvY5ybKnr9yBoRb31BYZQ (= e1b702b, con sin pre-carga). Visto en vivo: Creativo 7/6/6/2 de 21 y «Limpiar» a 21; CMCOMBOIPHONE panel 128→828 px, la lista se recorre sola y la página no se mueve; consola sin errores. Orden del día: ligas cortas → sin pre-carga → grupo 1.
 **Respuestas de Pedro (2026-12-17):**
 - Orden aprobado, un grupo a la vez, cada uno en su rama, preview y «ship it»: 1) C3 + F2, 2) F3 + C1, 3) C2, 4) F1.
 - C2: el «Aprobar» de una tarea Pre-aprobada lo da CUALQUIER lead o admin (opción 2), no sólo admin/Master.
