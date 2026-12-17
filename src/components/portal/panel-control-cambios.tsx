@@ -206,7 +206,7 @@ function Tarjeta({
     // ARIA son "presentacionales" (el lector perdía el textarea). El clic de ratón sigue
     // saltando al campo; con teclado, el botón "Ver campo" de abajo hace lo mismo.
     <div
-      className="cursor-pointer rounded-lg border border-l-4 border-border bg-card p-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--primary)_45%,transparent)]"
+      className="min-w-0 cursor-pointer rounded-lg border border-l-4 border-border bg-card p-2.5 transition-colors [overflow-wrap:anywhere] hover:border-[color-mix(in_srgb,var(--primary)_45%,transparent)]"
       style={{ borderLeftColor: color }}
       onClick={() => verCampo(c)}
     >
