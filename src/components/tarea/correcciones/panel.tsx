@@ -207,7 +207,7 @@ export function PanelCorrecciones() {
                         // botón "Ver campo" de abajo hace lo mismo.
                         <div
                           key={c.id}
-                          className="cursor-pointer rounded-lg border border-l-4 border-border bg-card p-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--status-corrections)_50%,transparent)]"
+                          className="min-w-0 cursor-pointer rounded-lg border border-l-4 border-border bg-card p-2.5 transition-colors [overflow-wrap:anywhere] hover:border-[color-mix(in_srgb,var(--status-corrections)_50%,transparent)]"
                           style={{ borderLeftColor: barraDe(c) }}
                           onClick={() => verCampo(c)}
                         >
