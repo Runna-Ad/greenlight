@@ -153,11 +153,14 @@ async function escribirTextoIdea(
   valorAnterior: string | null,
   limpio: string | null,
 ): Promise<IntakeResultado> {
+  // Sólo espacios se guarda como null (arriba), pero la pantalla recuerda «   » como lo último
+  // guardado: compararlo contra «   » daba un conflicto falso al seguir escribiendo.
+  const anterior = valorAnterior?.trim() ? valorAnterior : null;
   const base = db.from("ideas").update({ [campo]: limpio }).eq("id", ideaId);
   const { data, error } =
-    valorAnterior === null
+    anterior === null
       ? await base.is(campo, null).select("id")
-      : await base.eq(campo, valorAnterior).select("id");
+      : await base.eq(campo, anterior).select("id");
 
   if (error) return { ok: false, error: error.message };
 
@@ -194,7 +197,11 @@ export async function guardarNotasLeads(
   if (limpio && limpio.length > MAX_NOTAS_LEADS) {
     return { ok: false, error: `Las notas pasan de ${MAX_NOTAS_LEADS} caracteres.` };
   }
-  const res = await escribirTextoIdea(supabaseAdmin(), ideaId, "notas_leads", valorAnterior, limpio);
+  const db = supabaseAdmin();
+  // En la Papelera la tarea no se abre (404): tampoco se le escribe.
+  const { data: viva } = await db.from("ideas").select("id").eq("id", ideaId).is("deleted_at", null).maybeSingle();
+  if (!viva) return { ok: false, error: "La tarea ya no existe." };
+  const res = await escribirTextoIdea(db, ideaId, "notas_leads", valorAnterior, limpio);
   if (!res.ok) return res;
   revalidatePath("/[cliente]/tareas/[id]", "page");
   return { ok: true };
@@ -211,18 +218,27 @@ export type LecturaResultado =
  * puede actuar sobre la tarea (especialista asignado, lead de su equipo, admin) y, cerrada, sólo
  * lead/admin; Producción, Diseño y Admin Jr no. Sólo en guiones (video).
  *
- * Cada número puesto a mano deja un EJEMPLO en `lectura_ajustes` (palabras habladas que el
+ * Cada número puesto a mano deja el EJEMPLO de esa tarea en `lectura_ajustes` (uno por tarea: la
+ * corrección nueva pisa la anterior, así nadie llena la ventana del cliente guardando 200 veces la
+ * misma; revisión de seguridad 2026-12-17) (palabras habladas que el
  * servidor cuenta del guion guardado, lo que decía HÜE, lo que puso el equipo, legal): con eso
  * HÜE ajusta el contador y el writer de ese cliente (ritmoDeMuestras). Si el ejemplo no se
- * puede guardar, el número sí queda y se avisa (`aprendido: false`).
+ * puede guardar, el número sí queda y se avisa (`aprendido: false`). «Calcular con HÜE» borra
+ * los ejemplos de ESA tarea (deshacer el número deshace lo aprendido de él).
+ *
+ * El guion se lee de la base: el clic en los segundos saca el foco del diálogo, eso guarda lo
+ * pendiente al instante (useAutoguardado), y Next corre las server actions de una en una, así
+ * que el guion ya está guardado cuando llega este número.
  */
 export async function guardarLecturaManual(ideaId: string, segundos: number | null): Promise<LecturaResultado> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
   if (segundos !== null && !(Number.isInteger(segundos) && segundos >= 1 && segundos <= 600)) {
     return { ok: false, error: "Escribe un número entero de segundos, de 1 a 600." };
   }
-  const role = await getViewAs();
+  const [role, u] = await Promise.all([getViewAs(), getCurrentUser()]);
   if (!canMoveStatus(role)) return { ok: false, error: "Este rol no edita la plantilla." };
+  // Admin Jr ve como admin pero no cambia nada (aquí explícito, no sólo por el candado global).
+  if (!u || u.soloLectura) return { ok: false, error: "Esta cuenta sólo puede ver." };
   const scope = await assertCanActOnTask(ideaId);
   if (!scope.ok) return { ok: false, error: scope.error };
 
@@ -231,6 +247,7 @@ export async function guardarLecturaManual(ideaId: string, segundos: number | nu
     .from("ideas")
     .select("status, tipo_asset, legales_libres, briefs!inner(client_id)")
     .eq("id", ideaId)
+    .is("deleted_at", null)
     .maybeSingle<{
       status: AssetStatus;
       tipo_asset: string | null;
@@ -245,18 +262,26 @@ export async function guardarLecturaManual(ideaId: string, segundos: number | nu
     return { ok: false, error: "Sólo los guiones de video tienen tiempo de lectura." };
   }
 
-  const u = await getCurrentUser();
   const { error } = await db
     .from("ideas")
     .update(
       segundos === null
         ? { lectura_manual_s: null, lectura_manual_por: null, lectura_manual_at: null }
-        : { lectura_manual_s: segundos, lectura_manual_por: u?.userId ?? null, lectura_manual_at: new Date().toISOString() },
+        : { lectura_manual_s: segundos, lectura_manual_por: u.userId, lectura_manual_at: new Date().toISOString() },
     )
     .eq("id", ideaId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/[cliente]/tareas/[id]", "page");
-  if (segundos === null) return { ok: true, segundos: null, aprendido: false };
+  if (segundos === null) {
+    // «Calcular con HÜE» deshace también lo que esta tarea le enseñó: si el número era un
+    // error de dedo, no debe seguir moviendo el ritmo del cliente.
+    const { error: eBorrar } = await db.from("lectura_ajustes").delete().eq("idea_id", ideaId);
+    if (eBorrar) {
+      console.error("[guardarLecturaManual] no se borraron los ejemplos:", eBorrar.message);
+      return { ok: true, segundos: null, aprendido: false, aviso: "Volvió la cuenta de HÜE, pero no se pudo olvidar el tiempo anterior." };
+    }
+    return { ok: true, segundos: null, aprendido: false };
+  }
 
   // El ejemplo para aprender. Se cuenta del guion GUARDADO, nunca de lo que manda el navegador.
   const clientId = (Array.isArray(idea.briefs) ? idea.briefs[0] : idea.briefs)?.client_id ?? null;
@@ -270,19 +295,28 @@ export async function guardarLecturaManual(ideaId: string, segundos: number | nu
   const palabrasPlano = (planos ?? []).map((p) => palabrasHabladas(p.dialogo)).slice(0, 300);
   const palabras = palabrasPlano.reduce((n, w) => n + w, 0);
   const legalS = idea.legales_libres?.trim() || (snippets ?? 0) > 0 ? LEGAL_SECONDS : 0;
-  // Sin cliente o sin palabras no hay nada que aprender (un guion vacío no dice nada del ritmo).
-  if (!clientId || palabras < 1) return { ok: true, segundos, aprendido: false };
+  // Sin cliente o sin palabras no hay nada que aprender (un guion vacío no dice nada del ritmo);
+  // si la tarea ya había enseñado algo con otro guion, eso se olvida: su ejemplo es su ÚLTIMA corrección.
+  if (!clientId || palabras < 1) {
+    await db.from("lectura_ajustes").delete().eq("idea_id", ideaId);
+    return { ok: true, segundos, aprendido: false };
+  }
   const segundosHue = (planos ?? []).reduce((n, p) => n + readTimeS(p.dialogo, ritmo), 0) + legalS;
-  const { error: eMuestra } = await db.from("lectura_ajustes").insert({
-    client_id: clientId,
-    idea_id: ideaId,
-    palabras: Math.min(palabras, 5000),
-    palabras_plano: palabrasPlano,
-    segundos_hue: Math.min(segundosHue, 5000),
-    segundos_equipo: segundos,
-    legal_s: legalS,
-    por: u?.userId ?? null,
-  });
+  // UNA fila por tarea (índice único): la corrección nueva pisa la anterior.
+  const { error: eMuestra } = await db.from("lectura_ajustes").upsert(
+    {
+      client_id: clientId,
+      idea_id: ideaId,
+      palabras: Math.min(palabras, 5000),
+      palabras_plano: palabrasPlano,
+      segundos_hue: Math.min(segundosHue, 5000),
+      segundos_equipo: segundos,
+      legal_s: legalS,
+      por: u.userId,
+      corregido_at: new Date().toISOString(),
+    },
+    { onConflict: "idea_id" },
+  );
   if (eMuestra) {
     console.error("[guardarLecturaManual] no se guardó el ejemplo:", eMuestra.message);
     return { ok: true, segundos, aprendido: false, aviso: "Se guardó el tiempo, pero HÜE no pudo aprenderlo esta vez." };

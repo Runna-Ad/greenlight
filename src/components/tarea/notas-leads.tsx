@@ -35,7 +35,7 @@ export function NotasLeads({
         <h3 id={`notas-leads-${ideaId}`} className="text-[12px] font-bold uppercase tracking-widest">
           Notas Leads
         </h3>
-        <span className="ml-auto text-[10px] font-medium uppercase tracking-wide text-primary-foreground/70">
+        <span className="ml-auto text-[11px] font-medium uppercase tracking-wide text-primary-foreground">
           {puedeEditar ? "Sólo equipo" : "Sólo lectura"}
         </span>
       </div>

@@ -10,13 +10,14 @@ import { MS_POR_PALABRA, ritmoDeMuestras, type MuestraLectura } from "@/lib/plan
 export async function ritmoDeCliente(clientId: string | null | undefined): Promise<number> {
   if (!clientId) return MS_POR_PALABRA;
   try {
-    // 200 filas alcanzan de sobra para 20 tareas distintas (cada tarea cuenta una vez).
+    // Una fila por tarea (índice único 0125): 50 alcanzan para 20 ejemplos aunque algunos
+    // no cuenten (guiones de menos de 5 palabras).
     const { data, error } = await supabaseAdmin()
       .from("lectura_ajustes")
       .select("idea_id, palabras_plano, segundos_equipo, legal_s")
       .eq("client_id", clientId)
-      .order("created_at", { ascending: false })
-      .limit(200);
+      .order("corregido_at", { ascending: false })
+      .limit(50);
     if (error) throw new Error(error.message);
     return ritmoDeMuestras((data ?? []) as MuestraLectura[]);
   } catch (e) {

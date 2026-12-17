@@ -76,6 +76,8 @@ export function BottomBarTarea({
   const esGuion = plantilla === "guion";
   const totalS = manual ?? autoS;
   const editable = esGuion && puedeEditarLectura;
+  const nBorrador = Number(borrador.trim());
+  const borradorValido = borrador.trim() !== "" && Number.isInteger(nBorrador) && nBorrador >= 1 && nBorrador <= 600;
 
   const abrirEditor = () => {
     setBorrador(String(totalS));
@@ -87,15 +89,12 @@ export function BottomBarTarea({
     requestAnimationFrame(() => botonRef.current?.focus());
   };
   const revisarBorrador = () => {
-    const n = Number(borrador.trim());
-    if (!borrador.trim() || !Number.isInteger(n) || n < 1 || n > 600) {
-      toast.error("Escribe un número entero de segundos, de 1 a 600.");
-      return;
-    }
-    if (n === totalS) return cerrarEditor(); // nada cambió: no pregunta ni aprende
-    setPorConfirmar(n);
+    if (!borradorValido) return; // el aviso ya está junto a la caja
+    if (nBorrador === totalS) return cerrarEditor(); // nada cambió: no pregunta ni aprende
+    setPorConfirmar(nBorrador);
   };
   const guardar = (segundos: number | null) => {
+    if (pendiente) return; // uno a la vez: así «volver al anterior» nunca pisa otro guardado
     const antes = manual;
     setManual(segundos);
     setPorConfirmar(null);
@@ -109,6 +108,9 @@ export function BottomBarTarea({
         return;
       }
       if (res.aviso) toast.warning(res.aviso);
+      else if (segundos !== null) {
+        toast.success(res.aprendido ? `Listo: ${segundos} s. HÜE lo toma en cuenta para los próximos guiones.` : `Listo: ${segundos} s.`);
+      }
     });
   };
 
@@ -162,23 +164,32 @@ export function BottomBarTarea({
                 }
               }}
               aria-label="Segundos de lectura total"
-              className="h-7 w-16 rounded-md border border-input bg-background px-2 text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-invalid={!borradorValido}
+              aria-describedby={borradorValido ? undefined : `lectura-ayuda-${ideaId}`}
+              className="h-7 w-16 rounded-md border border-input bg-background px-2 text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-status-corrections"
             />
             <span className="text-foreground">s</span>
-            <Button type="submit" size="xs">Guardar</Button>
+            <Button type="submit" size="xs" disabled={!borradorValido}>Guardar</Button>
             <Button type="button" size="xs" variant="ghost" onClick={cerrarEditor}>Cancelar</Button>
+            {!borradorValido && (
+              <span id={`lectura-ayuda-${ideaId}`} className="text-[11px] text-status-corrections">
+                Un número entero de 1 a 600
+              </span>
+            )}
           </form>
         ) : editable ? (
           <button
             ref={botonRef}
             type="button"
-            onClick={abrirEditor}
+            onClick={() => !pendiente && abrirEditor()}
+            aria-disabled={pendiente}
             title="Cambiar los segundos de lectura"
             aria-label={`Cambiar los segundos de lectura total (ahora ${totalS} s)`}
-            className="group/seg inline-flex cursor-pointer items-center gap-1 rounded px-1 font-semibold text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+            className="group/seg inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 font-semibold text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-wait aria-disabled:opacity-60"
           >
             {totalS} s
-            <Pencil className="size-3 text-muted-foreground opacity-0 transition-opacity group-hover/seg:opacity-100 group-focus-visible/seg:opacity-100" aria-hidden />
+            {/* El lápiz se ve siempre (tenue): sin él, el número parece texto fijo. */}
+            <Pencil className="size-3 text-muted-foreground opacity-50 transition-opacity group-hover/seg:opacity-100 group-focus-visible/seg:opacity-100" aria-hidden />
           </button>
         ) : (
           <b className="font-semibold text-foreground">{totalS} s</b>
@@ -191,7 +202,8 @@ export function BottomBarTarea({
             onClick={() => guardar(null)}
             disabled={pendiente}
             title={`Volver a la cuenta de HÜE (${autoS} s)`}
-            className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 text-[11px] text-muted-foreground underline-offset-2 outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60"
+            aria-label={`Calcular con HÜE: vuelve a ${autoS} s`}
+            className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 text-[11px] text-muted-foreground underline-offset-2 outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60"
           >
             <Sparkles className="size-3" aria-hidden /> Calcular con HÜE
           </button>
@@ -209,14 +221,22 @@ export function BottomBarTarea({
       </div>
 
       <Dialog open={porConfirmar !== null} onOpenChange={(o) => !o && setPorConfirmar(null)}>
-        <DialogContent>
+        <DialogContent
+          // Guardado → la caja del número ya no existe: el foco vuelve a los segundos. Cancelado →
+          // Radix lo regresa a la caja, que sigue abierta.
+          onCloseAutoFocus={(e) => {
+            if (editando) return;
+            e.preventDefault();
+            botonRef.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="text-sm">¿Cambiar a {porConfirmar} s de lectura?</DialogTitle>
             <DialogDescription>{TEXTO_CONFIRMAR}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPorConfirmar(null)}>Cancelar</Button>
-            <Button onClick={() => porConfirmar !== null && guardar(porConfirmar)}>Sí, cambiar</Button>
+            <Button disabled={pendiente} onClick={() => porConfirmar !== null && guardar(porConfirmar)}>Sí, cambiar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

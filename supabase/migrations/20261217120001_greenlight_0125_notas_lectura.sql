@@ -10,7 +10,7 @@
 -- C1 · «N s de lectura total» editable:
 --   `ideas.lectura_manual_s` = el total que puso el equipo (null = la cuenta de HÜE).
 --   `lectura_manual_por` / `lectura_manual_at` = quién y cuándo.
---   `lectura_ajustes` = un EJEMPLO por cada edición: palabras habladas del guion (total y
+--   `lectura_ajustes` = un EJEMPLO por tarea (su última corrección): palabras habladas del guion (total y
 --   por plano), lo que decía HÜE, lo que puso el equipo y los segundos de legal. De ahí sale
 --   el ritmo aprendido por cliente (la cuenta vive en lib/plantilla.ts `ritmoDeMuestras`). El
 --   trigger set_plano_read_time (0055) NO cambia: sigue a 200 palabras/min; el ritmo
@@ -51,11 +51,17 @@ create table if not exists produccion.lectura_ajustes (
   segundos_equipo  integer not null check (segundos_equipo between 1 and 600),
   legal_s          integer not null default 0 check (legal_s between 0 and 60),
   por              uuid null references produccion.profiles(id) on delete set null,
-  created_at       timestamptz not null default now()
+  -- Cuándo se corrigió por última vez (la corrección nueva de una tarea REEMPLAZA su fila).
+  corregido_at     timestamptz not null default now()
 );
 
+-- UNA fila por tarea (revisión de seguridad 2026-12-17): guardar 200 veces la misma tarea no
+-- llena la ventana de ejemplos del cliente; la corrección nueva pisa la anterior (upsert).
+-- Las tareas borradas para siempre quedan con idea_id null, una fila cada una (null no choca).
+create unique index if not exists lectura_ajustes_idea_uk
+  on produccion.lectura_ajustes (idea_id);
 create index if not exists lectura_ajustes_cliente_idx
-  on produccion.lectura_ajustes (client_id, created_at desc);
+  on produccion.lectura_ajustes (client_id, corregido_at desc);
 
 alter table produccion.lectura_ajustes enable row level security;
 revoke all on produccion.lectura_ajustes from public, anon, authenticated;

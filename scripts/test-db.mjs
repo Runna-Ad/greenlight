@@ -5167,10 +5167,21 @@ console.log("\n▶ 0125 — notas_leads, lectura_manual_s y lectura_ajustes");
   await db.query(`${ins} values ($1,$2,40,'{25,15}',14,18,2)`, [cliente, idea]);
   eq("un ejemplo bueno se guarda", Number(await scalar(
     `select count(*) from produccion.lectura_ajustes where idea_id=$1`, [idea])), 1);
+  // Una fila por tarea: 200 guardados de la misma tarea no llenan la ventana del cliente.
+  ok("un segundo ejemplo de la MISMA tarea se rechaza (una fila por tarea)",
+    await falla(`${ins} values ($1,$2,40,'{25,15}',14,20,2)`, [cliente, idea]));
+  await db.query(
+    `${ins} values ($1,$2,40,'{25,15}',14,22,2)
+       on conflict (idea_id) do update set segundos_equipo = excluded.segundos_equipo, corregido_at = now()`, [cliente, idea]);
+  eq("…la corrección nueva pisa la anterior (upsert por idea_id)", Number(await scalar(
+    `select segundos_equipo from produccion.lectura_ajustes where idea_id=$1`, [idea])), 22);
+  await db.query(`${ins} values ($1,null,40,'{40}',14,18,0), ($1,null,30,'{30}',10,12,0)`, [cliente]);
+  eq("tareas borradas para siempre (idea_id null) no chocan entre sí", Number(await scalar(
+    `select count(*) from produccion.lectura_ajustes where idea_id is null and client_id=$1`, [cliente])), 2);
   ok("si la tarea se borra para siempre, el ejemplo se queda (idea_id → null)",
     /on delete set null/i.test(await scalar(
       `select pg_get_constraintdef(oid) from pg_constraint where conname like 'lectura_ajustes_idea_id%'`)));
-  await db.query(`delete from produccion.lectura_ajustes where idea_id=$1`, [idea]);
+  await db.query(`delete from produccion.lectura_ajustes where client_id=$1`, [cliente]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);
