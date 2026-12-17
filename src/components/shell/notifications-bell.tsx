@@ -2,7 +2,7 @@
 
 import { ClienteMarca } from "@/components/ui/cliente-marca";
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { Bell } from "lucide-react";
 import { listAvisos, marcarLeidas, type Aviso } from "@/app/(app)/notification-actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

@@ -1,5 +1,5 @@
 import "../prisma.css";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { ArrowLeft, Lock } from "lucide-react";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";

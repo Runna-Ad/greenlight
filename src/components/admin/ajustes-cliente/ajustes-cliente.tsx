@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { ArrowLeft, CheckCircle2, CircleAlert, ExternalLink, Lock, Plus } from "lucide-react";
 
 import type { AjustesCliente, DivisionAjuste } from "@/lib/ajustes-cliente-db";

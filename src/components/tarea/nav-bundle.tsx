@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 import type { BundleTask } from "@/lib/bundle";

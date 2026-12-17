@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { ArrowLeft, ArrowRight, ChevronDown, Clapperboard, Cpu, ImageIcon, Languages, Loader2, Maximize2, Plus, Sparkles, Trash2, UserRound, Wand2, X } from "lucide-react";
 import { FP } from "@/lib/prisma/formatos/copy";
 import { Button } from "@/components/ui/button";

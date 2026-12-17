@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { Compass, ArrowLeft } from "lucide-react";
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { Crown, GaugeCircle, ChevronDown } from "lucide-react";
 import { Pill, type PillStatus } from "@/components/ui/pill";
 import { PersonaAvatar } from "@/components/ui/persona-avatar";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { UserRound, Lock } from "lucide-react";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { getSoy } from "@/lib/soy";

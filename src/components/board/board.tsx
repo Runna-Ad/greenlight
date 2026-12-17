@@ -14,7 +14,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { useRouter } from "next/navigation";
 import { Plus, GripVertical, Users, Crown, Check, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";

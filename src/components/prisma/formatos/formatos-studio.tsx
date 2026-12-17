@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { AlertTriangle, ArrowLeft, Clock, Download, ExternalLink, ImagePlus, Languages, Loader2, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { zipSync } from "fflate";

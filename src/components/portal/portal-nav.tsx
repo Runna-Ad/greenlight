@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type Ref } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import {
   FileText,
   ChevronDown,

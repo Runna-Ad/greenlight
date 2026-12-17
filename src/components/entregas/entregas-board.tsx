@@ -3,7 +3,7 @@
 import { ClienteMarca, franjaCliente } from "@/components/ui/cliente-marca";
 import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { PackageCheck, ChevronDown, Sparkles, ArrowRight, Star, Package, Layers } from "lucide-react";
 import { CampoDrive } from "@/components/paquetes/campo-drive";
 import type { TonoEntrega } from "@/lib/paquetes";

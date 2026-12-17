@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { WorkloadBoard } from "@/components/workload/workload-board";
 import { ClienteTabs } from "@/components/ui/cliente-marca";

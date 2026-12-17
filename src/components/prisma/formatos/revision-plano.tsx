@@ -8,7 +8,7 @@
  * "Continuar" arma el maestro (`maestroDePlano`) y la página sigue como con un PSD.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { AlertTriangle, Loader2, RotateCcw, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

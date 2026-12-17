@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { ChevronLeft, ArrowRight, CheckCircle2, Archive, FolderOpen, ExternalLink, Package } from "lucide-react";
 import type { ArchivoBrief, ArchivoPaquete } from "@/app/(app)/[cliente]/portal/portal-data";
 import { esNovedad } from "@/lib/archivo-novedad";

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
