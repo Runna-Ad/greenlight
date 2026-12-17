@@ -398,7 +398,8 @@ for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reserva
 // 0104: quién lleva cada tarjeta en Producción, igual. 0105: los planes de rodaje y sus locaciones.
 // 0109: divisiones, ajustes, equipo y tamaños de cada cliente.
 // 0121: la conexión con Frame.io (login cifrado, secretos de webhooks), sus archivos y su bitácora.
-for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos", "produccion.fechas_clave", "produccion.frameio_conexiones", "produccion.frameio_estados", "produccion.frameio_webhooks", "produccion.frameio_archivos", "produccion.frameio_eventos", "produccion.frameio_pendientes"]) {
+// 0125: los ejemplos de lectura con los que HÜE aprende el ritmo de cada cliente.
+for (const t of ["produccion.slack_conexiones", "produccion.slack_instalaciones", "produccion.notif_canales", "produccion.talentos", "produccion.asignaciones_produccion", "produccion.locaciones", "produccion.planes_rodaje", "produccion.divisiones", "produccion.cliente_ajustes", "produccion.cliente_equipo", "produccion.cliente_tamanos", "produccion.fechas_clave", "produccion.frameio_conexiones", "produccion.frameio_estados", "produccion.frameio_webhooks", "produccion.frameio_archivos", "produccion.frameio_eventos", "produccion.frameio_pendientes", "produccion.lectura_ajustes"]) {
   for (const rol of ["anon", "authenticated"]) {
     ok(`${rol} NO puede leer ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'select')`, [rol, t])));
     ok(`${rol} NO puede escribir ${t}`, !(await scalar(`select has_table_privilege($1, $2, 'update')`, [rol, t])));
@@ -5128,6 +5129,48 @@ console.log("\n▶ 0124 — edited_at en comments y correccion_respuestas");
     `select count(*)::int n from (select edited_at from produccion.comments union all
        select edited_at from produccion.correccion_respuestas) x where edited_at is not null`,
   ))[0].n, 0);
+}
+
+// ── 0125: Notas Leads (F3) + segundos de lectura editables que HÜE aprende (C1) ──
+console.log("\n▶ 0125 — notas_leads, lectura_manual_s y lectura_ajustes");
+{
+  const falla = async (sql, params) => { try { await db.query(sql, params); return false; } catch { return true; } };
+  const cols = await q(
+    `select column_name, data_type, is_nullable from information_schema.columns
+      where table_schema='produccion' and table_name='ideas'
+        and column_name in ('notas_leads','lectura_manual_s','lectura_manual_por','lectura_manual_at')
+      order by column_name`,
+  );
+  eq("las 4 columnas nuevas existen en ideas",
+    cols.map((c) => `${c.column_name}:${c.data_type}`).join(","),
+    "lectura_manual_at:timestamp with time zone,lectura_manual_por:uuid,lectura_manual_s:integer,notas_leads:text");
+  ok("…y todas aceptan null (ninguna tarea cambia al aplicar)", cols.every((c) => c.is_nullable === "YES"));
+  eq("ninguna tarea nace con notas ni con segundos a mano", Number(await scalar(
+    `select count(*) from produccion.ideas where notas_leads is not null or lectura_manual_s is not null`)), 0);
+
+  const idea = await scalar(`select id from produccion.ideas order by created_at limit 1`);
+  const cliente = await scalar(
+    `select b.client_id from produccion.ideas i join produccion.briefs b on b.id = i.brief_id where i.id=$1`, [idea]);
+  ok("hay una tarea con cliente para probar", !!idea && !!cliente);
+
+  ok("segundos a mano = 0 se rechaza", await falla(`update produccion.ideas set lectura_manual_s=0 where id=$1`, [idea]));
+  ok("segundos a mano = 601 se rechaza", await falla(`update produccion.ideas set lectura_manual_s=601 where id=$1`, [idea]));
+  await db.query(`update produccion.ideas set lectura_manual_s=34, notas_leads='Ojo con el hook' where id=$1`, [idea]);
+  eq("34 s se guardan", Number(await scalar(`select lectura_manual_s from produccion.ideas where id=$1`, [idea])), 34);
+  await db.query(`update produccion.ideas set lectura_manual_s=null, notas_leads=null where id=$1`, [idea]);
+
+  const ins = `insert into produccion.lectura_ajustes (client_id, idea_id, palabras, palabras_plano, segundos_hue, segundos_equipo, legal_s)`;
+  ok("un ejemplo con 0 palabras se rechaza", await falla(`${ins} values ($1,$2,0,'{0}',10,12,0)`, [cliente, idea]));
+  ok("un ejemplo con 0 s del equipo se rechaza", await falla(`${ins} values ($1,$2,40,'{40}',12,0,0)`, [cliente, idea]));
+  ok("un ejemplo sin planos se rechaza", await falla(`${ins} values ($1,$2,40,'{}',12,15,0)`, [cliente, idea]));
+  ok("un ejemplo sin cliente se rechaza", await falla(`${ins} values (null,$1,40,'{40}',12,15,0)`, [idea]));
+  await db.query(`${ins} values ($1,$2,40,'{25,15}',14,18,2)`, [cliente, idea]);
+  eq("un ejemplo bueno se guarda", Number(await scalar(
+    `select count(*) from produccion.lectura_ajustes where idea_id=$1`, [idea])), 1);
+  ok("si la tarea se borra para siempre, el ejemplo se queda (idea_id → null)",
+    /on delete set null/i.test(await scalar(
+      `select pg_get_constraintdef(oid) from pg_constraint where conname like 'lectura_ajustes_idea_id%'`)));
+  await db.query(`delete from produccion.lectura_ajustes where idea_id=$1`, [idea]);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

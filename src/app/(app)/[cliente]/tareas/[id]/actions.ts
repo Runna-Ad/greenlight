@@ -3,14 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
-import { canDeleteTask, canMoveStatus, canOverrideStatus } from "@/lib/roles";
+import { canDeleteTask, canMoveStatus, canNotasLeads, canOverrideStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getSoy } from "@/lib/soy";
 import { getCurrentUser } from "@/lib/identity";
 import { contextoDiseno } from "@/lib/diseno-contexto";
 import { leeCreativoSinCambiar } from "@/lib/diseno";
-import { assertCanActOnTask, assertCanActOnRow } from "@/lib/auth/task-scope";
-import { ESTADOS_CERRADOS, ESTADOS_SOLO_LECTURA, motivoSoloLectura, plantillaPara, type Plantilla } from "@/lib/plantilla";
+import { assertCanActOnTask, assertCanActOnRow, assertCanViewTask } from "@/lib/auth/task-scope";
+import {
+  ESTADOS_CERRADOS, ESTADOS_SOLO_LECTURA, LEGAL_SECONDS, motivoSoloLectura, palabrasHabladas, plantillaPara, readTimeS,
+  type Plantilla,
+} from "@/lib/plantilla";
+import { ritmoDeCliente } from "@/lib/lectura-ritmo";
 import { urlSegura } from "@/lib/url-segura";
 import { programarLecturas } from "@/lib/referencia-lectura";
 import { STATUS_LABEL, type AssetStatus } from "@/lib/brand";
@@ -18,7 +22,7 @@ import { piezaEnPortal } from "@/lib/portal-bucket";
 import { avisarAdminsDeBorrado, type AvisoBorrado } from "@/lib/aviso-borrado";
 import { sinInventar, limpiarPegado, normalizarCta, limpiarPlano, limpiarEstatico, type PlanoParsed, type EstaticoParsed } from "@/lib/guion";
 import { sinNegrita } from "@/lib/negrita";
-import { CAMPOS, type TablaGuardable } from "@/lib/campos";
+import { CAMPOS, MAX_NOTAS_LEADS, type TablaGuardable } from "@/lib/campos";
 import { namingKindForTipo } from "@/lib/filename";
 import { leerFormularioCliente } from "@/lib/formulario-cliente-db";
 import {
@@ -124,7 +128,31 @@ export async function guardarIntake(
   // debe coincidir con el guardado, o el siguiente compare-and-set marca un
   // conflicto espurio y no escribe (pasa con un salto de línea final en textareas).
   const limpio = valorNuevo?.trim() ? valorNuevo : null;
+  const res = await escribirTextoIdea(db, ideaId, campo, valorAnterior, limpio);
+  if (!res.ok) return res;
 
+  // Referencias (0064): al guardar el Trend, H.Ü.E lee sus ligas en background para que
+  // al generar ya estén en caché (y el badge de la tarea diga si pudo leerlas).
+  if (campo === "trend") after(() => programarLecturas(limpio));
+
+  // Invalida el caché de la ruta: sin esto el write SÍ persiste en la BD, pero al
+  // recargar/navegar Next sirve la copia cacheada (valor viejo) y parece "no guardó".
+  revalidatePath("/[cliente]/tareas/[id]", "page");
+  return { ok: true };
+}
+
+/**
+ * Escribe un campo de texto de `ideas` con compare-and-set: sólo si sigue valiendo lo que la
+ * pantalla tenía. Si alguien más lo cambió, regresa el conflicto con su valor (PanelConflicto).
+ * Lo comparten guardarIntake y guardarNotasLeads; la puerta de quién puede va antes, en cada una.
+ */
+async function escribirTextoIdea(
+  db: ReturnType<typeof supabaseAdmin>,
+  ideaId: string,
+  campo: string,
+  valorAnterior: string | null,
+  limpio: string | null,
+): Promise<IntakeResultado> {
   const base = db.from("ideas").update({ [campo]: limpio }).eq("id", ideaId);
   const { data, error } =
     valorAnterior === null
@@ -139,15 +167,127 @@ export async function guardarIntake(
     const v = (actual as Record<string, string | null> | null)?.[campo] ?? null;
     if (v !== limpio) return { ok: false, conflicto: true, valorActual: v };
   }
+  return { ok: true };
+}
 
-  // Referencias (0064): al guardar el Trend, H.Ü.E lee sus ligas en background para que
-  // al generar ya estén en caché (y el badge de la tarea diga si pudo leerlas).
-  if (campo === "trend") after(() => programarLecturas(limpio));
+/**
+ * «NOTAS LEADS» (0125, F3): caja libre al final del documento de la tarea. Escriben los leads de
+ * las tres áreas y admin/master (canNotasLeads), en cualquier estado de la tarea; un lead de
+ * Producción o Diseño, en las tareas que su tablero le deja abrir (assertCanViewTask). El
+ * especialista y Admin Jr sólo la leen. NO está en CAMPOS_INTAKE a propósito: guardarIntake deja
+ * escribir al especialista.
+ */
+export async function guardarNotasLeads(
+  ideaId: string,
+  valorAnterior: string | null,
+  valorNuevo: string | null,
+): Promise<IntakeResultado> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  const u = await getCurrentUser();
+  if (!u || !canNotasLeads(u.role, u.soloLectura)) {
+    return { ok: false, error: "Sólo los leads y los admins escriben en Notas Leads." };
+  }
+  const scope = await assertCanViewTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
 
-  // Invalida el caché de la ruta: sin esto el write SÍ persiste en la BD, pero al
-  // recargar/navegar Next sirve la copia cacheada (valor viejo) y parece "no guardó".
+  const limpio = valorNuevo?.trim() ? valorNuevo : null;
+  if (limpio && limpio.length > MAX_NOTAS_LEADS) {
+    return { ok: false, error: `Las notas pasan de ${MAX_NOTAS_LEADS} caracteres.` };
+  }
+  const res = await escribirTextoIdea(supabaseAdmin(), ideaId, "notas_leads", valorAnterior, limpio);
+  if (!res.ok) return res;
   revalidatePath("/[cliente]/tareas/[id]", "page");
   return { ok: true };
+}
+
+export type LecturaResultado =
+  /** `aviso`: el número quedó, pero el ejemplo para aprender no se pudo guardar. */
+  | { ok: true; segundos: number | null; aprendido: boolean; aviso?: string }
+  | { ok: false; error: string };
+
+/**
+ * «N s de lectura total» a mano (0125, C1). `segundos` = el total que pone el equipo; null =
+ * «Calcular con HÜE» (vuelve a la cuenta automática). Misma puerta que editar el guion: quien
+ * puede actuar sobre la tarea (especialista asignado, lead de su equipo, admin) y, cerrada, sólo
+ * lead/admin; Producción, Diseño y Admin Jr no. Sólo en guiones (video).
+ *
+ * Cada número puesto a mano deja un EJEMPLO en `lectura_ajustes` (palabras habladas que el
+ * servidor cuenta del guion guardado, lo que decía HÜE, lo que puso el equipo, legal): con eso
+ * HÜE ajusta el contador y el writer de ese cliente (ritmoDeMuestras). Si el ejemplo no se
+ * puede guardar, el número sí queda y se avisa (`aprendido: false`).
+ */
+export async function guardarLecturaManual(ideaId: string, segundos: number | null): Promise<LecturaResultado> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  if (segundos !== null && !(Number.isInteger(segundos) && segundos >= 1 && segundos <= 600)) {
+    return { ok: false, error: "Escribe un número entero de segundos, de 1 a 600." };
+  }
+  const role = await getViewAs();
+  if (!canMoveStatus(role)) return { ok: false, error: "Este rol no edita la plantilla." };
+  const scope = await assertCanActOnTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
+
+  const db = supabaseAdmin();
+  const { data: idea } = await db
+    .from("ideas")
+    .select("status, tipo_asset, legales_libres, briefs!inner(client_id)")
+    .eq("id", ideaId)
+    .maybeSingle<{
+      status: AssetStatus;
+      tipo_asset: string | null;
+      legales_libres: string | null;
+      briefs: { client_id: string } | { client_id: string }[];
+    }>();
+  if (!idea) return { ok: false, error: "La tarea ya no existe." };
+  if (ESTADOS_SOLO_LECTURA.includes(idea.status) && !canOverrideStatus(role)) {
+    return { ok: false, error: motivoSoloLectura(idea.status) };
+  }
+  if (plantillaPara(idea.tipo_asset) !== "guion") {
+    return { ok: false, error: "Sólo los guiones de video tienen tiempo de lectura." };
+  }
+
+  const u = await getCurrentUser();
+  const { error } = await db
+    .from("ideas")
+    .update(
+      segundos === null
+        ? { lectura_manual_s: null, lectura_manual_por: null, lectura_manual_at: null }
+        : { lectura_manual_s: segundos, lectura_manual_por: u?.userId ?? null, lectura_manual_at: new Date().toISOString() },
+    )
+    .eq("id", ideaId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/[cliente]/tareas/[id]", "page");
+  if (segundos === null) return { ok: true, segundos: null, aprendido: false };
+
+  // El ejemplo para aprender. Se cuenta del guion GUARDADO, nunca de lo que manda el navegador.
+  const clientId = (Array.isArray(idea.briefs) ? idea.briefs[0] : idea.briefs)?.client_id ?? null;
+  const [{ data: planos }, { count: snippets }, ritmo] = await Promise.all([
+    db.from("planos").select("dialogo").eq("idea_id", ideaId).order("orden").returns<{ dialogo: string | null }[]>(),
+    db.from("idea_snippets").select("snippet_id", { count: "exact", head: true }).eq("idea_id", ideaId),
+    ritmoDeCliente(clientId),
+  ]);
+  // Palabras por plano, en el orden del guion: el contador redondea plano por plano y el
+  // ritmo se aprende con esa misma cuenta (ritmoDeEjemplo).
+  const palabrasPlano = (planos ?? []).map((p) => palabrasHabladas(p.dialogo)).slice(0, 300);
+  const palabras = palabrasPlano.reduce((n, w) => n + w, 0);
+  const legalS = idea.legales_libres?.trim() || (snippets ?? 0) > 0 ? LEGAL_SECONDS : 0;
+  // Sin cliente o sin palabras no hay nada que aprender (un guion vacío no dice nada del ritmo).
+  if (!clientId || palabras < 1) return { ok: true, segundos, aprendido: false };
+  const segundosHue = (planos ?? []).reduce((n, p) => n + readTimeS(p.dialogo, ritmo), 0) + legalS;
+  const { error: eMuestra } = await db.from("lectura_ajustes").insert({
+    client_id: clientId,
+    idea_id: ideaId,
+    palabras: Math.min(palabras, 5000),
+    palabras_plano: palabrasPlano,
+    segundos_hue: Math.min(segundosHue, 5000),
+    segundos_equipo: segundos,
+    legal_s: legalS,
+    por: u?.userId ?? null,
+  });
+  if (eMuestra) {
+    console.error("[guardarLecturaManual] no se guardó el ejemplo:", eMuestra.message);
+    return { ok: true, segundos, aprendido: false, aviso: "Se guardó el tiempo, pero HÜE no pudo aprenderlo esta vez." };
+  }
+  return { ok: true, segundos, aprendido: true };
 }
 
 /**

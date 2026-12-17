@@ -31,3 +31,6 @@ export const CAMPOS: Record<TablaGuardable, Set<string>> = {
   copies_temas: new Set(["tema"]),
   copies: new Set(["headline", "descripcion"]),
 };
+
+/** Tope de «Notas Leads» (0125): unas notas, no un documento. Lo usan la caja y el servidor. */
+export const MAX_NOTAS_LEADS = 5000;

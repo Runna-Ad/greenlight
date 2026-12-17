@@ -4,7 +4,8 @@ import { clienteAnthropic } from "@/lib/ia";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { cargarWinners } from "@/lib/hue-data";
 import { legalSugerido, type LegalLite } from "@/lib/legal-sugerido";
-import { voz, varianteGuion, readTimeS, presupuestoDialogoS, PALABRAS_POR_MINUTO } from "@/lib/plantilla";
+import { voz, varianteGuion, readTimeS, presupuestoDialogoS, palabrasEnSegundos } from "@/lib/plantilla";
+import { ritmoDeCliente } from "@/lib/lectura-ritmo";
 import { convertirDialogo, normalizarCta, limpiarPlano } from "@/lib/guion";
 import { conMN } from "@/lib/reglas-marca";
 import { textosWriter, type ClienteHue } from "@/lib/hue-cliente";
@@ -80,6 +81,9 @@ export type ContextoWriter = {
   cliente: ClienteHue;
   /** Fuera de DiDi, el Formato del cliente (p. ej. «Ilustración»); undefined en DiDi. */
   formato: string | null | undefined;
+  /** Ritmo de lectura del cliente en ms por palabra (0125): el que el equipo le enseñó a HÜE
+   *  corrigiendo segundos; sin ejemplos, 300 (200 pal/min). El mismo que usa la barra. */
+  msPorPalabra: number;
 };
 
 const IDEA_COLS =
@@ -105,6 +109,8 @@ export async function reunirContextoTarea(ideaId: string): Promise<ContextoWrite
   const marca = marcaRow as { slug: string; name: string; client_id: string } | null;
   const brief = briefRow as { title: string | null; brief_name: string | null; client_id: string } | null;
   const clientId = marca?.client_id ?? brief?.client_id ?? null;
+  // El ritmo aprendido sale del cliente del BRIEF, igual que en la tarea y en guardarLecturaManual.
+  const ritmoP = ritmoDeCliente(brief?.client_id ?? clientId);
   // El slug del CLIENTE (no de la marca): cargarWinners devuelve clienteSlug (cliente),
   // así se filtran los ganadores al mismo cliente sin fugar los de otro (reap C1).
   const { data: clientRow } = clientId
@@ -213,6 +219,7 @@ export async function reunirContextoTarea(ideaId: string): Promise<ContextoWrite
     referencias: await referenciasP,
     cliente: { esDidi, cliente: clientName, marca: marca?.name ?? null },
     formato,
+    msPorPalabra: await ritmoP,
   };
 }
 
@@ -335,7 +342,8 @@ function bloqueVariable(ctx: ContextoWriter, modo: "guion" | "copy"): string {
     // caber aquí; el guard determinista de escribirGuion lo vuelve a medir y pide recortar.
     const budget = presupuestoDialogoS(i.duracion);
     if (budget !== null) {
-      s += `- ⏱️ PRESUPUESTO DE TIEMPO: el diálogo TOTAL de TODO el guión (sumando todos los planos) debe caber en ${budget}s de LECTURA — la cortinilla legal ocupa 2s aparte, ya descontados. A ~200 palabras/min son ~${Math.round((budget * PALABRAS_POR_MINUTO) / 60)} palabras HABLADAS como TOPE (sin contar las etiquetas '(Quién)'). No te pases: recorta líneas o planos antes que exceder.\n`;
+      // El ritmo es el que el equipo le enseñó a HÜE para este cliente (0125); sin ejemplos, 200/min.
+      s += `- ⏱️ PRESUPUESTO DE TIEMPO: el diálogo TOTAL de TODO el guión (sumando todos los planos) debe caber en ${budget}s de LECTURA — la cortinilla legal ocupa 2s aparte, ya descontados. A ~${Math.round(60_000 / ctx.msPorPalabra)} palabras/min son ~${palabrasEnSegundos(budget, ctx.msPorPalabra)} palabras HABLADAS como TOPE (sin contar las etiquetas '(Quién)'). No te pases: recorta líneas o planos antes que exceder.\n`;
     }
     s += `- Estilo: ${ctx.variante === "real" ? "Real Person (persona real a cuadro)" : "Normal (V.O / formato innovador)"}\n`;
     s += linea("Formato", ctx.formato);
@@ -395,9 +403,9 @@ function bloqueReferencias(refs: Lectura[]): string {
 const s0 = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /** Suma el read-time de TODO el diálogo del guión — MISMO cálculo que la barra
- *  inferior de la tarea (readTimeS por plano), para medir contra el mismo tope. */
-function totalReadTimeS(planos: PlanoParsed[]): number {
-  return planos.reduce((n, p) => n + readTimeS(p.dialogo), 0);
+ *  inferior de la tarea (readTimeS por plano, al ritmo del cliente), para medir contra el mismo tope. */
+function totalReadTimeS(planos: PlanoParsed[], msPorPalabra: number): number {
+  return planos.reduce((n, p) => n + readTimeS(p.dialogo, msPorPalabra), 0);
 }
 
 /** Una pasada del writer → PlanoParsed[]. `feedback` (en un retry) le entrega el
@@ -496,14 +504,14 @@ export async function escribirGuion(ctx: ContextoWriter): Promise<{ ok: true; pl
     if (!r.ok) return mejor ? { ok: true, planos: mejor.planos } : r;
     if (budget === null) return { ok: true, planos: r.planos };
 
-    const segs = totalReadTimeS(r.planos);
+    const segs = totalReadTimeS(r.planos, ctx.msPorPalabra);
     if (segs <= budget) return { ok: true, planos: r.planos }; // cabe → listo
     if (!mejor || segs < mejor.segs) mejor = { planos: r.planos, segs }; // respaldo: el más corto
 
     const sobra = segs - budget;
     feedback =
       `Tu guión anterior dura ${segs}s de lectura y el TOPE es ${budget}s: se pasa por ${sobra}s ` +
-      `(~${Math.round((sobra * PALABRAS_POR_MINUTO) / 60)} palabras habladas de más). Reescríbelo MÁS BREVE para caber en ${budget}s — quita o ` +
+      `(~${palabrasEnSegundos(sobra, ctx.msPorPalabra)} palabras habladas de más). Reescríbelo MÁS BREVE para caber en ${budget}s — quita o ` +
       `acorta líneas de diálogo (y planos enteros si hace falta), conservando el hook inicial y los selling ` +
       `points. CABER en el tiempo es la prioridad número uno.`;
   }

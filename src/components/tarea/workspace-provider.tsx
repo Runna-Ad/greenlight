@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { PlanoVista, EstaticoVista } from "@/lib/vista-tipos";
+import { MS_POR_PALABRA } from "@/lib/plantilla";
 
 /**
  * El estado compartido del workspace de una tarea. Reemplaza al viejo
@@ -60,6 +61,9 @@ type WorkspaceView = {
   setEstatico: Dispatch<SetStateAction<EstaticoVista | null>>;
   /** Sube el nonce de re-siembra de un campo (setter estable). */
   bumpReseed: (tabla: string, filaId: string, campo: string) => void;
+  /** Ritmo de lectura del cliente en ms por palabra (0125): el contador total y los relojitos
+   *  por plano usan el MISMO. Sin ejemplos del equipo, 300 (200 pal/min). */
+  msPorPalabra: number;
 };
 
 type WorkspaceDoc = {
@@ -86,6 +90,7 @@ export function WorkspaceProvider({
   estaticoInicial,
   verClienteInicial = false,
   vistaPlanInicial = false,
+  msPorPalabra = MS_POR_PALABRA,
   children,
 }: {
   planosIniciales: PlanoVista[];
@@ -94,6 +99,8 @@ export function WorkspaceProvider({
       especialistas en "Vista editor" (producen). Sigue siendo un toggle. */
   verClienteInicial?: boolean;
   vistaPlanInicial?: boolean;
+  /** El ritmo aprendido del cliente (lib/lectura-ritmo). El portal no lo pasa: no enseña tiempos. */
+  msPorPalabra?: number;
   children: ReactNode;
 }) {
   // "Vista cliente" pasa el documento a lectura; el toggle vive en memoria (no
@@ -113,8 +120,8 @@ export function WorkspaceProvider({
 
   // VISTA: cambia identidad SÓLO cuando `verCliente` alterna (los setters son estables).
   const view = useMemo<WorkspaceView>(
-    () => ({ verCliente, setVerCliente, vistaPlan, setVistaPlan, slotPlan, setSlotPlan, slotBorrarPlan, setSlotBorrarPlan, setPlanos, setEstatico, bumpReseed }),
-    [verCliente, vistaPlan, slotPlan, slotBorrarPlan, bumpReseed],
+    () => ({ verCliente, setVerCliente, vistaPlan, setVistaPlan, slotPlan, setSlotPlan, slotBorrarPlan, setSlotBorrarPlan, setPlanos, setEstatico, bumpReseed, msPorPalabra }),
+    [verCliente, vistaPlan, slotPlan, slotBorrarPlan, bumpReseed, msPorPalabra],
   );
   // DOCUMENTO: cambia identidad en cada tecla (planos/estatico) o re-siembra.
   const doc = useMemo<WorkspaceDoc>(() => ({ planos, estatico, reseed }), [planos, estatico, reseed]);

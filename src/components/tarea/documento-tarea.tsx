@@ -21,7 +21,7 @@ import { memo, useCallback, useState, type ComponentType } from "react";
 import { Campo } from "./campo";
 import { CampoLectura } from "./campo-lectura";
 import { DialogoLectura } from "./dialogo-lectura";
-import { useWorkspace, reseedKey } from "./workspace-provider";
+import { useWorkspace, useWorkspaceView, reseedKey } from "./workspace-provider";
 import { ReferenciasPlano, type RefVista } from "./referencias-plano";
 import { TextoRico } from "@/components/ui/linkify";
 import { sinNegrita } from "@/lib/negrita";
@@ -107,6 +107,8 @@ export function DocumentoTarea({
   ocupado?: boolean;
 }) {
   const lectura = modo === "lectura";
+  // El mismo ritmo que el total de la barra de abajo (0125): los relojitos y el total no se contradicen.
+  const { msPorPalabra } = useWorkspaceView();
 
   if (esEstatico && estatico) {
     return (
@@ -190,7 +192,7 @@ export function DocumentoTarea({
               )}
               {!lectura && (
                 <span className="ml-auto flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-                  <Clock className="size-3" /> {readTimeS(p.dialogo)}s
+                  <Clock className="size-3" /> {readTimeS(p.dialogo, msPorPalabra)}s
                 </span>
               )}
               {!lectura && !soloLectura && (onMoverPlano || onAgregarDebajo) && (

@@ -13,8 +13,8 @@ import { getSoy } from "@/lib/soy";
 import { cargarRefsPorPlano, cargarRefsEstatico } from "@/lib/referencias-data";
 import { assertCanViewTask } from "@/lib/auth/task-scope";
 import {
-  ROLE_LABEL, canSee, canOverrideStatus, canAssign, canDeleteTask, puedeSerLead, puedeSerEspecialista, tieneHueCreativo,
-  type ViewRole,
+  ROLE_LABEL, canSee, canOverrideStatus, canAssign, canDeleteTask, canNotasLeads, puedeSerLead, puedeSerEspecialista,
+  tieneHueCreativo, type ViewRole,
 } from "@/lib/roles";
 import { esDeProduccion, veTableroProduccion } from "@/lib/produccion";
 import { esDeDiseno, veTableroDiseno } from "@/lib/diseno";
@@ -27,7 +27,8 @@ import { PlanRodaje } from "@/components/tarea/plan-rodaje/plan-rodaje";
 import { SegunModo } from "@/components/tarea/plan-rodaje/segun-modo";
 import type { Track } from "@/lib/vocab";
 import { type AssetStatus } from "@/lib/brand";
-import { ESTADOS_SOLO_LECTURA, plantillaPara, requiereCortinilla, notaGlobal, LEGAL_SECONDS } from "@/lib/plantilla";
+import { ESTADOS_SOLO_LECTURA, plantillaPara, requiereCortinilla, notaGlobal, LEGAL_SECONDS, MS_POR_PALABRA } from "@/lib/plantilla";
+import { ritmoDeCliente } from "@/lib/lectura-ritmo";
 import { posicionEnBundle } from "@/lib/bundle";
 import { veTodo } from "@/lib/task-actions";
 import { cargarBundle } from "@/lib/bundle-data";
@@ -46,6 +47,7 @@ import { DocumentoCopies, type TemaRow } from "@/components/tarea/documento-copi
 import { BloqueLegal } from "@/components/tarea/bloque-legal";
 import { legalSugerido } from "@/lib/legal-sugerido";
 import { BottomBarTarea } from "@/components/tarea/bottom-bar-tarea";
+import { NotasLeads } from "@/components/tarea/notas-leads";
 import { piezaEnPortal } from "@/lib/portal-bucket";
 import { equipoPuedeCambiar, faltaRevisor } from "@/lib/revisor-cliente";
 import { revisoresDe, usuariosCliente } from "@/lib/revisor-cliente-data";
@@ -74,6 +76,10 @@ type Idea = {
   paquete_id: string | null;
   deleted_at: string | null;
   published_at: string | null;
+  /** Notas Leads (0125): sólo esta página la lee; el portal no. */
+  notas_leads: string | null;
+  /** Segundos de lectura puestos por el equipo (0125); null = la cuenta de HÜE. */
+  lectura_manual_s: number | null;
 };
 
 export default async function TareaPage({
@@ -99,7 +105,7 @@ export default async function TareaPage({
   const { data: idea } = await db
     .from("ideas")
     .select(
-      "id, code, status, track, naming_base, concepto, tipo_asset, formato_code, genero_code, division_id, duracion, tamanos, plataformas, marca_id, brief_id, entrega_num, entrega_final, entrega_url, trend, notas, legales_libres, nota_guion, comentarios_creativo, selling_points, cambios_cliente_en_lead, paquete_id, deleted_at, published_at",
+      "id, code, status, track, naming_base, concepto, tipo_asset, formato_code, genero_code, division_id, duracion, tamanos, plataformas, marca_id, brief_id, entrega_num, entrega_final, entrega_url, trend, notas, legales_libres, nota_guion, comentarios_creativo, selling_points, cambios_cliente_en_lead, paquete_id, deleted_at, published_at, notas_leads, lectura_manual_s",
     )
     .eq("id", id)
     .is("deleted_at", null) // en la papelera (0057) = 404; se restaura desde /admin
@@ -141,7 +147,7 @@ export default async function TareaPage({
 
   const plantilla = plantillaPara(idea.tipo_asset);
 
-  const [{ data: marca }, { data: archivos }, { data: asignaciones }, { data: brief }, { data: clienteRow }] =
+  const [{ data: marca }, { data: archivos }, { data: asignaciones }, { data: brief }, { data: clienteRow }, msPorPalabra] =
     await Promise.all([
       idea.marca_id
         ? db.from("marcas").select("name, slug, logo_url").eq("id", idea.marca_id).maybeSingle()
@@ -168,6 +174,8 @@ export default async function TareaPage({
       db.from("briefs").select("brief_name, code, brief_date").eq("id", idea.brief_id).maybeSingle(),
       // Color de marca del cliente — pinta el badge "Cliente" de sus cambios (Pedro).
       db.from("clients").select("id, brand_color").eq("slug", cliente).maybeSingle<{ id: string; brand_color: string | null }>(),
+      // El ritmo de lectura que el equipo le enseñó a HÜE para este cliente (0125). Sólo guion.
+      plantilla === "guion" ? ritmoDeCliente(dueño?.client_id) : Promise.resolve(MS_POR_PALABRA),
     ]);
   const marcaColor = clienteRow?.brand_color ?? null;
 
@@ -646,6 +654,7 @@ export default async function TareaPage({
       estaticoInicial={estatico}
       verClienteInicial={puedeEditar || soloVer}
       vistaPlanInicial={datosPlan !== null && modo === "plan"}
+      msPorPalabra={msPorPalabra}
     >
       {/* key por idea.id en el Workspace (provider EXTERIOR): al pasar de una tarea a
           otra con las flechas del bundle (nav client-side que sólo cambia [id]), React
@@ -867,6 +876,12 @@ export default async function TareaPage({
                   />
                 </>
               )}
+              {/* Notas Leads (0125, F3): al final, debajo de los legales. Sólo equipo (esta página). */}
+              <NotasLeads
+                ideaId={idea.id}
+                valorInicial={idea.notas_leads}
+                puedeEditar={canNotasLeads(role, cuentaSoloLectura)}
+              />
             </div>
 
             {mostrarPanel && (
@@ -879,8 +894,12 @@ export default async function TareaPage({
 
           <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
             <BottomBarTarea
+              ideaId={idea.id}
               plantilla={plantilla}
               cortinillaS={cortinillaS}
+              lecturaManualS={idea.lectura_manual_s}
+              // Los segundos los corrige quien edita el guion (especialista, lead, admin).
+              puedeEditarLectura={plantilla === "guion" && !soloLectura}
               conEdicion={!soloVer}
               conPlan={datosPlan !== null}
             />

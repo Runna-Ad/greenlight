@@ -6,7 +6,7 @@ import { actionsFor, waitingLabel, transicionRequiereLead } from "../src/lib/tas
 import { filtroBundle, greenlitDeBundle, bundleEnCurso, esGreenlitReciente, MS_VENTANA_GREENLIT } from "../src/lib/bundle.ts";
 import { bucketPortal, ESTADOS_PORTAL, estadoBriefPanel, DIAS_COMPLETADO_EN_PANEL } from "../src/lib/portal-bucket.ts";
 import { encabezadoPlano } from "../src/lib/plantilla.ts";
-import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
+import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, MS_POR_PALABRA, palabrasHabladas, ritmoDeMuestras, ritmoDeEjemplo, palabrasEnSegundos, RITMO_MIN_MS, RITMO_MAX_MS, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
 import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, idsNombreRepetido, ajustarPorFormula, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
 import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
 import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, SIN_DIVISION, EJEMPLOS_NEUTROS, formulaDe } from "../src/lib/formulario-cliente.ts";
@@ -334,6 +334,55 @@ eq("línea que es SÓLO etiqueta → 0s", readTimeS("(Ambas)"), 0);
 eq("soloHablado quita etiquetas y negrita (el conteo colapsa espacios, no importa el doble)",
    soloHablado("(Actriz 1) Pídelo en **DiDi**").replace(/\s+/g, " "), "Pídelo en DiDi");
 eq("PALABRAS_POR_MINUTO = 200", PALABRAS_POR_MINUTO, 200);
+
+// C1 (0125): ritmo aprendido. Sin ritmo = idéntico al trigger 0055 para 1..400 palabras.
+{
+  let distintos = 0;
+  for (let n = 1; n <= 400; n++) {
+    const d = Array.from({ length: n }, () => "palabra").join(" ");
+    if (readTimeS(d) !== Math.ceil((n * 3) / 10) || readTimeS(d, MS_POR_PALABRA) !== readTimeS(d)) distintos++;
+  }
+  eq("sin ritmo aprendido, 1..400 palabras dan lo mismo que ceil(n×3/10)", distintos, 0);
+}
+eq("MS_POR_PALABRA = 300 (200 pal/min)", MS_POR_PALABRA, 300);
+eq("palabrasHabladas no cuenta la etiqueta ni la negrita", palabrasHabladas("(Actriz 1) Pídelo en **DiDi**"), 3);
+eq("palabrasHabladas de nada = 0", palabrasHabladas("  "), 0);
+eq("a 400 ms/palabra, 11 palabras → ceil(4.4) = 5s",
+   readTimeS("Hasta seis por ciento de cashback en todas tus compras diarias", 400), 5);
+const m = (idea_id, palabras, segundos_equipo, legal_s = 0) => ({ idea_id, palabras_plano: [palabras], segundos_equipo, legal_s });
+{
+  // El contador redondea plano por plano: el ritmo se aprende con esa misma cuenta.
+  const seis = Array(6).fill(13);
+  const dialogo13 = Array(13).fill("hola").join(" ");
+  eq("6 planos de 13 palabras que el equipo lee en 24 s → 307 ms", ritmoDeEjemplo(seis, 24), 307);
+  eq("…y con 307 ms el contador vuelve a decir 24 s",
+     seis.reduce((n) => n + readTimeS(dialogo13, 307), 0), 24);
+  eq("(con total ÷ palabras = 308 ms habría dicho 30 s)", seis.reduce((n) => n + readTimeS(dialogo13, 308), 0), 30);
+  eq("un plano sin palabras no cuenta", ritmoDeEjemplo([0, 20], 8), 400);
+  eq("si ni el ritmo más rápido cabe → el tope bajo", ritmoDeEjemplo([100], 5), RITMO_MIN_MS);
+  eq("si hasta el más lento cabe → el tope alto", ritmoDeEjemplo([10], 60), RITMO_MAX_MS);
+  eq("la muestra usa palabras por plano", ritmoDeMuestras([1, 2, 3].map((i) => ({ idea_id: `t${i}`, palabras_plano: seis, segundos_equipo: 26, legal_s: 2 }))), 307);
+}
+eq("sin ejemplos → ritmo de siempre", ritmoDeMuestras([]), 300);
+eq("2 ejemplos no bastan", ritmoDeMuestras([m("a", 50, 20), m("b", 50, 20)]), 300);
+eq("3 ejemplos: (segundos − legal) ÷ palabras, la mediana", ritmoDeMuestras([m("a", 50, 22, 2), m("b", 40, 18, 2), m("c", 100, 42, 2)]), 400);
+eq("par de ejemplos → promedio de los dos del centro", ritmoDeMuestras([m("a", 10, 3), m("b", 10, 4), m("c", 10, 5), m("d", 10, 6)]), 450);
+eq("la misma tarea corregida 3 veces cuenta una vez (la más nueva)",
+   ritmoDeMuestras([m("a", 50, 20), m("a", 50, 30), m("a", 50, 40)]), 300);
+eq("…y su corrección más nueva es la que vale",
+   ritmoDeMuestras([m("a", 100, 50), m("a", 100, 20), m("b", 100, 50), m("c", 100, 50)]), 500);
+eq("un guion de 4 palabras no cuenta", ritmoDeMuestras([m("a", 4, 30), m("b", 50, 20), m("c", 50, 20)]), 300);
+eq("legal ≥ segundos no cuenta", ritmoDeMuestras([m("a", 50, 2, 2), m("b", 50, 20), m("c", 50, 20)]), 300);
+eq("un error de dedo (300 s en vez de 30) no mueve la mediana",
+   ritmoDeMuestras([m("a", 100, 300), m("b", 100, 30), m("c", 100, 30)]), 300);
+eq("tope alto: 750 ms", ritmoDeMuestras([m("a", 10, 60), m("b", 10, 60), m("c", 10, 60)]), RITMO_MAX_MS);
+eq("tope bajo: 150 ms", ritmoDeMuestras([m("a", 100, 5), m("b", 100, 5), m("c", 100, 5)]), RITMO_MIN_MS);
+eq("sólo cuentan las 20 tareas más nuevas",
+   ritmoDeMuestras([...Array.from({ length: 20 }, (_, i) => m(`n${i}`, 100, 50)), ...Array.from({ length: 30 }, (_, i) => m(`v${i}`, 100, 20))]), 500);
+eq("ejemplos sin tarea (borrada) cuentan cada uno", ritmoDeMuestras([m(null, 100, 40), m(null, 100, 40), m(null, 100, 40)]), 400);
+eq("siempre entero", Number.isInteger(ritmoDeMuestras([m("a", 7, 3), m("b", 7, 3), m("c", 7, 3)])), true);
+eq("26 s a 300 ms → 87 palabras", palabrasEnSegundos(26), 87);
+eq("26 s a 400 ms → 65 palabras", palabrasEnSegundos(26, 400), 65);
 
 // Duración
 eq("'15-30s' se lee como rango", JSON.stringify(parseDuracion("15-30s")), '{"min":15,"max":30}');

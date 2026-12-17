@@ -156,6 +156,12 @@ export const canAssign = (role: ViewRole): boolean =>
 export const canDeleteTask = (role: ViewRole, rama: string | null | undefined): boolean =>
   esNivelAdmin(role) || (role === "lead" && (rama ?? "creativo") === "creativo");
 
+/** Quién escribe en «Notas Leads» (0125, F3): los leads de las tres áreas y admin/master; nunca
+ *  Admin Jr (`soloLectura`) ni el especialista. Sobre QUÉ tarea lo decide assertCanViewTask (un
+ *  lead de Producción o Diseño escribe en las tareas que su tablero le deja abrir). */
+export const canNotasLeads = (role: ViewRole, soloLectura: boolean): boolean =>
+  !soloLectura && canOverrideStatus(role);
+
 /** Quién puede mover una tarea por el flujo normal. */
 export const canMoveStatus = (role: ViewRole): boolean => role !== "client";
 

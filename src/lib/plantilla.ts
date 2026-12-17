@@ -65,17 +65,104 @@ export function soloHablado(dialogo: string | null | undefined): string {
  */
 export const PALABRAS_POR_MINUTO = 200;
 
+/** El mismo ritmo en milisegundos por palabra (60 000 / 200 = 300). Entero a propósito:
+ *  `palabras × ms / 1000` con enteros redondea igual que el trigger. */
+export const MS_POR_PALABRA = 60_000 / PALABRAS_POR_MINUTO;
+
+/** Cuántas palabras se leen en voz alta (sin etiquetas de locutor ni `**`). */
+export function palabrasHabladas(dialogo: string | null | undefined): number {
+  const t = soloHablado(dialogo);
+  return t ? t.split(/\s+/).length : 0;
+}
+
 /**
  * Espejo EXACTO de produccion.set_plano_read_time (migración 0055): cuenta SÓLO las
  * palabras habladas ({@link soloHablado}) y devuelve ceil(palabras × 3 / 10) — 200 pal/min
  * ({@link PALABRAS_POR_MINUTO}) — y 0 cuando no hay diálogo. Fijado con contract test
  * contra el trigger (test-db).
+ *
+ * `msPorPalabra` (0125): el ritmo aprendido del cliente ({@link ritmoDeMuestras}). Sin él,
+ * el de siempre, idéntico al trigger.
  */
-export function readTimeS(dialogo: string | null | undefined): number {
-  const t = soloHablado(dialogo);
-  if (!t) return 0;
-  return Math.ceil((t.split(/\s+/).length * 3) / 10);
+export function readTimeS(dialogo: string | null | undefined, msPorPalabra: number = MS_POR_PALABRA): number {
+  const n = palabrasHabladas(dialogo);
+  if (!n) return 0;
+  return Math.ceil((n * msPorPalabra) / 1000);
 }
+
+/** Un ejemplo de lectura (0125 `lectura_ajustes`): lo que el equipo dijo que dura un guion. */
+export type MuestraLectura = {
+  idea_id: string | null;
+  /** Palabras habladas de cada plano, en orden. */
+  palabras_plano: number[];
+  segundos_equipo: number;
+  legal_s: number;
+};
+
+/** Con menos ejemplos que esto, el contador sigue con el ritmo de siempre. */
+export const MUESTRAS_MIN = 3;
+/** Sólo cuentan los últimos N guiones (el ritmo del equipo puede cambiar). */
+export const MUESTRAS_MAX = 20;
+/** Un guion de 1-4 palabras no dice nada del ritmo (un segundo de más lo triplica). */
+export const PALABRAS_MIN_MUESTRA = 5;
+/** Tope del ritmo aprendido: 150 ms (400 pal/min) a 750 ms (80 pal/min). Un error de
+ *  dedo (300 s en vez de 30) no puede volver loco al contador. */
+export const RITMO_MIN_MS = 150;
+export const RITMO_MAX_MS = 750;
+
+/**
+ * El ritmo de UN ejemplo: el más lento (ms por palabra, entero, dentro del tope) con el que el
+ * contador de HÜE —que redondea hacia arriba plano por plano, como {@link readTimeS}— no pasa
+ * de los segundos hablados que dijo el equipo. Con el total ÷ palabras el contador quedaba
+ * corto en el redondeo: 6 planos de 13 palabras que el equipo lee en 24 s daban 308 ms y el
+ * contador volvía a decir 30 s; así da 307 ms y vuelve a decir 24 s.
+ */
+export function ritmoDeEjemplo(palabrasPlano: readonly number[], segundosHablados: number): number {
+  const total = (ms: number) => palabrasPlano.reduce((n, w) => n + (w > 0 ? Math.ceil((w * ms) / 1000) : 0), 0);
+  if (total(RITMO_MIN_MS) > segundosHablados) return RITMO_MIN_MS;
+  // El total sólo crece con el ritmo: búsqueda binaria del mayor ritmo que cabe.
+  let lo = RITMO_MIN_MS;
+  let hi = RITMO_MAX_MS;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (total(mid) <= segundosHablados) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/**
+ * El ritmo que HÜE aprendió de un cliente, en ms por palabra (C1, 2026-12-17). Cada vez que
+ * el equipo corrige los segundos de un guion queda un ejemplo ({@link ritmoDeEjemplo}).
+ * `muestras` va de la MÁS NUEVA a la más vieja. De cada tarea cuenta sólo su última
+ * corrección (corregir tres veces la misma tarea no vale por tres), de las últimas
+ * {@link MUESTRAS_MAX} tareas se toma la MEDIANA (un ejemplo raro no la mueve) y con menos
+ * de {@link MUESTRAS_MIN} ejemplos se queda el ritmo de siempre. Siempre entero.
+ */
+export function ritmoDeMuestras(muestras: readonly MuestraLectura[]): number {
+  const vistas = new Set<string>();
+  const ritmos: number[] = [];
+  for (const m of muestras) {
+    if (ritmos.length >= MUESTRAS_MAX) break;
+    if (m.idea_id) {
+      if (vistas.has(m.idea_id)) continue;
+      vistas.add(m.idea_id);
+    }
+    const hablado = m.segundos_equipo - m.legal_s;
+    const palabras = (m.palabras_plano ?? []).reduce((n, w) => n + Math.max(0, w), 0);
+    if (palabras < PALABRAS_MIN_MUESTRA || hablado <= 0) continue;
+    ritmos.push(ritmoDeEjemplo(m.palabras_plano, hablado));
+  }
+  if (ritmos.length < MUESTRAS_MIN) return MS_POR_PALABRA;
+  ritmos.sort((a, b) => a - b);
+  const mitad = Math.floor(ritmos.length / 2);
+  const mediana = ritmos.length % 2 ? ritmos[mitad] : (ritmos[mitad - 1] + ritmos[mitad]) / 2;
+  return Math.min(RITMO_MAX_MS, Math.max(RITMO_MIN_MS, Math.round(mediana)));
+}
+
+/** Palabras habladas que caben en `segundos` a un ritmo dado (para el writer). */
+export const palabrasEnSegundos = (segundos: number, msPorPalabra: number = MS_POR_PALABRA): number =>
+  Math.round((segundos * 1000) / msPorPalabra);
 
 /**
  * La cortinilla legal SIEMPRE dura 2 segundos en pantalla — regla dura (Pedro),
