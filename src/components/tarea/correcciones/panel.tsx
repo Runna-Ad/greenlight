@@ -107,9 +107,13 @@ export function PanelCorrecciones() {
     // al llegar al final de la lista, la rueda no sigue moviendo el guion. La cabecera (título
     // y «Revisar cambios con H.Ü.E») queda fija. El alto sale de las dos barras pegadas de la
     // página de la tarea (arriba top-32, abajo ~3.25rem) y un respiro.
-    <aside className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:max-h-[calc(100dvh-12.5rem)]">
+    // En el teléfono (<lg) todo queda como antes: sin tope de alto ni scroll propio.
+    <aside
+      aria-labelledby="panel-control-cambios"
+      className="flex flex-col rounded-xl border border-border bg-card shadow-sm lg:max-h-[calc(100dvh-12.5rem)] lg:overflow-hidden"
+    >
       <div className="shrink-0 border-b border-border p-3.5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <h2 id="panel-control-cambios" className="flex items-center gap-2 text-sm font-semibold">
           Control de Cambios
           {pendientes > 0 && (
             <span
@@ -144,7 +148,7 @@ export function PanelCorrecciones() {
         )}
       </div>
 
-      <div className="min-h-0 overflow-y-auto overscroll-contain">
+      <div className="min-h-0 lg:overflow-y-auto lg:overscroll-contain">
         {grupos.map(({ ronda, items }) => {
           const cerrada = items.every((c) => c.estado === "closed");
           // Por defecto: la ronda actual abierta, las pasadas colapsadas. El
@@ -162,7 +166,8 @@ export function PanelCorrecciones() {
                     return n;
                   })
                 }
-                className="flex w-full items-center gap-2 px-3.5 pb-1.5 pt-2.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground"
+                // Ring por DENTRO: la lista tiene su propio scroll y cortaba el contorno de afuera.
+                className="flex w-full items-center gap-2 px-3.5 pb-1.5 pt-2.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <ChevronDown className={cn("size-3.5 transition-transform", visible ? "" : "-rotate-90")} />
                 Ronda {ronda}

@@ -45,6 +45,9 @@ export function FilterBar(props: {
   total: number;
 }) {
   const ALL = TODOS_FILTRO;
+  // Si el tipo elegido se queda sin tarjetas (otra persona lo cambió y el tablero se refrescó),
+  // sigue en la lista: el selector no se queda en blanco ni desaparece con el filtro puesto.
+  const tipos = props.fTipo !== ALL && !props.tipos.includes(props.fTipo) ? [...props.tipos, props.fTipo] : props.tipos;
   const sel =
     "h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30";
 
@@ -99,10 +102,11 @@ export function FilterBar(props: {
         </select>
       )}
 
-      {props.tipos.length > 0 && (
+      {tipos.length > 0 && (
         <select className={sel} value={props.fTipo} onChange={(e) => props.setFTipo(e.target.value)} aria-label="Filtrar por tipo de asset">
+          {/* «Tipo de asset», como en la referencia del equipo (las demás dicen «Todas las …»). */}
           <option value={ALL}>Tipo de asset</option>
-          {props.tipos.map((t) => (
+          {tipos.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
