@@ -1,5 +1,14 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-17 — Greenlight lento: diagnóstico + los enlaces sólo pre-cargan con intención (rama fix/sin-precarga, SIN migración, EN VIVO con «Ship it» de Pedro; ROLLBACK dpl_444r3jmSS7nXwFWMzHwDtEYFjKFm = main c1d4120)
+**Qué pasó:** el equipo reportó Greenlight «super lento» (9:15–9:35 Calgary). Medido: no era un candado (0 esperando, 0 deadlocks). Cada cambio de estado/asignación avisa a las 31 personas activas (0062) → `router.refresh()` en cada pantalla → Next re-pre-cargaba cada `<Link>` visible (en vivo: 1 refresh del tablero = 17 renders). Pico: 18,401 peticiones a Supabase en 15 min, p95 5.5 s, tareas cortadas a 60 s.
+**Hecho:** `src/components/ui/link-intencion.tsx` + los 34 archivos con enlaces + eslint prohíbe `next/link`. Pruebas en 512fb95: tsc 0, npm test exit 0 (lib 1723/0, plan-pdf 44/0, prisma 990/0, formatos 797/0, db 1387/0, import 98/0, sync 45/0), next build 0; eslint: sólo los 2 errores viejos de brief-builder.tsx (también en main).
+**Descubierto:** la organización Runna de Supabase está en el plan GRATIS (Nano, 500 MB, SIN respaldos), con Greenlight, S.P.A.M. y runna-social en la misma base. S.P.A.M. hace ~44 % del trabajo de la base a la larga.
+**Decisiones de Pedro:** opción 1 ahora; subir a Pro y mover S.P.A.M. a su propio proyecto (nunca Greenlight: los clientes no deben volver a iniciar sesión). Costo dicho: ~$35/mes.
+**Medido en la preview (sesión de Pedro):** abrir el tablero 0 pre-cargas (en vivo 15); hover en una tarjeta 1; un refresh 1 petición y 0 pre-cargas (en vivo 17 en total). Navegación y consola bien.
+**Antes de subir:** main c1d4120 (ligas cortas, otra sesión) mezclado en la rama (d154ecd); tsc 0, npm test exit 0 (lib 1731/0), next build 0.
+**Pick up next:** Pedro sube la organización Runna a Pro (después de las 6 PM Calgary) → mover S.P.A.M. a su propio proyecto, de noche (jobs de S.P.A.M. quietos 7:15 PM–6 AM Calgary entre semana). La carpeta principal (../greenlight) quedó atrás de origin/main: la otra sesión debe hacer pull.
+
 ## 2026-12-15 — Versión del sheet, editar detalles de tarea y dos bugs del equipo, TODO EN VIVO
 **Qué cambió:** (1) la Versión del sheet / Nuevo brief llega al nombre del archivo (0122, main c812a0c); (2) Admin y Master editan Tipo, Canales, Tamaño, Marca, Género y Formato con pastillas (0123, main f6fda0c); (3) el autoguardado ya no avisa «alguien más cambió este campo» con tu propio texto, y la ortografía ya no corrige «Meses Sin Intereses» (main cf97fab, sin migración).
 **Pruebas:** npm test 9 suites en cada paso (último: test-lib 1660/0, test-db 1334/0); preview con la sesión de Pedro para (2) y (3).

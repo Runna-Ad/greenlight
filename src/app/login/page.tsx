@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { Wordmark } from "@/components/shell/wordmark";
 import { GoogleSignIn } from "@/components/shell/google-sign-in";
 

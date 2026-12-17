@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Check, Plus, Undo2, Users, Lock } from "lucide-react";
 import { toast } from "sonner";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { Check, CheckCircle2, ImagePlus, Loader2, Maximize2, RefreshCw, Upload, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";

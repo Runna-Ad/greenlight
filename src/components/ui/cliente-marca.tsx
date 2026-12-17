@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { cn } from "@/lib/utils";
 import { inicialDe, type IdentidadCliente } from "@/lib/identidad-cliente";
 

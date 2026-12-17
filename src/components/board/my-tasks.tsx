@@ -3,7 +3,7 @@
 import { ClienteMarca, franjaCliente } from "@/components/ui/cliente-marca";
 import type { IdentidadCliente } from "@/lib/identidad-cliente";
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { Files, CheckCircle2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/ui/empty-state";

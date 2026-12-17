@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { Mail, ShieldOff, ShieldCheck, Plus, Building2, ChevronRight, KeyRound, Copy, Dices, UserPlus, Settings2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 

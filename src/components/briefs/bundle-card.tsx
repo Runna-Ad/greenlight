@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pill, type PillStatus } from "@/components/ui/pill";

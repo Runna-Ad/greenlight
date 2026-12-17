@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { RefreshCw, Lock, LayoutGrid } from "lucide-react";
 import { ROLE_LABEL, canSee, canAssign, type ViewRole } from "@/lib/roles";
 import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";

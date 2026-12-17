@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { CheckCircle2, RefreshCw, Eye, CheckCheck, ArrowRight, MessageSquare } from "lucide-react";
 import type { PortalTarea } from "@/app/(app)/[cliente]/portal/portal-data";
 import { estadoCliente, type BucketPortal } from "@/lib/portal-bucket";

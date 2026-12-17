@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link-intencion";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronRight, CircleCheck, Download, Eraser, FileImage, FileUp, FlipHorizontal2, Folder, Info, Languages, Layers, Loader2, Lock, Maximize2, Move, RotateCcw, Sparkles, Type, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
