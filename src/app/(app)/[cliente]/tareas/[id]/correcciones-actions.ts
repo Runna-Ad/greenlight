@@ -378,7 +378,7 @@ export async function confirmarCampo(
   return { ok: true };
 }
 
-/** Mandar la ronda a correcciones (under_review → in_corrections). Lead. */
+/** Mandar la ronda a correcciones (under_review o pre_approved → in_corrections). Lead. */
 export async function mandarCorrecciones(
   clienteSlug: string,
   ideaId: string,

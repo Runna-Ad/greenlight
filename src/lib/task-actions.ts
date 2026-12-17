@@ -30,6 +30,7 @@ export type TaskVerb =
   | "start"
   | "submit_review"
   | "request_changes"
+  | "pre_approve"
   | "approve"
   | "send_client";
 
@@ -82,8 +83,8 @@ export const haceDeDoer = (ctx: TaskContext) => esEspecialista(ctx) || veTodo(ct
 /**
  * Las transiciones que un DOER (especialista) produce por el flujo normal:
  * empezar, mandar a revisión, retomar y devolver correcciones. CUALQUIER otra —
- * aprobar (→completed), enviar al cliente (→published), entregar (→delivered), pedir
- * cambios (under_review→in_corrections), o mover una tarea ya publicada — exige
+ * pre-aprobar (→pre_approved), aprobar (→completed), enviar al cliente (→published),
+ * entregar (→delivered), pedir cambios (→in_corrections), o mover una tarea ya publicada — exige
  * autoridad de LEAD. Fuente ÚNICA compartida por el gate del servidor (`moveTask`) y
  * por el menú "Mover" del tablero, para que el ARRASTRE no salte lo que los BOTONES ya
  * bloquean (un creativo no puede auto-aprobar/publicar arrastrando su tarjeta).
@@ -128,7 +129,24 @@ export function actionsFor(status: AssetStatus, ctx: TaskContext): TaskAction[] 
         : [];
 
     case "under_review":
-      // Sólo el lead/admin/master resuelve una revisión. El especialista espera.
+      // Sólo el lead/admin/master resuelve una revisión. El especialista espera. Revisada,
+      // va a Pre-aprobados (C2, 0127): el «Aprobar» es un paso aparte.
+      return isLead(ctx.role)
+        ? [
+            { to: "pre_approved", label: "Pre-aprobar", tone: "primary", verb: "pre_approve" },
+            {
+              to: "in_corrections",
+              label: "Mandar cambios",
+              tone: "danger",
+              needsBody: true, // pedir cambios sin decir cuáles no sirve de nada
+              verb: "request_changes",
+            },
+          ]
+        : [];
+
+    case "pre_approved":
+      // Cualquier lead o admin que pueda actuar sobre la tarea la aprueba, también quien la
+      // pre-aprobó (Pedro, 2026-12-17). Todavía se pueden pedir cambios.
       return isLead(ctx.role)
         ? [
             { to: "completed", label: "Aprobar", tone: "primary", verb: "approve" },
@@ -136,7 +154,7 @@ export function actionsFor(status: AssetStatus, ctx: TaskContext): TaskAction[] 
               to: "in_corrections",
               label: "Mandar cambios",
               tone: "danger",
-              needsBody: true, // pedir cambios sin decir cuáles no sirve de nada
+              needsBody: true,
               verb: "request_changes",
             },
           ]
@@ -176,6 +194,9 @@ export function actionsFor(status: AssetStatus, ctx: TaskContext): TaskAction[] 
 export function waitingLabel(status: AssetStatus, ctx: TaskContext): string | null {
   if (status === "under_review" && ctx.isAssignee && !isLead(ctx.role)) {
     return "Esperando revisión";
+  }
+  if (status === "pre_approved" && ctx.isAssignee && !isLead(ctx.role)) {
+    return "Pre-aprobada, esperando aprobación";
   }
   // Cambios del cliente esperando al lead: en el tablero se marca (el lead los
   // resuelve abriendo la tarea). El especialista no llega aquí (no la ve).

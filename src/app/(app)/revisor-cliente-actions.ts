@@ -10,11 +10,12 @@ import { getCurrentUser } from "@/lib/identity";
 import type { AssetStatus } from "@/lib/brand";
 import { motivoNoPuedeAsignar, revisorValido, MSG_REVISOR } from "@/lib/revisor-cliente";
 import { cargarPortal, cargarTareaPortal } from "@/app/(app)/[cliente]/portal/portal-data";
+import { ESTADOS_EN_PRODUCCION } from "@/lib/portal-bucket";
 
 export type RevisorResultado = { ok: true } | { ok: false; error: string };
 
-/** Los estados que el portal enseña como «En producción» (mismo filtro que cargarPortal). */
-const ESTADOS_PRODUCCION: AssetStatus[] = ["todo", "in_progress", "under_review", "completed"];
+/** Los estados que el portal enseña como «En producción»: la MISMA lista que cargarPortal. */
+const ESTADOS_PRODUCCION = ESTADOS_EN_PRODUCCION;
 
 const UUID =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

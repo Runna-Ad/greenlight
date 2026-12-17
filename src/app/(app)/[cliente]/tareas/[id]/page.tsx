@@ -607,7 +607,8 @@ export default async function TareaPage({
   //   2) el ESPECIALISTA no las ve. Antes las veía con sólo recargar, ANTES de que se las
   //      mandaran — el lead pensaba en privado y el otro ya estaba leyendo (Pedro 2026-09-01).
   // Los cambios del CLIENTE no entran aquí: llegan ya enviados (ronda not null).
-  const borrador = idea.status === "under_review";
+  // Pre-aprobados (0127) igual: el lead todavía puede marcar en rojo y pedir cambios.
+  const borrador = idea.status === "under_review" || idea.status === "pre_approved";
   const correccionesVisibles =
     borrador && !puedeEditar
       ? correcciones.filter((c) => c.cliente) // sólo lo que el cliente ya mandó
@@ -698,7 +699,10 @@ export default async function TareaPage({
               puedeBorrarTarea={canDeleteTask(rolTarea, soy?.rama)}
               conCliente={piezaEnPortal(idea)}
               faltaLegal={faltaLegal}
-              bloqueoAprobar={motivoBloqueoEnvio(bloqueoEnvioPieza(correcciones.filter((c) => c.cliente)), "aprobar la pieza")}
+              bloqueoAprobar={motivoBloqueoEnvio(
+                bloqueoEnvioPieza(correcciones.filter((c) => c.cliente)),
+                idea.status === "under_review" ? "pre-aprobar la pieza" : "aprobar la pieza",
+              )}
               abiertas={abiertasN}
               indice={posicion.indice}
               total={posicion.total}

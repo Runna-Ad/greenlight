@@ -7,7 +7,7 @@ import { COLS_PLANO, type PlanoVista, type EstaticoVista } from "@/lib/vista-tip
 import type { RefVista } from "@/components/tarea/referencias-plano";
 import type { TemaRow } from "@/components/tarea/documento-copies";
 import { estadoDeTimestamps, equipoEscribioUltimo, type Correccion } from "@/lib/correcciones";
-import { ESTADOS_PORTAL, estadoBriefPanel } from "@/lib/portal-bucket";
+import { ESTADOS_PORTAL, ESTADOS_EN_PRODUCCION, estadoBriefPanel } from "@/lib/portal-bucket";
 import { compararCodigoIdea, compararPaquetes, type PaqueteEquipo } from "@/lib/bundle";
 import { cargarPaquetes } from "@/lib/paquetes-data";
 import { agruparBriefsPortal } from "@/lib/portal-grupos";
@@ -360,7 +360,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
       .from("ideas")
       .select("id, code, naming_base, tipo_asset, marca_id, brief_id, paquete_id, track, assets(count)")
       .in("brief_id", conTareasIds)
-      .in("status", ["todo", "in_progress", "under_review", "completed"])
+      .in("status", ESTADOS_EN_PRODUCCION)
       .is("deleted_at", null)
       .returns<{ id: string; code: string | null; naming_base: string | null; tipo_asset: string | null; marca_id: string | null; brief_id: string; paquete_id: string | null; track: string | null; assets: { count: number }[] | null }[]>();
     produccion = (prod ?? []).map((p) => ({

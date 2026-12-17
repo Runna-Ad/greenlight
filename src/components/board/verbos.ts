@@ -7,6 +7,7 @@
 
 import {
   approveTask,
+  preApproveTask,
   requestChanges,
   sendToClient,
   startTask,
@@ -22,6 +23,7 @@ export const EJECUTA_VERBO: Record<
   start: (id) => startTask(id),
   submit_review: (id) => submitForReview(id),
   request_changes: (id, body) => requestChanges(id, body ?? ""),
+  pre_approve: (id) => preApproveTask(id),
   approve: (id) => approveTask(id),
   send_client: (id, body) => sendToClient(id, body),
 };
@@ -30,6 +32,7 @@ export const EJECUTA_VERBO: Record<
 export const TOAST_VERBO: Partial<Record<TaskVerb, string>> = {
   submit_review: "Mandada a revisión — el lead ya tiene el aviso.",
   request_changes: "Cambios pedidos — quien la trabaja ya tiene el aviso.",
+  pre_approve: "Pre-aprobada — falta el «Aprobar» de un lead o admin.",
   approve: "Aprobada.",
   // El portal del cliente YA existe y funciona; lo que falta es el AVISO automático
   // al cliente (llega con el login/binding cliente↔sesión). Así que "enviada" = ya

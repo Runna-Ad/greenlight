@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Send, Check, RotateCcw, PlayCircle, CornerUpLeft } from "lucide-react";
+import { Send, Check, CheckCheck, RotateCcw, PlayCircle, CornerUpLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { actionsFor, haceDeDoer, veTodo, waitingLabel, type TaskContext, type TaskVerb } from "@/lib/task-actions";
@@ -44,7 +44,8 @@ const ICONO: Record<WorkspaceVerb, typeof Send> = {
   start: PlayCircle,
   submit_review: Send,
   request_changes: RotateCcw,
-  approve: Check,
+  pre_approve: Check,
+  approve: CheckCheck,
   send_client: Send,
   send_client_solo: Send,
   mandar_correcciones: RotateCcw,
@@ -61,7 +62,9 @@ const TOAST_EXTRA: Partial<Record<WorkspaceVerb, string>> = {
  * Los botones de flujo del workspace. La fase de REVISIÓN es consciente de las
  * correcciones localizadas:
  *   - under_review + revisor: hay algo en rojo → "Mandar a correcciones";
- *     no queda nada → "Aprobar" (paso aparte de "Enviar a cliente", decisión de Pedro).
+ *     no queda nada → "Pre-aprobar" (C2, 0127).
+ *   - pre_approved + revisor (cualquier lead o admin): hay algo en rojo → "Pedir cambios";
+ *     no → "Aprobar" (paso aparte de "Enviar a cliente", decisión de Pedro).
  *   - in_corrections + quien la trabaja: "Devolver a revisión" (dispara el aviso al lead).
  * Las demás fases delegan en la MISMA decisión que el tablero (actionsFor + EJECUTA_VERBO).
  */
@@ -153,7 +156,7 @@ export function AccionesTarea({
 
   const ejecutarConfirmado = (a: Accion) =>
     startTransition(async () => {
-      if (a.verb === "approve" && bloqueoAprobar) {
+      if ((a.verb === "approve" || a.verb === "pre_approve") && bloqueoAprobar) {
         toast.error(bloqueoAprobar);
         return;
       }
@@ -348,6 +351,13 @@ function accionesDe(
   if (status === "in_corrections" && ctx.clientChangesPending) return [];
 
   if (status === "under_review" && esRevisor) {
+    return abiertas > 0
+      ? [{ verb: "mandar_correcciones", label: "Pedir cambios", tone: "danger" }]
+      : [{ verb: "pre_approve", label: "Pre-aprobar", tone: "primary" }];
+  }
+  // Pre-aprobados (0127): el lead todavía puede marcar en rojo y pedir cambios; si no hay
+  // nada en rojo, cualquier lead o admin la aprueba.
+  if (status === "pre_approved" && esRevisor) {
     return abiertas > 0
       ? [{ verb: "mandar_correcciones", label: "Pedir cambios", tone: "danger" }]
       : [{ verb: "approve", label: "Aprobar", tone: "primary" }];

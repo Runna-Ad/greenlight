@@ -18,6 +18,7 @@ export type AssetStatus =
   | "in_progress"
   | "under_review"
   | "in_corrections"
+  | "pre_approved"
   | "completed"
   | "published"
   | "delivered";

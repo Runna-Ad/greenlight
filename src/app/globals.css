@@ -27,6 +27,7 @@
   --color-status-progress: var(--status-progress);
   --color-status-review: var(--status-review);
   --color-status-corrections: var(--status-corrections);
+  --color-status-preapproved: var(--status-preapproved);
   --color-status-completed: var(--status-completed);
   --color-status-published: var(--status-published);
   --color-status-delivered: var(--status-delivered);
@@ -134,6 +135,7 @@
   --status-progress: #b97708;       /* amber (text-safe) / bar uses #fbae42 */
   --status-review: #775cbf;         /* purple */
   --status-corrections: #de5a5f;    /* coral */
+  --status-preapproved: #4d7c0f;    /* lime-700 — Pre-aprobados (0127): verde que va hacia Greenlit; el ámbar ya es En progreso */
   --status-completed: #0d9488;      /* teal — "listo para enviar", acción pendiente. El VERDE
                                        queda sólo para aprobado (delivered/Greenlit). Antes era el
                                        mismo verde que delivered y el tablero lo sobreescribía a
@@ -206,6 +208,7 @@
   --status-progress: #f4b45c;
   --status-review: #a78fe0;
   --status-corrections: #ee8489;
+  --status-preapproved: #a3d65c;
   --status-completed: #2dd4bf;      /* teal (dark) — ver nota en :root */
   --status-published: #6ba3e8;
   --status-delivered: #4adca5;

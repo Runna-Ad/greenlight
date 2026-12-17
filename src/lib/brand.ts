@@ -6,17 +6,21 @@ export type AssetStatus =
   | "in_progress"
   | "under_review"
   | "in_corrections"
+  /** Pre-aprobados (0126/0127): el lead revisó lo del especialista; falta el «Aprobar». */
+  | "pre_approved"
   | "completed"
   | "published"
   | "delivered";
 
-// El tablero muestra el ciclo COMPLETO: los 5 estados internos + "Con Cliente"
+// El tablero muestra el ciclo COMPLETO: los 6 estados internos + "Con Cliente"
 // (published) + "Greenlit" (delivered ≤7 días; los más viejos viven en Entregas-archivo).
+// Mismo orden que el enum de la BD (test-db lo compara).
 export const KANBAN_STATUSES: AssetStatus[] = [
   "todo",
   "in_progress",
   "under_review",
   "in_corrections",
+  "pre_approved",
   "completed",
   "published",
   "delivered",
@@ -27,6 +31,7 @@ export const STATUS_LABEL: Record<AssetStatus, string> = {
   in_progress: "En progreso",
   under_review: "En revisión",
   in_corrections: "En correcciones",
+  pre_approved: "Pre-aprobado",
   completed: "Completado",
   published: "Publicado",
   delivered: "Entregado",
@@ -39,13 +44,16 @@ export const STATUS_LABEL: Record<AssetStatus, string> = {
  * instead of letting you find out via an error toast.
  *
  * Duplicated logic across layers gets pinned with a contract test: test-db.mjs
- * checks all 49 pairs against the SQL function (same guarantee as buildFilename).
+ * checks every pair against the SQL function (same guarantee as buildFilename).
+ *
+ * 0127: «Pre-aprobar» es obligatorio — En revisión ya no salta a Listo para enviar.
  */
 export const ALLOWED_TRANSITIONS: Record<AssetStatus, AssetStatus[]> = {
   todo: ["in_progress"],
   in_progress: ["under_review"],
-  under_review: ["in_corrections", "completed"],
+  under_review: ["in_corrections", "pre_approved"],
   in_corrections: ["in_progress", "under_review"],
+  pre_approved: ["completed", "in_corrections"],
   completed: ["published", "delivered"],
   published: ["in_corrections", "delivered"],
   delivered: [],
@@ -54,12 +62,21 @@ export const ALLOWED_TRANSITIONS: Record<AssetStatus, AssetStatus[]> = {
 export const canMove = (from: AssetStatus, to: AssetStatus): boolean =>
   from === to || ALLOWED_TRANSITIONS[from].includes(to);
 
+/**
+ * C2 (0127): el único salto que ni el «Mover» de un lead permite. De En revisión a Listo para
+ * enviar se saltaría «Pre-aprobar» (su candado de cambios del cliente y el cierre de las
+ * correcciones abiertas). Tablero (arrastre y menú) y servidor (moveTask) usan esta misma regla.
+ */
+export const saltoSinPreaprobar = (from: AssetStatus, to: AssetStatus): boolean =>
+  from === "under_review" && to === "completed";
+
 // Maps to the --status-* CSS tokens (see globals.css).
 export const STATUS_TOKEN: Record<AssetStatus, string> = {
   todo: "todo",
   in_progress: "progress",
   under_review: "review",
   in_corrections: "corrections",
+  pre_approved: "preapproved",
   completed: "completed",
   published: "published",
   delivered: "delivered",

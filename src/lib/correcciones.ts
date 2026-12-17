@@ -254,10 +254,11 @@ export function bloqueoEnvioPieza(
 }
 
 /** El texto del bloqueo para el lead (banner y error del server dicen lo mismo; la base,
- *  0086 motivo_bloqueo_envio, arma el mismo texto). `accion`: enviar o aprobar la pieza. */
+ *  0086 motivo_bloqueo_envio, arma el mismo texto). `accion`: enviar, pre-aprobar (0127) o
+ *  aprobar la pieza. */
 export function motivoBloqueoEnvio(
   b: { esperaCliente: number; porDecidir: number },
-  accion: "enviar la pieza" | "aprobar la pieza" = "enviar la pieza",
+  accion: "enviar la pieza" | "pre-aprobar la pieza" | "aprobar la pieza" = "enviar la pieza",
 ): string | null {
   const partes: string[] = [];
   if (b.esperaCliente)

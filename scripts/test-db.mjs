@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { buildFilename, buildFilenameFormula, ORDEN_DIDI } from "../src/lib/filename.ts";
-import { canMove, SIZE_PLATFORMS, SIZE_PLATFORMS_POR_MARCA } from "../src/lib/brand.ts";
+import { canMove, KANBAN_STATUSES, SIZE_PLATFORMS, SIZE_PLATFORMS_POR_MARCA } from "../src/lib/brand.ts";
 import { puedeSerLead, puedeSerEspecialista } from "../src/lib/roles.ts";
 import { MARCA, PLATAFORMA, PLATAFORMA_LABEL, GENERO, TAMANO, DURACION, TIPO_ASSET, FORMATO, TRACK_HINT, PLACEHOLDER } from "../src/lib/vocab.ts";
 import { missingRequired } from "../src/lib/required.ts";
@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)"]) {
+for (const fn of ["produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)", "produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -713,6 +713,8 @@ await db.query(`delete from produccion.notifications where entity_id=$1`, [flIde
 await db.query(`update produccion.ideas set status='in_progress' where id=$1`, [flIdea]);
 await db.query(`update produccion.ideas set status='under_review' where id=$1`, [flIdea]);
 ok("un UPDATE directo también avisa (el trigger no se evade)", (await notifs()).length > 0);
+// 0127: Aprobar sólo sale de Pre-aprobados; se pre-aprueba antes de romper el canal.
+await db.query(`select produccion.rpc_task_pre_approve($1,$2)`, [flIdea, mGalie]);
 
 // Un fallo notificando NO puede tumbar el movimiento de la tarea.
 await db.exec(`
@@ -845,8 +847,12 @@ await db.query(`update produccion.ideas set status='under_review' where id=$1`, 
 await db.exec(`select set_config('produccion.lead_override','',false)`);
 ok("antes de aprobar sí quedan correcciones sin resolver",
    Number(await scalar(`select count(*) from produccion.comments where idea_id=$1 and kind='correction_request' and resolved_at is null`, [flIdea])) > 0);
+// 0127: la revisión del lead la cierra «Pre-aprobar»; «Aprobar» viene después.
+await scalar(`select produccion.rpc_task_pre_approve($1,$2,$3,$4)`, [flIdea, mGalie, null, null]);
+eq("pre-aprobar deja 0 correcciones sin resolver (la ronda queda cerrada)",
+   Number(await scalar(`select count(*) from produccion.comments where idea_id=$1 and kind='correction_request' and resolved_at is null`, [flIdea])), 0);
 await scalar(`select produccion.rpc_task_approve($1,$2,$3,$4)`, [flIdea, mGalie, null, null]);
-eq("aprobar deja 0 correcciones sin resolver (la ronda queda cerrada)",
+eq("y aprobar después sigue con 0 correcciones sin resolver",
    Number(await scalar(`select count(*) from produccion.comments where idea_id=$1 and kind='correction_request' and resolved_at is null`, [flIdea])), 0);
 
 // corrección anclada a una SELECCIÓN (0029): guarda quote + offsets
@@ -1317,12 +1323,13 @@ await resetRole();
                  select set_config('produccion.lead_override','',false)`);
   eq("send_corrections con SÓLO client_change enviados → in_corrections",
      await scalar(`select produccion.rpc_task_send_corrections('${IDEA}'::uuid,null,null)`), "in_corrections");
-  // rpc_task_approve CIERRA la ronda incluyendo los client_change enviados sin resolver.
+  // Pre-aprobar (0127; antes «Aprobar») CIERRA la ronda incluyendo los client_change enviados.
   await db.exec(`select set_config('produccion.lead_override','on',false);
                  update produccion.ideas set status='under_review' where id='${IDEA}';
                  select set_config('produccion.lead_override','',false)`);
+  await scalar(`select produccion.rpc_task_pre_approve('${IDEA}'::uuid,null,null,null)`);
   await scalar(`select produccion.rpc_task_approve('${IDEA}'::uuid,null,null,null)`);
-  ok("aprobar resuelve también los client_change enviados",
+  ok("pre-aprobar resuelve también los client_change enviados",
      Number(await scalar(`select count(*) from produccion.comments
        where idea_id='${IDEA}' and kind='client_change' and ronda is not null and resolved_at is null`)) === 0);
   // Tras el submit la idea está in_corrections (no publicada) → añadir un pin se rechaza.
@@ -1472,7 +1479,10 @@ console.log("\n▶ Botones — contrato actionsFor() vs transition_allowed()");
     { isAssignee: false, hasAssignee: true },
     { isAssignee: false, hasAssignee: false },
   ];
-  const ESTADOS = ["todo","in_progress","under_review","in_corrections","completed","published","delivered"];
+  // Del enum de la base, no a mano: un estado nuevo (0126 pre_approved) entra solo.
+  const ESTADOS = (await db.query(`select unnest(enum_range(null::produccion.asset_status))::text as s`)).rows.map((r) => r.s);
+  eq("el enum de la base tiene los mismos estados, en el mismo orden, que el tablero",
+     ESTADOS.join(","), KANBAN_STATUSES.join(","));
   let ofrecidas = 0, ilegales = 0;
   for (const status of ESTADOS)
     for (const role of ROLES)
@@ -1494,15 +1504,7 @@ console.log("\n▶ Botones — contrato actionsFor() vs transition_allowed()");
 // The board dims illegal columns using the TS map; the trigger enforces the SQL
 // one. If they ever drift, the UI would offer a drop the DB then rejects.
 console.log("\n▶ Transiciones — contrato TS vs DB");
-const STATUSES = [
-  "todo",
-  "in_progress",
-  "under_review",
-  "in_corrections",
-  "completed",
-  "published",
-  "delivered",
-];
+const STATUSES = (await db.query(`select unnest(enum_range(null::produccion.asset_status))::text as s`)).rows.map((r) => r.s);
 let tMismatch = 0;
 for (const from of STATUSES) {
   for (const to of STATUSES) {
@@ -2089,9 +2091,12 @@ await db.exec(`
 `);
 await db.query(`delete from produccion.notifications where entity_id=$1`, [nIdea]);
 await db.exec(`select set_config('produccion.acting_member','',false);`);
-// nIdea está en 'under_review' (de la prueba de scope). Transición VÁLIDA → 'completed'
-// (aprobar) dispara task_approved: el admin watch_all NO es asignado de la tarea, así
-// que sólo la pata (d) del fan_out se la entrega.
+// nIdea está en 'under_review' (de la prueba de scope). Pre-aprobar (0127) y luego la
+// transición VÁLIDA → 'completed' (aprobar) dispara task_approved: el admin watch_all NO es
+// asignado de la tarea, así que sólo la pata (d) del fan_out se la entrega.
+await db.query(`update produccion.ideas set status='pre_approved' where id=$1`, [nIdea]);
+eq("entrar a Pre-aprobados no manda ningún aviso", Number(await scalar(
+  `select count(*) from produccion.notifications where entity_id=$1`, [nIdea])), 0);
 await db.query(`update produccion.ideas set status='completed' where id=$1`, [nIdea]);
 eq("admin con watch_all recibe un evento donde NO es stakeholder (task_approved)", Number(await scalar(
   `select count(*) from produccion.notifications where entity_id=$1 and recipient_id=$2`, [nIdea, awP])), 1);
@@ -2144,6 +2149,7 @@ console.log("\n▶ Avisos 0061 — actor excluido en (a), inactivos fuera, rpc_s
   await db.query(`delete from produccion.notifications where entity_id=$1`, [nIdea]);
   await db.query(`update produccion.ideas set status='in_progress' where id=$1`, [nIdea]);
   await db.query(`update produccion.ideas set status='under_review' where id=$1`, [nIdea]);
+  await db.query(`update produccion.ideas set status='pre_approved' where id=$1`, [nIdea]);
   await db.query(`update produccion.ideas set status='completed' where id=$1`, [nIdea]);
   eq("(c) un asignado dado de baja NO recibe task_approved", Number(await scalar(
     `select count(*) from produccion.notifications where entity_id=$1 and recipient_id=$2 and type='task_approved'`, [nIdea, nP])), 0);
@@ -2360,7 +2366,7 @@ console.log("\n▶ brief_estado (0060) — contrato con greenlitDeBundle()");
   const iso = (v) => (v ? new Date(v).toISOString() : null);
   // El trigger de transiciones no deja saltar todo → delivered: se recorre el camino.
   const entregar = async (id, fecha) => {
-    for (const st of ["in_progress", "under_review", "completed"]) await db.query(`update produccion.ideas set status=$2 where id=$1`, [id, st]);
+    for (const st of ["in_progress", "under_review", "pre_approved", "completed"]) await db.query(`update produccion.ideas set status=$2 where id=$1`, [id, st]);
     await db.query(`update produccion.ideas set status='delivered', delivered_at=$2 where id=$1`, [id, fecha]);
   };
 
@@ -2862,7 +2868,11 @@ console.log("\n▶ 0086 — auditoría de cambios y conversaciones");
   await estado("in_corrections");
   await responder(cambio, false, true, leadM, LEAD);
   await estado("under_review");
-  eq("aprobar con el cliente esperando respuesta se niega",
+  eq("pre-aprobar con el cliente esperando respuesta se niega",
+     await err(() => scalar(`select produccion.rpc_task_pre_approve($1,$2,null,null)`, [I, leadM])),
+     "No se puede pre-aprobar la pieza todavía: 1 cambio espera respuesta del cliente.");
+  await estado("pre_approved");
+  eq("y aprobar desde Pre-aprobados también se niega",
      await err(() => scalar(`select produccion.rpc_task_approve($1,$2,null,null)`, [I, leadM])),
      "No se puede aprobar la pieza todavía: 1 cambio espera respuesta del cliente.");
   eq("…y el cambio sigue abierto", await scalar(`select resolved_at is null from produccion.comments where id=$1`, [cambio]), true);
@@ -2871,7 +2881,11 @@ console.log("\n▶ 0086 — auditoría de cambios y conversaciones");
   await estado("in_corrections");
   await responder(cambio, true, false, null, pCli);
   await estado("under_review");
-  eq("aprobar con el cliente pendiente de decisión se niega",
+  eq("pre-aprobar con el cliente pendiente de decisión se niega",
+     await err(() => scalar(`select produccion.rpc_task_pre_approve($1,$2,null,null)`, [I, leadM])),
+     'No se puede pre-aprobar la pieza todavía: el cliente contestó en 1 cambio: márcalo aplicado o "Sin cambio (acordado)".');
+  await estado("pre_approved");
+  eq("y aprobar desde Pre-aprobados también se niega (cliente pendiente de decisión)",
      await err(() => scalar(`select produccion.rpc_task_approve($1,$2,null,null)`, [I, leadM])),
      'No se puede aprobar la pieza todavía: el cliente contestó en 1 cambio: márcalo aplicado o "Sin cambio (acordado)".');
 
@@ -5182,6 +5196,95 @@ console.log("\n▶ 0125 — notas_leads, lectura_manual_s y lectura_ajustes");
     /on delete set null/i.test(await scalar(
       `select pg_get_constraintdef(oid) from pg_constraint where conname like 'lectura_ajustes_idea_id%'`)));
   await db.query(`delete from produccion.lectura_ajustes where client_id=$1`, [cliente]);
+}
+
+// ── 0126 + 0127: Pre-aprobados (C2) — Pre-aprobar → Aprobar → Enviar a cliente ──
+console.log("\n▶ 0126/0127 — Pre-aprobados");
+{
+  const err = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
+  const forzar = (id, st) => db.exec(`select set_config('produccion.lead_override','on',false);
+    update produccion.ideas set status='${st}' where id='${id}';
+    select set_config('produccion.lead_override','',false)`);
+  const I = await scalar(`select id from produccion.ideas order by created_at limit 1`);
+  const antes = await scalar(`select status::text from produccion.ideas where id=$1`, [I]);
+  const quien = await scalar(`select id from produccion.track_members where active limit 1`);
+  const corregir = (txt) => scalar(
+    `select produccion.rpc_add_correction($1,'planos',null,'dialogo','Plano 1',$2,$3)`, [I, txt, quien]);
+  // El último paso HACIA `to` (en PGlite dos pasos seguidos pueden compartir created_at).
+  const ultimo = async (to) => (await q(
+    `select from_status::text f, to_status::text t, override, actor_member_id m
+       from produccion.status_events where idea_id=$1 and to_status=$2::produccion.asset_status
+      order by created_at desc limit 1`, [I, to]))[0];
+  await db.query(`delete from produccion.comments where idea_id=$1`, [I]);
+
+  await forzar(I, "in_progress");
+  eq("pre-aprobar fuera de En revisión se niega",
+     await err(() => scalar(`select produccion.rpc_task_pre_approve($1,$2,null,null)`, [I, quien])),
+     "Sólo se pre-aprueba una tarea En revisión. Recarga la página.");
+
+  await forzar(I, "under_review");
+  eq("aprobar directo desde En revisión ya no se puede",
+     await err(() => scalar(`select produccion.rpc_task_approve($1,$2,null,null)`, [I, quien])),
+     "Transición no permitida: under_review → completed");
+  eq("…ni con un UPDATE directo",
+     await err(() => db.query(`update produccion.ideas set status='completed' where id=$1`, [I])),
+     "Transición no permitida: under_review → completed");
+  eq("…y la tarea sigue En revisión", await scalar(`select status::text from produccion.ideas where id=$1`, [I]), "under_review");
+
+  await corregir("Cambia el hook");
+  await db.query(`delete from produccion.notifications where entity_id=$1`, [I]);
+  eq("pre-aprobar → Pre-aprobados",
+     await scalar(`select produccion.rpc_task_pre_approve($1,$2,null,'Bien; falta el ok de otro lead')::text`, [I, quien]),
+     "pre_approved");
+  eq("la nota queda como comentario de aprobación", Number(await scalar(
+    `select count(*) from produccion.comments where idea_id=$1 and kind='approval'`, [I])), 1);
+  eq("las correcciones abiertas quedan cerradas", Number(await scalar(
+    `select count(*) from produccion.comments where idea_id=$1 and kind='correction_request' and resolved_at is null`, [I])), 0);
+  const ev = await ultimo("pre_approved");
+  eq("el historial dice En revisión → Pre-aprobados, sin override", `${ev.f}→${ev.t} override=${ev.override}`,
+     "under_review→pre_approved override=false");
+  eq("…y quién lo pre-aprobó", ev.m, quien);
+  eq("entrar a Pre-aprobados no manda avisos", Number(await scalar(
+    `select count(*) from produccion.notifications where entity_id=$1`, [I])), 0);
+  eq("pre-aprobar otra vez (pestaña vieja) se niega",
+     await err(() => scalar(`select produccion.rpc_task_pre_approve($1,$2,null,null)`, [I, quien])),
+     "Sólo se pre-aprueba una tarea En revisión. Recarga la página.");
+
+  // El segundo lead pide cambios desde Pre-aprobados.
+  await corregir("Otro lead: cambia el cierre");
+  eq("pedir cambios desde Pre-aprobados → En correcciones",
+     await scalar(`select produccion.rpc_task_send_corrections($1,$2,null)::text`, [I, quien]), "in_corrections");
+  eq("…sin override", (await ultimo("in_corrections")).override, false);
+
+  // De vuelta: revisión → Pre-aprobar → Aprobar.
+  await db.query(`update produccion.ideas set status='under_review' where id=$1`, [I]);
+  await scalar(`select produccion.rpc_task_pre_approve($1,$2,null,null)`, [I, quien]);
+  eq("aprobar desde Pre-aprobados → Listo para enviar",
+     await scalar(`select produccion.rpc_task_approve($1,$2,null,null)::text`, [I, quien]), "completed");
+  const ap = await ultimo("completed");
+  eq("…desde Pre-aprobados y sin override", `${ap.f} override=${ap.override}`, "pre_approved override=false");
+  eq("Pre-aprobados no salta al cliente sin «Aprobar»",
+     await scalar(`select produccion.transition_allowed('pre_approved','published')`), false);
+
+  // Un lead aún puede saltarse el paso con «Mover»: queda como fuera de flujo.
+  await forzar(I, "under_review");
+  eq("un lead puede forzar En revisión → Listo para enviar",
+     await scalar(`select produccion.rpc_move_task($1,'completed',true,null,'urgente',null)::text`, [I]), "completed");
+  const fz = await ultimo("completed");
+  eq("…y queda marcado como override", `${fz.f} override=${fz.override}`, "under_review override=true");
+
+  // Sólo el servidor llama rpc_task_pre_approve (la puerta de roles vive en la server action).
+  // `authenticated` se prueba arriba, en la lista de 0084: este arnés se lo re-concede todo después.
+  eq("anon no puede llamar rpc_task_pre_approve", await scalar(
+    `select has_function_privilege('anon','produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)','execute')`), false);
+  eq("service_role sí", await scalar(
+    `select has_function_privilege('service_role','produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)','execute')`), true);
+  eq("es security definer con search_path vacío", await scalar(
+    `select prosecdef and proconfig @> array['search_path=""'] from pg_proc
+      where oid='produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)'::regprocedure`), true);
+
+  await db.query(`delete from produccion.comments where idea_id=$1`, [I]);
+  await forzar(I, antes);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

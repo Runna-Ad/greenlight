@@ -15,7 +15,7 @@ type MiembroAsignable = { role: string | null; track: Track | null; tracks: Trac
 import { transicionRequiereLead } from "@/lib/task-actions";
 import { getCurrentUser } from "@/lib/identity";
 import { assertCanActOnTask } from "@/lib/auth/task-scope";
-import type { AssetStatus } from "@/lib/brand";
+import { saltoSinPreaprobar, type AssetStatus } from "@/lib/brand";
 import { faltaCortinilla, MSG_FALTA_LEGAL } from "@/lib/cortinilla";
 import { enCanchaDelLead, MSG_CANCHA_DEL_LEAD } from "@/lib/cambios-pendientes";
 import { bloqueoEnvioPieza, motivoBloqueoEnvio } from "@/lib/correcciones";
@@ -92,6 +92,15 @@ export async function moveTask(
   const from = cur?.status;
   if (from && transicionRequiereLead(from, toStatus) && !canOverrideStatus(role)) {
     return { ok: false, error: "Sólo un lead puede aprobar, enviar al cliente o entregar." };
+  }
+  // Pre-aprobar y Aprobar por ARRASTRE pasan por las mismas funciones que los botones: así
+  // corren el candado de cambios del cliente y cierran las correcciones (0127). Sin esto, el
+  // arrastre a Pre-aprobados se saltaba lo que el botón exige.
+  if (from === "under_review" && toStatus === "pre_approved") return preApproveTask(ideaId);
+  if (from === "pre_approved" && toStatus === "completed") return approveTask(ideaId);
+  // Ni el «Mover» de un lead salta Pre-aprobar (misma regla que el tablero).
+  if (from && saltoSinPreaprobar(from, toStatus)) {
+    return { ok: false, error: "Primero hay que pre-aprobarla." };
   }
   // Cambios del cliente esperando al lead: el especialista no saca la tarea de ahí.
   if (from === "in_corrections" && !canOverrideStatus(role) && (await enCanchaDelLead(db, ideaId))) {
@@ -217,7 +226,34 @@ export async function requestChanges(ideaId: string, body: string): Promise<Acti
   return { ok: true };
 }
 
-/** El lead aprueba → Completado. */
+/**
+ * El lead revisó lo del especialista → Pre-aprobados (C2, 0127). Lo que antes cerraba
+ * «Aprobar»: candado de cambios del cliente, correcciones resueltas. Sólo desde En revisión.
+ */
+export async function preApproveTask(ideaId: string, note?: string): Promise<ActionResult> {
+  if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
+  const { role, soyId, profileId } = await context();
+  if (!canOverrideStatus(role)) {
+    return { ok: false, error: "Sólo un lead puede pre-aprobar." };
+  }
+  const scope = await assertCanActOnTask(ideaId);
+  if (!scope.ok) return { ok: false, error: scope.error };
+
+  const db = supabaseAdmin();
+  const { error } = await db.rpc("rpc_task_pre_approve", {
+    p_idea_id: ideaId,
+    p_actor_member: soyId,
+    p_actor: profileId,
+    p_note: note?.trim() || null,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  await revalidateFor(db, ideaId);
+  after(() => despacharAvisos());
+  return { ok: true };
+}
+
+/** Cualquier lead o admin aprueba una tarea Pre-aprobada → Listo para enviar (0127). */
 export async function approveTask(ideaId: string, note?: string): Promise<ActionResult> {
   if (!hasSupabase()) return { ok: false, error: "La base de datos no está configurada." };
   const { role, soyId, profileId } = await context();
@@ -228,6 +264,17 @@ export async function approveTask(ideaId: string, note?: string): Promise<Action
   if (!scope.ok) return { ok: false, error: scope.error };
 
   const db = supabaseAdmin();
+  // «Aprobar» sólo sale de Pre-aprobados. Hasta que 0128 se aplique, la BD todavía deja
+  // under_review → completed (el código viejo en vivo lo usa): esta revisión es la que hace
+  // obligatorio el Pre-aprobar. También le habla claro a una pestaña vieja.
+  const { data: actual } = await db
+    .from("ideas").select("status").eq("id", ideaId).maybeSingle<{ status: AssetStatus }>();
+  if (actual?.status === "under_review") {
+    return { ok: false, error: "Primero hay que pre-aprobarla. Recarga la página." };
+  }
+  if (actual?.status !== "pre_approved") {
+    return { ok: false, error: "La tarea ya no está en Pre-aprobados. Recarga la página." };
+  }
   const { error } = await db.rpc("rpc_task_approve", {
     p_idea_id: ideaId,
     p_actor_member: soyId,

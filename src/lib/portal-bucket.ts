@@ -18,6 +18,11 @@ import type { AssetStatus } from "@/lib/brand";
  */
 export const ESTADOS_PORTAL: AssetStatus[] = ["published", "in_corrections", "delivered"];
 
+/** Los estados que el portal cuenta como «En producción» (internos, el cliente no los ve por
+ *  dentro): los comparten cargarPortal y la asignación de revisor. Pre-aprobados (0127) es
+ *  trabajo interno: cuenta aquí, nunca en ESTADOS_PORTAL. */
+export const ESTADOS_EN_PRODUCCION: AssetStatus[] = ["todo", "in_progress", "under_review", "pre_approved", "completed"];
+
 /** ¿La pieza está A LA VISTA en el portal del cliente? (Enviada alguna vez, fuera de la
  *  papelera, en un estado de portal.) Mismo criterio que la RPC rpc_responder_cambio (0083):
  *  lo usan el server al decidir si una respuesta le llega al cliente y el letrero "Va para". */

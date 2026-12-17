@@ -104,7 +104,8 @@ export function MyTasks({
         // mandaba sin revisar ortografía, para todos (Pedro 2026-10-08).
         const mandaARevision = acciones.some((a) => a.verb === "submit_review");
         const necesitaContexto =
-          ((t.status === "in_corrections" || t.status === "under_review") && acciones.length > 0) ||
+          ((t.status === "in_corrections" || t.status === "under_review" || t.status === "pre_approved") &&
+            acciones.length > 0) ||
           mandaARevision;
 
         return (
@@ -197,9 +198,11 @@ export function MyTasks({
                 <span className="pointer-events-none text-[11px] font-medium text-primary">
                   {t.status === "under_review"
                     ? "Revisar →"
-                    : mandaARevision
-                      ? "Abrir para mandar a revisión →"
-                      : "Abrir para corregir →"}
+                    : t.status === "pre_approved"
+                      ? "Abrir para aprobar →"
+                      : mandaARevision
+                        ? "Abrir para mandar a revisión →"
+                        : "Abrir para corregir →"}
                 </span>
               ) : (
                 <>

@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
  * Correcciones PRIMERO. Es el punto del flujo: una tarea devuelta no puede
  * quedar enterrada bajo el trabajo nuevo, o se pierde.
  */
-const ORDEN: AssetStatus[] = ["in_corrections", "in_progress", "todo", "under_review"];
+const ORDEN: AssetStatus[] = ["in_corrections", "in_progress", "todo", "under_review", "pre_approved"];
 
 export default async function MiTrabajoPage({
   searchParams,
@@ -146,7 +146,8 @@ export default async function MiTrabajoPage({
       .sort((a, b) => Number(!!b.clienteRespondio) - Number(!!a.clienteRespondio)),
   })).filter((g) => g.items.length > 0);
 
-  const pendientes = tasks.filter((t) => t.status !== "under_review").length;
+  // En revisión y Pre-aprobados esperan al lead: no son pendientes de quien la trabaja.
+  const pendientes = tasks.filter((t) => t.status !== "under_review" && t.status !== "pre_approved").length;
 
   return (
     <div>

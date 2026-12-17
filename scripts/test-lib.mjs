@@ -4,11 +4,11 @@ import { buildFilename, buildFilenameFormula, ORDEN_DIDI, isValidOverride, normT
 import { missingRequired, requiredFor, tipoGroup, generatesFiles } from "../src/lib/required.ts";
 import { actionsFor, waitingLabel, transicionRequiereLead } from "../src/lib/task-actions.ts";
 import { filtroBundle, greenlitDeBundle, bundleEnCurso, esGreenlitReciente, MS_VENTANA_GREENLIT } from "../src/lib/bundle.ts";
-import { bucketPortal, ESTADOS_PORTAL, estadoBriefPanel, DIAS_COMPLETADO_EN_PANEL } from "../src/lib/portal-bucket.ts";
+import { bucketPortal, ESTADOS_PORTAL, ESTADOS_EN_PRODUCCION, estadoBriefPanel, DIAS_COMPLETADO_EN_PANEL } from "../src/lib/portal-bucket.ts";
 import { encabezadoPlano } from "../src/lib/plantilla.ts";
 import { plantillaPara, requiereCortinilla, readTimeS, soloHablado, PALABRAS_POR_MINUTO, MS_POR_PALABRA, palabrasHabladas, ritmoDeMuestras, ritmoDeEjemplo, palabrasEnSegundos, RITMO_MIN_MS, RITMO_MAX_MS, parseDuracion, presupuestoDialogoS, LEGAL_SECONDS, COLCHON_MIN_S, nuevoPlano, nuevoEstatico, PLACEHOLDER_GUION, PLACEHOLDER_ESTATICO, varianteGuion, placeholdersGuion, voz, notaGlobal } from "../src/lib/plantilla.ts";
 import { splitIdeaCode, nextVariantForLetter, idsIdeaRepetida, idsNombreRepetido, ajustarPorFormula, combosDeTarjeta, nombresDeTarjeta, faltantesDraft, construirTarea, tarjetaEnBlanco, camposLlenos } from "../src/lib/intake-crear.ts";
-import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI } from "../src/lib/brand.ts";
+import { REGLAS_DIDI, SIZE_PLATFORMS as SP_DIDI, SIZE_PLATFORMS_POR_MARCA as SPM_DIDI, canMove, KANBAN_STATUSES, saltoSinPreaprobar } from "../src/lib/brand.ts";
 import { opciones, entradas, entradasUnicas, ejemplo, unirConO, codigoBrief, divisionesConBrief, SIN_DIVISION, EJEMPLOS_NEUTROS, formulaDe } from "../src/lib/formulario-cliente.ts";
 import { mesToken, anioDelMes } from "../src/lib/mes-token.ts";
 import { evaluarEquipo, atribuirAutor } from "../src/lib/evaluacion.ts";
@@ -154,7 +154,15 @@ eq("en progreso → mandar a revisión (especialista)", labels("in_progress", as
 eq("en progreso el lead NO manda a revisión (no hay a quién)", labels("in_progress", lead), "");
 eq("en revisión el asignado sólo espera", labels("under_review", asignado), "");
 eq("y se le dice", waitingLabel("under_review", asignado), "Esperando revisión");
-eq("en revisión el lead aprueba o pide cambios", labels("under_review", lead), "Aprobar · Mandar cambios");
+// C2 (0127): revisada va a Pre-aprobados; el «Aprobar» es un paso aparte.
+eq("en revisión el lead pre-aprueba o pide cambios", labels("under_review", lead), "Pre-aprobar · Mandar cambios");
+eq("pre-aprobar lleva a pre_approved", actionsFor("under_review", lead)[0]?.to, "pre_approved");
+eq("en pre-aprobados el lead aprueba o pide cambios", labels("pre_approved", lead), "Aprobar · Mandar cambios");
+eq("aprobar desde pre-aprobados lleva a Listo para enviar", actionsFor("pre_approved", lead)[0]?.to, "completed");
+eq("en pre-aprobados mandar cambios también exige texto", actionsFor("pre_approved", lead).find(a => a.tone === "danger")?.needsBody, true);
+eq("en pre-aprobados el asignado sólo espera", labels("pre_approved", asignado), "");
+eq("y se le dice que falta el Aprobar", waitingLabel("pre_approved", asignado), "Pre-aprobada, esperando aprobación");
+eq("un admin aprueba una pre-aprobada (cualquier lead o admin)", labels("pre_approved", { isAssignee: false, role: "admin", hasAssignee: true }), "Aprobar · Mandar cambios");
 eq("mandar cambios exige texto", actionsFor("under_review", lead).find(a => a.tone === "danger").needsBody, true);
 eq("correcciones → retomar (especialista)", labels("in_corrections", asignado), "Retomar");
 eq("correcciones: el lead no retoma", labels("in_corrections", lead), "");
@@ -169,7 +177,8 @@ eq("master asignado: también empieza", labels("todo", masterAsignado), "Empezar
 eq("master: sin responsable sigue sin Empezar (primero se asigna)", labels("todo", { ...master, hasAssignee: false }), "");
 eq("master: en progreso ve Mandar a revisión", labels("in_progress", master), "Mandar a revisión");
 eq("master: Mandar a revisión usa submit_review (corre H.Ü.E en el workspace)", actionsFor("in_progress", master)[0]?.verb, "submit_review");
-eq("master: en revisión aprueba o pide cambios (aprobar primero)", labels("under_review", master), "Aprobar · Mandar cambios");
+eq("master: en revisión pre-aprueba o pide cambios (pre-aprobar primero)", labels("under_review", master), "Pre-aprobar · Mandar cambios");
+eq("master: en pre-aprobados aprueba o pide cambios", labels("pre_approved", master), "Aprobar · Mandar cambios");
 eq("master: correcciones del lead → Retomar", labels("in_corrections", master), "Retomar");
 eq("master: completado → Enviar a cliente", labels("completed", master), "Enviar a cliente");
 eq("master: cambios del cliente → sin botón inline (banner del lead en la tarea)", labels("in_corrections", { ...master, clientChangesPending: true }), "");
@@ -190,6 +199,9 @@ eq("in_corrections→in_progress es doer", transicionRequiereLead("in_correction
 eq("in_corrections→under_review es doer", transicionRequiereLead("in_corrections", "under_review"), false);
 // Transiciones de REVISOR → requieren lead (un creativo NO puede auto-aprobar/publicar/entregar).
 ok("under_review→completed (aprobar) requiere lead", transicionRequiereLead("under_review", "completed"));
+ok("under_review→pre_approved (pre-aprobar) requiere lead", transicionRequiereLead("under_review", "pre_approved"));
+ok("pre_approved→completed (aprobar) requiere lead", transicionRequiereLead("pre_approved", "completed"));
+ok("pre_approved→in_corrections (pedir cambios) requiere lead", transicionRequiereLead("pre_approved", "in_corrections"));
 ok("completed→published (enviar a cliente) requiere lead", transicionRequiereLead("completed", "published"));
 ok("completed→delivered (entregar) requiere lead", transicionRequiereLead("completed", "delivered"));
 ok("under_review→in_corrections (pedir cambios) requiere lead", transicionRequiereLead("under_review", "in_corrections"));
@@ -255,7 +267,7 @@ eq("cambios del cliente: el especialista NO retoma", labels("in_corrections", { 
 eq("cambios del cliente: en el tablero no hay botón inline", labels("in_corrections", { ...lead, clientChangesPending: true }), "");
 eq("cambios del cliente: al lead se le marca", waitingLabel("in_corrections", { ...lead, clientChangesPending: true }), "Cambios del cliente");
 eq("sin cambios del cliente: el lead no ve esa marca", waitingLabel("in_corrections", lead), null);
-eq("el cliente no mueve nada", ["todo","in_progress","under_review","in_corrections"].every(s => actionsFor(s, { isAssignee: false, role: "client", hasAssignee: true }).length === 0), true);
+eq("el cliente no mueve nada", ["todo","in_progress","under_review","in_corrections","pre_approved"].every(s => actionsFor(s, { isAssignee: false, role: "client", hasAssignee: true }).length === 0), true);
 // Enviar al cliente es un paso APARTE de aprobar (decisión de Pedro): dos
 // puertas del lead. El especialista no lo ve.
 eq("completado: el lead puede enviar a cliente", labels("completed", lead), "Enviar a cliente");
@@ -279,7 +291,23 @@ ok("copies NO requiere cortinilla", requiereCortinilla("copies") === false);
 ok("portal muestra published/in_corrections/delivered",
    ["published","in_corrections","delivered"].every((s) => ESTADOS_PORTAL.includes(s)));
 ok("portal NO muestra estados internos (in_progress/under_review/completed/todo)",
-   ["in_progress","under_review","completed","todo"].every((s) => !ESTADOS_PORTAL.includes(s)));
+   ["in_progress","under_review","pre_approved","completed","todo"].every((s) => !ESTADOS_PORTAL.includes(s)));
+// C2 (0127): Pre-aprobados es interno — cuenta como «En producción», nunca en el portal.
+ok("pre-aprobados cuenta como En producción del portal", ESTADOS_EN_PRODUCCION.includes("pre_approved"));
+ok("En producción y portal no comparten estados", ESTADOS_EN_PRODUCCION.every((s) => !ESTADOS_PORTAL.includes(s)));
+eq("el tablero pone Pre-aprobados entre En correcciones y Listo para enviar",
+   KANBAN_STATUSES.slice(KANBAN_STATUSES.indexOf("in_corrections"), KANBAN_STATUSES.indexOf("completed") + 1).join(">"),
+   "in_corrections>pre_approved>completed");
+ok("En revisión ya no salta a Listo para enviar (pre-aprobar es obligatorio)", !canMove("under_review", "completed"));
+ok("En revisión → Pre-aprobados", canMove("under_review", "pre_approved"));
+ok("Pre-aprobados → Listo para enviar y → En correcciones",
+   canMove("pre_approved", "completed") && canMove("pre_approved", "in_corrections"));
+ok("Pre-aprobados no se publica directo al cliente", !canMove("pre_approved", "published"));
+// Ni el «Mover» de un lead salta Pre-aprobar (security review 2026-12-17): sólo ese par.
+ok("En revisión → Listo para enviar es el salto prohibido", saltoSinPreaprobar("under_review", "completed"));
+eq("es el ÚNICO par prohibido para el override",
+   KANBAN_STATUSES.flatMap((f) => KANBAN_STATUSES.filter((t) => saltoSinPreaprobar(f, t)).map((t) => `${f}>${t}`)).join(","),
+   "under_review>completed");
 eq("published → cubeta activas (por revisar)", bucketPortal("published"), "activas");
 eq("in_corrections → cubeta revision", bucketPortal("in_corrections"), "revision");
 eq("delivered → cubeta aprobado", bucketPortal("delivered"), "aprobado");
@@ -2122,6 +2150,10 @@ console.log("\n▶ \"Te respondieron\" — le toca al cliente cuando el equipo e
     eq("pieza: el texto de aprobar es el de la base",
        motivoBloqueoEnvio({ esperaCliente: 0, porDecidir: 1 }, "aprobar la pieza"),
        'No se puede aprobar la pieza todavía: el cliente contestó en 1 cambio: márcalo aplicado o "Sin cambio (acordado)".');
+    // 0127: el botón «Pre-aprobar» dice su propio verbo, igual que rpc_task_pre_approve (test-db).
+    eq("pieza: el texto de pre-aprobar es el de la base",
+       motivoBloqueoEnvio({ esperaCliente: 1, porDecidir: 0 }, "pre-aprobar la pieza"),
+       "No se puede pre-aprobar la pieza todavía: 1 cambio espera respuesta del cliente.");
     // Una nota interna después de la del cliente no cambia a quién le toca contestar.
     const conNota = { id: "n", respuestas: [
       { ...r("n", 1, "cliente"), id: "n1", body: "", autor: null },

@@ -25,6 +25,7 @@ import {
   STATUS_LABEL,
   STATUS_TOKEN,
   canMove,
+  saltoSinPreaprobar,
   type AssetStatus,
 } from "@/lib/brand";
 import { moveTask, asignarTarea, reasignarCambios } from "@/app/(app)/[cliente]/tablero/actions";
@@ -125,11 +126,12 @@ const ALL = TODOS_FILTRO;
 // "Listo para enviar" (teal, NO verde — el verde es sólo para aprobado/Greenlit),
 // "Con Cliente" (azul --status-published) y "Greenlit" (verde neón del logo).
 const BOARD_LABEL: Partial<Record<AssetStatus, string>> = {
+  pre_approved: "Pre-aprobados",
   completed: "Listo para enviar",
   published: "Con Cliente",
   delivered: "Greenlit",
 };
-/** Label del tablero: el propio (Con Cliente/Greenlit/Listo para enviar) o el global. */
+/** Label del tablero: el propio (Pre-aprobados/Listo para enviar/Con Cliente/Greenlit) o el global. */
 const boardLabel = (s: AssetStatus): string => BOARD_LABEL[s] ?? STATUS_LABEL[s];
 // Acentos propios (hex, para que <Pill color> mida el contraste). published no se
 // sobreescribe: su token --status-published ya es azul. Sólo completed→teal, delivered→neón.
@@ -303,6 +305,10 @@ export function Board({
       ) {
         toast.info("Mándala a revisión desde la tarea: H.Ü.E revisa la ortografía antes de soltarla.");
         router.push(`/${cliente}/tareas/${task.id}`);
+        return;
+      }
+      if (saltoSinPreaprobar(from, to)) {
+        toast.info("Primero hay que pre-aprobarla.");
         return;
       }
       const esOverride = !canMove(from, to);
@@ -517,7 +523,7 @@ const Column = memo(function Column({
   // columns aren't drop targets for a creative (the server also blocks it). (reap C1)
   const reachable =
     !dragging ||
-    mayOverride ||
+    (mayOverride && !saltoSinPreaprobar(dragging.status, status)) ||
     (canMove(dragging.status, status) && !transicionRequiereLead(dragging.status, status));
   const fueraDeFlujo =
     dragging && mayOverride && !canMove(dragging.status, status);
@@ -704,7 +710,9 @@ const CardBody = memo(function CardBody({
   );
   // Todo lo demás sólo aparece para quien puede sacar la tarea del flujo.
   const fueraDeFlujo = mayOverride
-    ? KANBAN_STATUSES.filter((s) => s !== task.status && !targets.includes(s))
+    ? KANBAN_STATUSES.filter(
+        (s) => s !== task.status && !targets.includes(s) && !saltoSinPreaprobar(task.status, s),
+      )
     : [];
 
   return (

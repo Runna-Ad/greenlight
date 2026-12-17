@@ -23,7 +23,7 @@ export async function sincronizarLegales(): Promise<SyncLegalesResultado> {
 
 export type TareaConCifrasViejas = { ideaId: string; nombre: string; url: string; avisos: AvisoMarca[] };
 
-const ESTADOS_ACTIVOS = ["todo", "in_progress", "under_review", "in_corrections", "published"];
+const ESTADOS_ACTIVOS = ["todo", "in_progress", "under_review", "in_corrections", "pre_approved", "published"];
 
 /**
  * Barrido de una vez (Pedro, 2026-11-06): qué tareas ACTIVAS de DiDi Card / Préstamos traen

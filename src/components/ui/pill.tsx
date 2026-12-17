@@ -59,7 +59,7 @@ export function parSolido(color: string): { backgroundColor: string; color: stri
 //       tinte-del-mismo-tono (falla AA — lección de los chips).
 
 export type PillStatus =
-  | "todo" | "progress" | "review" | "corrections"
+  | "todo" | "progress" | "review" | "corrections" | "preapproved"
   | "completed" | "published" | "delivered" | "warning";
 
 // Cuánto oscurecer cada token para que el BLANCO pase AA encima (los ámbar/verde
@@ -70,6 +70,7 @@ const SOLID_MIX: Record<PillStatus, string> = {
   warning: "80%",
   todo: "82%",
   review: "82%",
+  preapproved: "85%",
   published: "82%",
   completed: "92%",
   delivered: "92%",
