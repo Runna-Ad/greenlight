@@ -20,6 +20,7 @@ import {
   type Correccion,
 } from "@/lib/correcciones";
 import { cn } from "@/lib/utils";
+import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
 
 /**
  * Campo de SÓLO LECTURA en "Vista cliente", pero con correcciones para el
@@ -667,12 +668,14 @@ export function CampoLectura({
               {corrAbierta.targetQuote && (
                 <>
                   <span className="italic text-muted-foreground">
-                    &laquo;{corrAbierta.targetQuote}&raquo;
+                    &laquo;<TextoConLigas texto={corrAbierta.targetQuote} />&raquo;
                   </span>
                   <ArrowRight className="mx-1 inline size-3 align-[-1px] text-muted-foreground" />
                 </>
               )}
-              <span className="font-medium text-foreground">{corrAbierta.body}</span>
+              <span className="font-medium text-foreground">
+                <TextoConLigas texto={corrAbierta.body} />
+              </span>
             </div>
             {(corrAbierta.autor || corrAbierta.editado) && (
               <p className="mt-1.5 text-[10px] text-muted-foreground">

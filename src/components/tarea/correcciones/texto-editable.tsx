@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { BtnAccion } from "./btn-accion";
+import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
 
 /**
  * El texto de un cambio o de una respuesta, con «Editar» para su autor (0124).
@@ -118,7 +119,9 @@ export function TextoEditable({
 
   return (
     <>
-      <p className={textoClassName}>{visible}</p>
+      <p className={textoClassName}>
+        <TextoConLigas texto={visible} />
+      </p>
       {(meta || marcaEditado || guardar) && (
         <p className={cn("flex flex-wrap items-center gap-1", metaClassName)}>
           {meta}

@@ -87,6 +87,63 @@ export function urlDeLinea(linea: string): string | null {
 /** Una liga DENTRO de un renglón con texto ("Imagen 1: https://…"). */
 const URL_EN_LINEA = /https?:\/\/[^\s<>"“”«»]+/gi;
 
+/**
+ * Ligas CORTAS en pantalla (2026-12-17, Pedro opción 1): un link largo en un cambio,
+ * su cita o una respuesta se ve como «dropbox.com/…» clicable; el texto guardado no
+ * cambia. Sólo http(s):// o www. (nunca «javascript:»).
+ */
+export type PiezaTexto = { tipo: "texto"; texto: string } | { tipo: "liga"; url: string; corta: string };
+
+const LIGA_EN_TEXTO = /(?:https?:\/\/|www\.)[^\s<>"“”«»]+/gi;
+
+/** «https://www.dropbox.com/scl/fo/…» → «dropbox.com/…»; sin path → «dropbox.com». */
+export function ligaCorta(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    return u.pathname.length > 1 || u.search || u.hash ? `${host}/…` : host;
+  } catch {
+    return url;
+  }
+}
+
+function esUrl(u: string): boolean {
+  try {
+    new URL(u);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Parte un texto en trozos de texto y ligas (para pintarlas cortas). */
+export function partirLigas(texto: string): PiezaTexto[] {
+  const out: PiezaTexto[] = [];
+  let desde = 0;
+  const pushTexto = (t: string) => {
+    if (!t) return;
+    const ultimo = out[out.length - 1];
+    if (ultimo?.tipo === "texto") ultimo.texto += t;
+    else out.push({ tipo: "texto", texto: t });
+  };
+  for (const m of texto.matchAll(LIGA_EN_TEXTO)) {
+    const crudo = m[0];
+    const limpio = limpiarUrl(crudo);
+    const inicio = m.index ?? 0;
+    pushTexto(texto.slice(desde, inicio));
+    const url = /^www\./i.test(limpio) ? `https://${limpio}` : limpio;
+    if (limpio.length > "www.".length && esUrl(url)) {
+      out.push({ tipo: "liga", url, corta: ligaCorta(url) });
+      pushTexto(crudo.slice(limpio.length));
+    } else {
+      pushTexto(crudo);
+    }
+    desde = inicio + crudo.length;
+  }
+  pushTexto(texto.slice(desde));
+  return out;
+}
+
 /** Más largo que esto no es el nombre de una liga sino una frase (nota del equipo). */
 const NOMBRE_MAX = 40;
 

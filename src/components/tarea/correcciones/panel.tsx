@@ -20,6 +20,7 @@ import {
 } from "@/lib/correcciones";
 import type { VeredictoCambio } from "@/app/(app)/[cliente]/tareas/[id]/validar-actions";
 import { cn } from "@/lib/utils";
+import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
 
 // Pastilla de ESTADO: fondo sólido + texto blanco (texto-de-color-sobre-tinte-del-
 // mismo-tono no pasa AA; lección de los chips). Amber va oscuro para el blanco.
@@ -247,7 +248,7 @@ export function PanelCorrecciones() {
                       </div>
                       {c.targetQuote && (
                         <p className="mb-0.5 text-[11px] italic text-status-corrections" title={c.targetQuote}>
-                          En &laquo;{c.targetQuote}&raquo;:
+                          En &laquo;<TextoConLigas texto={c.targetQuote} />&raquo;:
                         </p>
                       )}
                       {/* 0124: el autor edita su propio cambio; queda «editado». */}
