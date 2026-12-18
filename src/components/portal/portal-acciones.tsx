@@ -116,7 +116,7 @@ export function PortalAcciones({
   // Copy de la barra: al anotar cambios, el conteo; en la re-revisión (el equipo ya
   // aplicó lo pedido), un aviso claro de "revísalos"; si no, la instrucción base.
   const ayuda = hayCambios
-    ? `${n} ${n === 1 ? "cambio anotado" : "cambios anotados"}${esCuentas ? ". Se envían a nombre del cliente." : ""}`
+    ? `${n} ${n === 1 ? "cambio anotado" : "cambios anotados"}${esCuentas ? `. Se ${n === 1 ? "envía" : "envían"} a nombre del cliente.` : ""}`
     : esCuentas
       ? "Selecciona el texto y anota lo que pidió el cliente. Aprobar le toca a él."
       : reReview

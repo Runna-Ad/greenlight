@@ -696,6 +696,7 @@ export default async function TareaPage({
         marcaColor={marcaColor}
         esRevisor={canOverrideStatus(rolTarea)}
         esEquipo={esEquipo}
+        soloLeer={soloVer}
         veTodo={veTodo(rolVista)}
         borrador={borrador}
         correcciones={correccionesVisibles}

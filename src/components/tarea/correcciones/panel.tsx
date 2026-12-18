@@ -131,7 +131,9 @@ export function PanelCorrecciones() {
               // Ronda en BORRADOR: todavía no se manda nada. Nada que confirmar ni revisar.
               ? "Anota los cambios que quieras y mándalos cuando termines: hasta entonces sólo los ves tú."
               : "Confirma cada una al revisarla; la tarea se aprueba cuando no quede ninguna en rojo."
-            : "Atiende cada cambio y márcalo; luego devuelve la tarea a revisión."}
+            : ctx.soloLeer
+              ? "Los cambios pedidos en esta tarea y cómo van."
+              : "Atiende cada cambio y márcalo; luego devuelve la tarea a revisión."}
         </p>
         {/* H.Ü.E revisa cada cambio de la ronda y da dictamen + sugerencia — ADVISORY,
             ayuda a revisar; el lead decide. Disponible siempre que haya cambios que
@@ -278,8 +280,8 @@ export function PanelCorrecciones() {
                       {ctx.responder && !ctx.esCliente && (ctx.esEquipo || ctx.esRevisor) && (
                         <HiloRespuestas
                           c={c}
-                          responder={ctx.responder}
-                          editar={ctx.editarRespuesta ?? null}
+                          responder={ctx.soloLeer ? null : ctx.responder}
+                          editar={ctx.soloLeer ? null : ctx.editarRespuesta ?? null}
                           texto={borradores.get(c.id) ?? ""}
                           setTexto={(t) => fijarBorrador(c.id, t)}
                           colorCliente={ctx.marcaColor}
@@ -321,14 +323,14 @@ export function PanelCorrecciones() {
                             master también marca atendido (ve todo, PEDRO_OVERRIDE 2026-10-08) — salvo
                             un borrador "Por enviar" (mismo gate por ítem que "Confirmar"). Su
                             "Reabrir" ya lo cubre el botón de revisor de abajo. */}
-                        {ctx.esEquipo &&
+                        {ctx.esEquipo && !ctx.soloLeer &&
                           (!ctx.esRevisor || (ctx.veTodo && !(ctx.borrador && !c.cliente))) &&
                           c.estado === "open" && (
                           <BtnAccion disabled={ctx.pendiente} tone="primary" onClick={() => ctx.marcar(c.id, "done")}>
                             Marcar atendido
                           </BtnAccion>
                         )}
-                        {ctx.esEquipo && !ctx.esRevisor && c.estado === "done" && (
+                        {ctx.esEquipo && !ctx.soloLeer && !ctx.esRevisor && c.estado === "done" && (
                           <BtnAccion disabled={ctx.pendiente} onClick={() => ctx.marcar(c.id, "open")}>
                             Reabrir
                           </BtnAccion>

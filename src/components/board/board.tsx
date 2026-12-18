@@ -759,13 +759,16 @@ const CardBody = memo(function CardBody({
         t={task}
         asa={
           // Only the handle starts a drag, so the chips below stay clickable.
-          <button
-            {...handleProps}
-            aria-label="Arrastrar tarea"
-            className="relative z-10 -ml-1 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-secondary active:cursor-grabbing"
-          >
-            <GripVertical className="size-3.5" />
-          </button>
+          // Quien sólo lee el tablero (Cuentas, Admin Jr) no la ve: no arrastra nada.
+          onMove && (
+            <button
+              {...handleProps}
+              aria-label="Arrastrar tarea"
+              className="relative z-10 -ml-1 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-secondary active:cursor-grabbing"
+            >
+              <GripVertical className="size-3.5" />
+            </button>
+          )
         }
       />
       {/* Toda la tarjeta es el link (arriba); el título es sólo texto para no anidar un <a>. */}

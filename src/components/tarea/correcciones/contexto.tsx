@@ -37,6 +37,9 @@ export type Ctx = {
   esCliente: boolean;
   /** Equipo interno (puede marcar atendido como especialista). */
   esEquipo: boolean;
+  /** Sólo lee esta tarea (Cuentas, Producción, Diseño, Admin Jr): ve los cambios y sus hilos, sin los
+   *  botones que el servidor le negaría (assertCanActOnTask / solo-lectura). */
+  soloLeer?: boolean;
   /** Master: además de revisor, ve los botones del especialista ("Marcar atendido"). */
   veTodo?: boolean;
   /**
@@ -101,6 +104,7 @@ export function CorreccionesProvider({
   marcaColor,
   esRevisor,
   esEquipo,
+  soloLeer = false,
   veTodo = false,
   borrador,
   correcciones,
@@ -113,6 +117,8 @@ export function CorreccionesProvider({
   marcaColor: string | null;
   esRevisor: boolean;
   esEquipo: boolean;
+  /** Ver Ctx.soloLeer. */
+  soloLeer?: boolean;
   veTodo?: boolean;
   /** El lead sigue armando la ronda (tarea en `under_review`): aún no se mandó. */
   borrador: boolean;
@@ -191,6 +197,7 @@ export function CorreccionesProvider({
       borrador,
       esCliente: false,
       esEquipo,
+      soloLeer,
       veTodo,
       correcciones,
       enCanchaDelLead,
@@ -295,7 +302,7 @@ export function CorreccionesProvider({
           toast.success("Sugerencia aplicada");
         }),
     }),
-    [ideaId, clienteSlug, marcaColor, esRevisor, esEquipo, veTodo, borrador, correcciones, enCanchaDelLead, piezaEnPortal, pendiente, veredictos, validando, validar, run, router, setWsPlanos, setWsEstatico, bumpReseed],
+    [ideaId, clienteSlug, marcaColor, esRevisor, esEquipo, soloLeer, veTodo, borrador, correcciones, enCanchaDelLead, piezaEnPortal, pendiente, veredictos, validando, validar, run, router, setWsPlanos, setWsEstatico, bumpReseed],
   );
 
   return <CorreccionesCtx.Provider value={value}>{children}</CorreccionesCtx.Provider>;
