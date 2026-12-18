@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 📝 2026-12-17 — Seis pedidos del equipo (F1 PM/Cuentas · F2 filtro Tipo de asset · F3 Notas Leads · C1 duración editable · C2 Pre-aprobados · C3 scroll del Control de Cambios)
-Next Step: grupo 4 — probado como PM en la preview (f22b04e), 0129 + 0130 ya en vivo; falta «ship it» de Pedro. Después: comprobar el correo y Slack de «Paquete completo» y pasar a los PM reales. Grupo 1 EN VIVO (main 9af6a26); grupo 2 EN VIVO (main f2a1019, 0125); grupo 3 EN VIVO (main 9dfebfa, 0126-0128).
+Next Step: Pedro pone a los PM reales en Admin › Equipo; el aviso de Diseño a Cuentas sigue en espera. Grupo 4 EN VIVO (main 83a66e8, 0129 + 0130; ROLLBACK dpl_Cjh4inSrUCZqukLc6Fpgo2LLLusj, antes cambiar de rol a los PM). Grupo 1 EN VIVO (main 9af6a26); grupo 2 EN VIVO (main f2a1019, 0125); grupo 3 EN VIVO (main 9dfebfa, 0126-0128).
 **Grupo 3 — C2 Pre-aprobados (rama `feat/pre-aprobados`, CON migraciones 0126 + 0127 + 0128):**
 - Texto del equipo: etapa nueva entre «Correcciones» y «Listo para enviar»; llega ahí cuando un lead revisa lo que mandó el especialista; botones «Pre-aprobar» → «Aprobar» → «Enviar a cliente».
 - [x] 0126: `asset_status` + 'pre_approved' ANTES de 'completed' (sola en su archivo: un valor nuevo de enum no se usa en la misma transacción).
