@@ -9,6 +9,8 @@ Next Step: «Ship it» de Pedro para C4; sus respuestas de F4 (handover de Norma
 - [ ] C5 (sin migración prevista): `TextoMarcado` del plan con las dos marcas (`**` y `==`) en los campos de texto largos. Cuidar: el ancla de los cambios (offsets del texto limpio), que HÜE, ortografía, reglas de marca, conteo de segundos, diálogo del plan y sheet reciban el texto sin signos, y los PDF. Fuera: nombres, ligas, fechas. Pendiente de Pedro: si el cliente ve el resaltado.
 ### Review C4 (2026-12-20)
 - npm test exit 0 (lib 1823, plan-pdf 49 con 5 nuevas, prisma 990, formatos 797, db 1496, import 98, sync 45; 0 fallas), tsc 0, eslint 0, next build 0. PDF de muestra visto: 3 referencias en un renglón, una hoja.
+- Preview Ready (dpl_GGnfKjuCnpMMJ5DJC4caTJXkHtoj; el primer intento falló por las fuentes de Google). Con las referencias reales de CMCOMBOIPHONE A5 (3) y APCORKBOARD (1), los links del PDF son iguales a los guardados. SIN PROBAR: el botón de exportar en la preview (pide sesión).
+- Tarjeta CMCOMPARISSON vista en vivo en «Greenlit for adaptations»; 0 avisos.
 
 ## 📝 2026-12-17 — Seis pedidos del equipo (F1 PM/Cuentas · F2 filtro Tipo de asset · F3 Notas Leads · C1 duración editable · C2 Pre-aprobados · C3 scroll del Control de Cambios)
 Next Step: Pedro pone a los PM reales en Admin › Equipo; el aviso de Diseño a Cuentas sigue en espera. Grupo 4 EN VIVO (main 83a66e8, 0129 + 0130; ROLLBACK dpl_Cjh4inSrUCZqukLc6Fpgo2LLLusj, antes cambiar de rol a los PM). Grupo 1 EN VIVO (main 9af6a26); grupo 2 EN VIVO (main f2a1019, 0125); grupo 3 EN VIVO (main 9dfebfa, 0126-0128).
