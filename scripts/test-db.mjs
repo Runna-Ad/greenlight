@@ -4792,6 +4792,28 @@ console.log("\n▶ 0118 — Fechas clave por paquete y flujo");
   try { await guardar([MIX], [fila(REAL, { hub: "1999-01-01" })]); } catch { fueraDeRango = true; }
   ok("una fecha antes de 2020 se rechaza", fueraDeRango);
 
+  // ── 0131 (F4): in-house y revisión de cliente ──
+  const f4 = async (paq, div) => Object.values((await q(`select handover::text h, handover_inhouse::text i, revision::text r, revision_hora::text hr
+     from produccion.fechas_clave where paquete_id=$1 and division_id is not distinct from $2`, [paq, div]))[0]).map((x) => x ?? "-").join(" ");
+  await guardar([MIX], [fila(REAL, { handover: "2026-12-20", handover_inhouse: "2026-12-22", revision: "2026-12-18", revision_hora: "17:00" })]);
+  eq("0131: guarda los dos handovers y la revisión con hora", await f4(MIX, REAL), "2026-12-20 2026-12-22 2026-12-18 17:00:00");
+  await guardar([MIX], [fila(REAL, { handover: "2026-12-21", hub: "2027-01-10" })]);
+  eq("0131: el código de antes (sin las llaves nuevas) no las borra", await f4(MIX, REAL), "2026-12-21 2026-12-22 2026-12-18 17:00:00");
+  await guardar([MIX], [fila(REAL, { revision: "2026-12-19" })]);
+  eq("0131: cambiar sólo el día conserva la hora", await f4(MIX, REAL), "2026-12-21 2026-12-22 2026-12-19 17:00:00");
+  await guardar([MIX], [fila(REAL, { revision_hora: null })]);
+  eq("0131: quitar sólo la hora deja el día", await f4(MIX, REAL), "2026-12-21 2026-12-22 2026-12-19 -");
+  await guardar([MIX], [fila(REAL, { revision: null, revision_hora: "09:00" })]);
+  eq("0131: sin día la hora se va", await f4(MIX, REAL), "2026-12-21 2026-12-22 - -");
+  await guardar([MIX, SOLO], [fila(NORMAL, { revision: "2026-12-17" })]);
+  await guardar([SOLO], [fila(NORMAL, { revision: null })]);
+  await guardar([MIX, SOLO], [fila(NORMAL, { revision_hora: "10:00" })]);
+  eq("0131: una hora para varios paquetes sólo entra donde hay día", [(await f4(MIX, NORMAL)).split(" ").at(-1), (await f4(SOLO, NORMAL)).split(" ").at(-1)].join(), "10:00:00,-");
+  let horaSola = false;
+  try { await db.query(`update produccion.fechas_clave set revision=null, revision_hora='09:00' where paquete_id=$1`, [MIX]); } catch { horaSola = true; }
+  ok("0131: la tabla rechaza una hora sin día", horaSola);
+  eq("0131: nada de esto mueve la Entrega en Hub", await fecha(MIX), "2027-01-10");
+
   // Cliente SIN divisiones: una sola fila por paquete (division_id null).
   const SINDIV = await scalar(`insert into produccion.clients (name, slug) values ('SinDiv 0118','sindiv-0118') returning id`);
   const PQ = await scalar(`insert into produccion.paquetes (client_id, brief_date, nombre, clave) values ($1,'2026-12-12','P','p') returning id`, [SINDIV]);

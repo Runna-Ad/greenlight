@@ -3564,7 +3564,7 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
 {
   const F = await import("../src/lib/fechas-clave.ts");
   const R = "11111111-1111-4111-8111-111111111111", N = "22222222-2222-4222-8222-222222222222";
-  const divs = [{ id: R, nombre: "Real", activa: true }, { id: N, nombre: "Normal", activa: true }, { id: "x", nombre: "Vieja", activa: false }];
+  const divs = [{ id: R, nombre: "Real", activa: true, legacy_track: "real" }, { id: N, nombre: "Normal", activa: true, legacy_track: "normal" }, { id: "x", nombre: "Vieja", activa: false, legacy_track: null }];
   const flujos = F.flujosDe(divs);
   ok("flujos = divisiones activas en orden", flujos.length === 2 && flujos[0].nombre === "Real" && flujos[1].id === N);
   ok("sin divisiones hay un solo flujo (null)", F.flujosDe([]).length === 1 && F.flujosDe([])[0].id === null);
@@ -3635,7 +3635,7 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("próxima acotada a campos del tablero", F.proximaFecha(ft, ["guiones"]) === null && F.proximaFecha(ft, ["hub"])?.campo === "hub");
   ok("Creativo Normal: guiones y handover", F.camposDelTablero("creativo", "normal").join() === "guiones,handover");
   ok("Creativo Real: sólo guiones", F.camposDelTablero("creativo", "real").join() === "guiones");
-  ok("Producción: handover", F.camposDelTablero("produccion", "real").join() === "handover");
+  ok("Producción: los dos handovers (cada tarea tiene uno)", F.camposDelTablero("produccion", "real").join() === "handover,handover_inhouse");
   ok("Diseño: masters, adaptaciones, hub", F.camposDelTablero("diseno", "normal").join() === "masters,adaptaciones,hub");
   const hoy = "2026-12-11";
   ok("en 5 días = gris", JSON.stringify(F.cuentaRegresiva("2026-12-16", hoy)) === JSON.stringify({ dias: 5, texto: "en 5 días", tono: "ok" }));
@@ -3655,6 +3655,63 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("flujo en revisión → próxima = handover", F.proximaDelFlujo(filaT, [T("under_review")])?.campo === "handover");
   ok("video Real Greenlit sin enviar a diseño: handover sigue abierto", F.proximaDelFlujo(filaT, [T("delivered", "real")])?.campo === "handover");
   ok("flujo sin fila o sin tareas → nada", F.proximaDelFlujo(null, conGuion) === null && F.proximaDelFlujo(filaT, []) === null);
+
+  // ── F4 (0131): handover de UGC e in-house, y revisión de cliente ──
+  const reng = F.renglonesDe(flujos);
+  eq("renglones del pop up, en el orden del equipo", reng.map((r) => r.label).join(" | "),
+     "Entrega de guiones | Handover a diseño | Handover de UGC a diseño | Handover de in-house a diseño | Revisión de cliente | Entrega de Masters | Entrega Adaptaciones | Entrega en Hub");
+  const quien = (label) => { const r = reng.find((x) => x.label === label); return flujos.filter(r.aplica).map((f) => f.nombre).join(); };
+  eq("«Handover a diseño» sólo en Normal", quien("Handover a diseño"), "Normal");
+  eq("UGC e in-house sólo en Real", [quien("Handover de UGC a diseño"), quien("Handover de in-house a diseño")].join(), "Real,Real");
+  eq("Revisión de cliente en los dos", quien("Revisión de cliente"), "Real,Normal");
+  eq("cliente sin divisiones: un solo handover", F.renglonesDe(F.flujosDe([])).filter((r) => r.label.startsWith("Handover")).map((r) => r.label).join(), "Handover a diseño");
+
+  const filaF4 = { ...F.VACIAS, handover: "2026-12-20", handover_inhouse: "2026-12-22", revision: "2026-12-18", revision_hora: "17:00" };
+  const Re = (formatoCode, status = "delivered", o = {}) => T(status, "real", { formatoCode, ...o });
+  const hand = (t) => F.fechasDeTarea(filaF4, t).filter((f) => f.campo.startsWith("handover")).map((f) => `${f.nombre}=${f.fecha}`).join();
+  eq("Real UGC usa el de UGC", hand(Re("UGC")), "Handover de UGC a diseño=2026-12-20");
+  eq("Real in-house usa el suyo", hand(Re("IN-HOUSE")), "Handover de in-house a diseño=2026-12-22");
+  eq("«In House» se lee igual", hand(Re("In House")), "Handover de in-house a diseño=2026-12-22");
+  eq("Real sin formato cae en el de UGC", hand(Re(null)), "Handover de UGC a diseño=2026-12-20");
+  eq("Normal conserva «Handover a diseño»", hand(T("todo")), "Handover a diseño=2026-12-20");
+  eq("imagen Real: no es UGC ni in-house", hand(Re("IN-HOUSE", "todo", { namingKind: "static" })), "Handover a diseño=2026-12-20");
+  ok("in-house abierto hasta Enviar a diseño", F.etapaAbierta("handover_inhouse", Re("IN-HOUSE")) && !F.etapaAbierta("handover_inhouse", Re("IN-HOUSE", "delivered", { produccionEtapa: "handover" })));
+  ok("revisión abierta con el cliente, cerrada en Greenlit", F.etapaAbierta("revision", T("published")) && !F.etapaAbierta("revision", T("delivered")));
+  eq("la próxima es la más cercana en el calendario, no la primera de la lista", F.proximaFecha(F.fechasDeTarea(filaF4, Re("UGC", "published")))?.campo, "revision");
+  eq("empate: la que va antes en el flujo", F.proximaFecha(F.fechasDeTarea({ ...filaF4, revision: "2026-12-20" }, Re("UGC", "published")))?.campo, "handover");
+  ok("la revisión lleva su hora; las demás no", F.fechasDeTarea(filaF4, Re("UGC")).every((f) => f.hora === (f.campo === "revision" ? "17:00" : null)));
+  eq("paquete sólo con in-house: no sale el de UGC", F.proximaDelFlujo(filaF4, [Re("IN-HOUSE")])?.campo, "handover_inhouse");
+  eq("paquete con los dos: el más próximo", F.proximaDelFlujo(filaF4, [Re("IN-HOUSE"), Re("UGC")])?.nombre, "Handover de UGC a diseño");
+  eq("aFechas quita los segundos", F.aFechas({ ...F.VACIAS, revision: "2026-12-18", revision_hora: "17:00:00" }).revision_hora, "17:00");
+
+  // Pop up: guardar la hora.
+  const iniF4 = F.valoresIniciales(flujos, [[fila(R, { revision: "2026-12-18", revision_hora: "17:00" })]]);
+  const gF4 = F.filasParaGuardar(flujos, iniF4, new Set());
+  ok("día y hora se mandan juntos", gF4.ok && gF4.filas[0].campos.revision === "2026-12-18" && gF4.filas[0].campos.revision_hora === "17:00");
+  ok("Normal nunca manda in-house", gF4.ok && !("handover_inhouse" in gF4.filas[1].campos) && "handover_inhouse" in gF4.filas[0].campos);
+  const soloHora = structuredClone(iniF4); soloHora[N].revision_hora.v = "09:00";
+  const gSolo = F.filasParaGuardar(flujos, soloHora, new Set());
+  ok("hora sin día = error que dice qué falta", !gSolo.ok && gSolo.error.includes("el día de «Revisión de cliente» (Flujo Normal)"));
+  const iniVaria = F.valoresIniciales(flujos, [[fila(R, { revision: "2026-12-18" })], [fila(R, { revision: "2026-12-19" })]]);
+  iniVaria[R].revision_hora.v = "12:00";
+  const gVaria = F.filasParaGuardar(flujos, iniVaria, new Set([F.claveTocado(R, "revision_hora")]));
+  ok("el día varía y no se toca: la hora sí se puede poner", gVaria.ok && gVaria.filas[0].campos.revision_hora === "12:00" && !("revision" in gVaria.filas[0].campos));
+  ok("limpiarFilas: hora buena sí, mala no", F.limpiarFilas([{ division_id: R, campos: { revision_hora: "17:00" } }])?.[0].campos.revision_hora === "17:00" && F.limpiarFilas([{ division_id: R, campos: { revision_hora: "25:00" } }]) === null && F.limpiarFilas([{ division_id: R, campos: { revision_hora: "2026-12-18" } }]) === null);
+
+  // Lo que lee el cliente.
+  const L = { fecha: "2026-12-18", hora: "17:00" };
+  const tx = (l, a) => { const r = F.textoLimite(l, a); return `${r.tono}: ${r.texto}`; };
+  eq("con hora, con tiempo", tx(L, "2026-12-14T10:00"), "ok: Revisar antes del vie 18 dic, 5:00 pm · en 4 días");
+  eq("mañana = ámbar", tx(L, "2026-12-17T10:00"), "pronto: Revisar antes del vie 18 dic, 5:00 pm · mañana");
+  eq("el mismo día, antes de la hora", tx(L, "2026-12-18T16:59"), "pronto: Revisar antes del vie 18 dic, 5:00 pm · hoy");
+  eq("a la hora en punto ya venció", tx(L, "2026-12-18T17:00"), "tarde: La fecha límite era el vie 18 dic, 5:00 pm");
+  eq("sin hora cuenta todo el día", tx({ fecha: "2026-12-18", hora: null }, "2026-12-18T23:59"), "pronto: Revisar a más tardar el vie 18 dic · hoy");
+  eq("sin hora vence al día siguiente", tx({ fecha: "2026-12-18", hora: null }, "2026-12-19T00:00"), "tarde: La fecha límite era el vie 18 dic");
+  eq("hora de México, no la del servidor", F.ahoraMexico(new Date("2026-12-19T03:30:00Z")), "2026-12-18T21:30");
+  eq("medianoche en México", F.ahoraMexico(new Date("2026-12-19T06:05:00Z")), "2026-12-19T00:05");
+  eq("hora12", [F.hora12("00:05"), F.hora12("12:00"), F.hora12("17:30")].join(), "12:05 am,12:00 pm,5:30 pm");
+  eq("límite más próximo: mismo día, gana el que tiene hora", JSON.stringify(F.limiteMasCercano([null, { fecha: "2026-12-18", hora: null }, L])), JSON.stringify(L));
+  eq("ninguno → null", F.limiteMasCercano([null]), null);
 }
 
 console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");

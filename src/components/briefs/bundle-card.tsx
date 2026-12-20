@@ -310,7 +310,7 @@ export function BundleCard({
   puedeFecha = false,
   esDidi = true,
   revisores = [],
-  flujos = [{ id: null, nombre: "" }],
+  flujos = [{ id: null, nombre: "", dosHandovers: false }],
 }: {
   bundle: Bundle;
   cliente: string;

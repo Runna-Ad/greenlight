@@ -6,13 +6,16 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { PaqueteEquipo } from "@/lib/bundle";
 import { conteoPaquete, entregaDePaquete, etiquetaTarea, piezasDeFila } from "@/lib/paquetes";
 import { contarOtroRevisor } from "@/lib/revisor-cliente";
-import { fechasDeTarea, flujosDe, hubDelPaquete, proximaDelFlujo, type Fechas, type FechaTarea, type FilaFechas, type Flujo } from "@/lib/fechas-clave";
+import {
+  aFechas, COLUMNAS_FECHAS, fechasDeTarea, flujosDe, hubDelPaquete, proximaDelFlujo,
+  type Fechas, type FechaTarea, type FilaFechas, type Flujo, type LimiteRevision,
+} from "@/lib/fechas-clave";
 
 /** Los flujos del pop up de fechas clave (0118): las divisiones del cliente, o uno solo. */
 export async function flujosDeCliente(clientId: string): Promise<Flujo[]> {
   const { data, error } = await supabaseAdmin()
-    .from("divisiones").select("id, nombre, activa").eq("client_id", clientId).order("orden").order("created_at")
-    .returns<{ id: string; nombre: string; activa: boolean }[]>();
+    .from("divisiones").select("id, nombre, activa, legacy_track").eq("client_id", clientId).order("orden").order("created_at")
+    .returns<{ id: string; nombre: string; activa: boolean; legacy_track: string | null }[]>();
   if (error) console.error("flujosDeCliente:", error.message);
   return flujosDe(data ?? []);
 }
@@ -35,15 +38,15 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   if (eRev) console.error("cargarPaquetes (revisor):", eRev.message);
   const revisorDe = new Map((revs ?? []).map((r) => [r.id, r.revisor_cliente_id]));
   // Fechas clave (0118), también aparte: sin la tabla (o si falla) los paquetes se ven igual.
-  type FC = { paquete_id: string; division_id: string | null; guiones: string | null; handover: string | null; masters: string | null; adaptaciones: string | null; hub: string | null; editado_a_mano: boolean };
+  type FC = Fechas & { paquete_id: string; division_id: string | null; editado_a_mano: boolean };
   const { data: fcs, error: eFc } = await db
-    .from("fechas_clave").select("paquete_id, division_id, guiones, handover, masters, adaptaciones, hub, editado_a_mano")
+    .from("fechas_clave").select(`paquete_id, division_id, editado_a_mano, ${COLUMNAS_FECHAS}`)
     .eq("client_id", clientId).in("paquete_id", unicos).returns<FC[]>();
   if (eFc) console.error("cargarPaquetes (fechas clave):", eFc.message);
   const fechasDe = new Map<string, FilaFechas[]>();
   for (const f of fcs ?? []) {
     const l = fechasDe.get(f.paquete_id) ?? [];
-    l.push({ divisionId: f.division_id, guiones: f.guiones, handover: f.handover, masters: f.masters, adaptaciones: f.adaptaciones, hub: f.hub, aMano: f.editado_a_mano });
+    l.push({ ...aFechas(f), divisionId: f.division_id, aMano: f.editado_a_mano });
     fechasDe.set(f.paquete_id, l);
   }
   const delCliente = (paqs ?? []).map((p) => p.id);
@@ -54,11 +57,11 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
   // tope cuenta como error (mejor no enseñar nada que enseñar un paquete a medias).
   // `assets(count)`: cuántos nombres de archivo (piezas) tiene cada tarea, en la misma lectura.
   // revisor_cliente_id es de 0099 (ya en vivo).
-  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; naming_kind: string | null; produccion_etapa: string | null; diseno_etapa: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
+  type T = { paquete_id: string; status: string; delivered_at: string | null; track: string | null; division_id: string | null; naming_kind: string | null; formato_code: string | null; produccion_etapa: string | null; diseno_etapa: string | null; tipo_asset: string | null; revisor_cliente_id: string | null; assets: { count: number }[] | null };
   const TOPE = 1000;
   const lotes = Array.from({ length: Math.ceil(delCliente.length / 20) }, (_, i) => delCliente.slice(i * 20, i * 20 + 20));
   const res = await Promise.all(lotes.map((l) =>
-    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, naming_kind, produccion_etapa, diseno_etapa, tipo_asset, revisor_cliente_id, assets(count)")
+    db.from("ideas").select("paquete_id, status, delivered_at, track, division_id, naming_kind, formato_code, produccion_etapa, diseno_etapa, tipo_asset, revisor_cliente_id, assets(count)")
       .in("paquete_id", l).is("deleted_at", null).limit(TOPE).returns<T[]>()));
   const e2 = res.find((r) => r.error)?.error
     ?? (res.some((r) => (r.data?.length ?? 0) >= TOPE) ? { message: "un lote llegó al tope de filas" } : null);
@@ -91,7 +94,7 @@ export async function cargarPaquetes(clientId: string, ids: (string | null)[]): 
       proximas: [...new Set(ts.map((t) => t.division_id))].flatMap((div) => {
         const f = proximaDelFlujo(
           (fechasDe.get(p.id) ?? []).find((x) => x.divisionId === div),
-          ts.filter((t) => t.division_id === div).map((t) => ({ status: t.status, track: t.track, namingKind: t.naming_kind, produccionEtapa: t.produccion_etapa, disenoEtapa: t.diseno_etapa })),
+          ts.filter((t) => t.division_id === div).map((t) => ({ status: t.status, track: t.track, namingKind: t.naming_kind, produccionEtapa: t.produccion_etapa, disenoEtapa: t.diseno_etapa, formatoCode: t.formato_code })),
         );
         return f ? [{ divisionId: div, f }] : [];
       }),
@@ -119,9 +122,9 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
 
   // Los lotes van en paralelo. Si uno falla, la pantalla sale sin paquetes (todas igual),
   // no con unas tarjetas con paquete y otras sin.
-  type I = { id: string; paquete_id: string; division_id: string | null; status: string; track: string | null; naming_kind: string | null; produccion_etapa: string | null; diseno_etapa: string | null };
+  type I = { id: string; paquete_id: string; division_id: string | null; status: string; track: string | null; naming_kind: string | null; formato_code: string | null; produccion_etapa: string | null; diseno_etapa: string | null };
   const rIdeas = await Promise.all(lotes(ids).map((l) =>
-    db.from("ideas").select("id, paquete_id, division_id, status, track, naming_kind, produccion_etapa, diseno_etapa").in("id", l).not("paquete_id", "is", null)
+    db.from("ideas").select("id, paquete_id, division_id, status, track, naming_kind, formato_code, produccion_etapa, diseno_etapa").in("id", l).not("paquete_id", "is", null)
       .returns<I[]>()));
   const eIdeas = rIdeas.find((r) => r.error)?.error;
   if (eIdeas) { console.error("paquetesDeTareas (ideas):", eIdeas.message); return out; }
@@ -133,13 +136,13 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
   const paqIds = [...new Set(paqDe.values())];
   const [rFc, rPaqs] = await Promise.all([
     Promise.all(lotes(paqIds).map((l) =>
-      db.from("fechas_clave").select("paquete_id, division_id, guiones, handover, masters, adaptaciones, hub").in("paquete_id", l).returns<FC[]>())),
+      db.from("fechas_clave").select(`paquete_id, division_id, ${COLUMNAS_FECHAS}`).in("paquete_id", l).returns<FC[]>())),
     Promise.all(lotes(paqIds).map((l) =>
       db.from("paquetes").select("id, nombre").in("id", l).returns<{ id: string; nombre: string }[]>())),
   ]);
   const eFc = rFc.find((r) => r.error)?.error;
   if (eFc) console.error("paquetesDeTareas (fechas clave):", eFc.message);
-  const filaDe = new Map((eFc ? [] : rFc.flatMap((r) => r.data ?? [])).map((f) => [`${f.paquete_id}|${f.division_id ?? ""}`, f]));
+  const filaDe = new Map((eFc ? [] : rFc.flatMap((r) => r.data ?? [])).map((f) => [`${f.paquete_id}|${f.division_id ?? ""}`, aFechas(f)]));
 
   const ePaqs = rPaqs.find((r) => r.error)?.error;
   if (ePaqs) { console.error("paquetesDeTareas (paquetes):", ePaqs.message); return out; }
@@ -149,8 +152,34 @@ export async function paquetesDeTareas(ideaIds: string[]): Promise<Map<string, P
     const n = nombre.get(paqId);
     const i = ideaDe.get(ideaId)!;
     const fila = filaDe.get(`${paqId}|${i.division_id ?? ""}`);
-    const fechas = fechasDeTarea(fila, { status: i.status, track: i.track, namingKind: i.naming_kind, produccionEtapa: i.produccion_etapa, disenoEtapa: i.diseno_etapa });
+    const fechas = fechasDeTarea(fila, { status: i.status, track: i.track, namingKind: i.naming_kind, produccionEtapa: i.produccion_etapa, disenoEtapa: i.diseno_etapa, formatoCode: i.formato_code });
     if (n) out.set(ideaId, { id: paqId, nombre: n, fechas });
+  }
+  return out;
+}
+
+/**
+ * Hasta cuándo tiene el cliente para revisar cada pieza (F4): la «Revisión de cliente» de su paquete y
+ * su flujo. Sólo lee esa fecha: las demás son del equipo y no deben salir hacia el portal. Un error
+ * deja el portal sin recordatorio, nunca lo rompe.
+ */
+export async function limitesDeRevision(
+  clientId: string,
+  ideas: { id: string; paquete_id: string | null; division_id: string | null }[],
+): Promise<Map<string, LimiteRevision>> {
+  const out = new Map<string, LimiteRevision>();
+  const paqIds = [...new Set(ideas.map((i) => i.paquete_id).filter((x): x is string => !!x))];
+  const lotes = Array.from({ length: Math.ceil(paqIds.length / 100) }, (_, i) => paqIds.slice(i * 100, i * 100 + 100));
+  type F = { paquete_id: string; division_id: string | null; revision: string; revision_hora: string | null };
+  const res = await Promise.all(lotes.map((l) =>
+    supabaseAdmin().from("fechas_clave").select("paquete_id, division_id, revision, revision_hora")
+      .eq("client_id", clientId).in("paquete_id", l).not("revision", "is", null).returns<F[]>()));
+  const error = res.find((r) => r.error)?.error;
+  if (error) { console.error("limitesDeRevision:", error.message); return out; }
+  const de = new Map(res.flatMap((r) => r.data ?? []).map((f) => [`${f.paquete_id}|${f.division_id ?? ""}`, f]));
+  for (const i of ideas) {
+    const f = i.paquete_id ? de.get(`${i.paquete_id}|${i.division_id ?? ""}`) : undefined;
+    if (f) out.set(i.id, { fecha: f.revision, hora: f.revision_hora?.slice(0, 5) ?? null });
   }
   return out;
 }

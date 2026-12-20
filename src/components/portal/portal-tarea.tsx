@@ -63,6 +63,7 @@ export function PortalTarea({
         clienteSlug={t.clienteSlug}
         ideaId={t.ideaId}
         status={t.status}
+        limite={t.limite}
         reReview={t.status === "published" && t.revisiones.some((c) => !c.sinCambio)}
         nRevisados={t.revisiones.filter((c) => !c.sinCambio).length}
         puedeActuar={puedeActuar}

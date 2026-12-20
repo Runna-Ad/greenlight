@@ -7,6 +7,8 @@ import { Check, RefreshCw, Clock, Eye, MessageSquare } from "lucide-react";
 import { clienteAprobar, clienteEnviarCambios } from "@/app/(app)/[cliente]/portal/portal-actions";
 import { useCorrecciones } from "@/components/tarea/correcciones/contexto";
 import type { AssetStatus } from "@/lib/brand";
+import type { LimiteRevision } from "@/lib/fechas-clave";
+import { LimiteRevisionChip } from "@/components/portal/limite-revision";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,6 +24,7 @@ export function PortalAcciones({
   clienteSlug,
   ideaId,
   status,
+  limite = null,
   reReview = false,
   nRevisados = 0,
   puedeActuar = true,
@@ -31,6 +34,8 @@ export function PortalAcciones({
   clienteSlug: string;
   ideaId: string;
   status: AssetStatus;
+  /** Hasta cuándo tiene para revisarla (F4): pegado en la barra para que se vea al recorrer la pieza. */
+  limite?: LimiteRevision | null;
   /** La tarea volvió tras una ronda: el equipo ya aplicó lo que el cliente pidió. */
   reReview?: boolean;
   /** Cuántos cambios aplicó el equipo (para el copy de la barra). */
@@ -59,10 +64,11 @@ export function PortalAcciones({
   if (!puedeActuar)
     return (
       <Barra>
-        <div className="flex w-full items-center gap-2 text-[13px] text-muted-foreground">
+        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
           <Eye className="size-4 shrink-0" />
           Vista de solo lectura. Aprobar le toca al cliente; pedir cambios, al cliente o a su Project Manager.
         </div>
+        <LimiteRevisionChip limite={limite} conZona />
       </Barra>
     );
 
@@ -125,6 +131,7 @@ export function PortalAcciones({
 
   return (
     <Barra>
+      <div className="flex min-w-0 flex-col gap-1">
       <p
         className={cn(
           "text-[13px]",
@@ -134,6 +141,8 @@ export function PortalAcciones({
       >
         {ayuda}
       </p>
+      <LimiteRevisionChip limite={limite} conZona />
+      </div>
       {/* Un solo botón que se transforma — Aprobar ⇄ Pedir cambios. La transición
           de color/tamaño le da el "click" de que algo cambió. Pedir cambios es
           reversible (va al equipo); Aprobar pide confirmación en dos pasos. */}

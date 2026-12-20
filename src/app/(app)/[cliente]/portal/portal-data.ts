@@ -9,7 +9,8 @@ import type { TemaRow } from "@/components/tarea/documento-copies";
 import { estadoDeTimestamps, equipoEscribioUltimo, firmaCuentas, type Correccion } from "@/lib/correcciones";
 import { ESTADOS_PORTAL, ESTADOS_EN_PRODUCCION, estadoBriefPanel } from "@/lib/portal-bucket";
 import { compararCodigoIdea, compararPaquetes, type PaqueteEquipo } from "@/lib/bundle";
-import { cargarPaquetes } from "@/lib/paquetes-data";
+import { cargarPaquetes, limitesDeRevision } from "@/lib/paquetes-data";
+import type { LimiteRevision } from "@/lib/fechas-clave";
 import { agruparBriefsPortal } from "@/lib/portal-grupos";
 import { esClienteDidi, varianteDeTarea } from "@/lib/formulario-cliente-db";
 import { novedadDe } from "@/lib/archivo-novedad";
@@ -44,6 +45,8 @@ export type PortalTarea = {
   tipoAsset: string | null;
   /** Sus nombres de archivo (filas de `assets`): cada uno es una pieza (Pedro 2026-11-20). */
   piezas: number;
+  /** Hasta cuándo tiene para revisarla (F4). Sólo mientras es su turno (published); si no, null. */
+  limite: LimiteRevision | null;
 };
 
 export type PortalBrief = {
@@ -195,6 +198,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
     marca_id: string | null;
     brief_id: string;
     paquete_id: string | null;
+    division_id: string | null;
     track: string | null;
     tipo_asset: string | null;
     assets: { count: number }[] | null;
@@ -202,7 +206,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
   if (cargarIds.length) {
     const { data: ideas } = await db
       .from("ideas")
-      .select("id, code, naming_base, status, marca_id, brief_id, paquete_id, track, tipo_asset, assets(count)")
+      .select("id, code, naming_base, status, marca_id, brief_id, paquete_id, division_id, track, tipo_asset, assets(count)")
       .in("brief_id", cargarIds)
       .not("published_at", "is", null)
       // El ESTADO ACTUAL manda: una tarea sacada de Greenlit de vuelta a producción interna
@@ -287,6 +291,9 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
     for (const [ideaId, rs] of porIdea) if (equipoEscribioUltimo(rs)) teRespondieron.add(ideaId);
   }
 
+  // Sólo de las que esperan su revisión: las demás no llevan fecha límite.
+  const limites = await limitesDeRevision(cli.id, ideaRows.filter((i) => i.status === "published"));
+
   const porBrief = new Map<string, PortalTarea[]>();
   for (const i of ideaRows) {
     const m = i.marca_id ? marcaById.get(i.marca_id) : undefined;
@@ -305,6 +312,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
       track: i.track,
       tipoAsset: i.tipo_asset,
       piezas: piezasDeFila(i),
+      limite: limites.get(i.id) ?? null,
     });
   }
   // Juntar dos pestañas mezcla dos listas ordenadas por código: se reordena dentro del brief.
@@ -422,6 +430,8 @@ export type TareaPortal = {
   clienteSlug: string;
   naming: string | null;
   status: AssetStatus;
+  /** Hasta cuándo tiene el cliente para revisarla (F4); null si no es su turno o no hay fecha. */
+  limite: LimiteRevision | null;
   tipoAsset: string | null;
   /** Segunda pastilla de «Tipo de contenido» (varianteDeTarea); undefined = regla de DiDi. */
   variante?: string | null;
@@ -504,7 +514,7 @@ export async function cargarTareaPortal(
   const { data: idea } = await db
     .from("ideas")
     .select(
-      "id, naming_base, status, tipo_asset, formato_code, concepto, trend, plataformas, tamanos, duracion, nota_guion, legales_libres, entrega_url, marca_id, brief_id, published_at, deleted_at",
+      "id, naming_base, status, tipo_asset, formato_code, concepto, trend, plataformas, tamanos, duracion, nota_guion, legales_libres, entrega_url, marca_id, brief_id, paquete_id, division_id, published_at, deleted_at",
     )
     .eq("id", ideaId)
     .maybeSingle<{
@@ -523,6 +533,8 @@ export async function cargarTareaPortal(
       entrega_url: string | null;
       marca_id: string | null;
       brief_id: string;
+      paquete_id: string | null;
+      division_id: string | null;
       published_at: string | null;
       deleted_at: string | null;
     }>();
@@ -545,7 +557,7 @@ export async function cargarTareaPortal(
     }>();
   if (!brief || brief.clients?.slug !== clienteSlug) return null;
 
-  const [{ data: marca }, planosRes, estaticoRes, pinsRes, revsRes, enProcRes] = await Promise.all([
+  const [{ data: marca }, planosRes, estaticoRes, pinsRes, revsRes, enProcRes, limites] = await Promise.all([
     idea.marca_id
       ? db.from("marcas").select("name, logo_url").eq("id", idea.marca_id).maybeSingle<{ name: string; logo_url: string | null }>()
       : Promise.resolve({ data: null }),
@@ -614,6 +626,7 @@ export async function cargarTareaPortal(
       .not("target_campo", "is", null)
       .order("created_at")
       .returns<PinRow[]>(),
+    limitesDeRevision(brief.client_id, idea.status === "published" ? [idea] : []),
   ]);
 
   // Un error de lectura no puede verse como "sin contenido" en el portal del cliente.
@@ -739,6 +752,7 @@ export async function cargarTareaPortal(
     clienteSlug,
     naming: idea.naming_base,
     status: idea.status,
+    limite: limites.get(idea.id) ?? null,
     tipoAsset: idea.tipo_asset,
     // Fuera de DiDi, el Formato en lugar de «Animado» (mismo cálculo que la página de tarea).
     variante: await varianteDeTarea(db, brief.client_id, idea.formato_code).catch(() => undefined),

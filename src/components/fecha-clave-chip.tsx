@@ -1,6 +1,6 @@
 import { CalendarClock } from "lucide-react";
 
-import { CORTO, LARGO, cuentaRegresiva, etapaAbierta, fechaCorta, type CampoFecha, type EtapaTarea, type FechaTarea, type TonoCuenta } from "@/lib/fechas-clave";
+import { CORTO, cuentaRegresiva, etapaAbierta, fechaCorta, hora12, type CampoFecha, type EtapaTarea, type FechaTarea, type TonoCuenta } from "@/lib/fechas-clave";
 import { hoyMexico } from "@/lib/talentos";
 
 // Sin hooks ni "use client": sirve en páginas del servidor y dentro de los tableros (cliente).
@@ -34,11 +34,12 @@ export function FechaClaveChip({
 }) {
   const c = cuentaRegresiva(f.fecha, hoyMexico());
   const estilo = f.pendiente ? ESTILO[c.tono] : "bg-secondary/60 text-muted-foreground/80";
-  const texto = f.pendiente ? (conFecha ? `${fechaCorta(f.fecha)} · ${c.texto}` : c.texto) : fechaCorta(f.fecha);
+  const dia = f.hora ? `${fechaCorta(f.fecha)}, ${hora12(f.hora)}` : fechaCorta(f.fecha);
+  const texto = f.pendiente ? (conFecha ? `${dia} · ${c.texto}` : c.texto) : dia;
   return (
     <span
       suppressHydrationWarning
-      title={`${LARGO[f.campo]}: ${fechaCorta(f.fecha)}${f.pendiente ? ` (${c.texto})` : " (etapa cerrada)"}`}
+      title={`${f.nombre}: ${dia}${f.pendiente ? ` (${c.texto})` : " (etapa cerrada)"}`}
       // Nunca se parte en renglones: si no cabe, la etiqueta entera baja de línea (flex-wrap del padre).
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium ${estilo} ${className}`}
     >

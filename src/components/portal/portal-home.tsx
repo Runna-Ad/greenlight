@@ -12,6 +12,8 @@ import { idDeUnidad } from "@/lib/portal-paquetes";
 import { contentType } from "@/lib/iconos";
 import { cn } from "@/lib/utils";
 import { RevisorPortal } from "@/components/portal/revisor-portal";
+import { LimiteRevisionChip } from "@/components/portal/limite-revision";
+import { limiteMasCercano } from "@/lib/fechas-clave";
 
 /**
  * NIVEL 0 del portal — la VISTA GENERAL (home) del cliente. Un pantallazo de dónde va TODO su
@@ -340,6 +342,7 @@ function QueueRow({ idx, t }: { idx: number; t: QItem }) {
               <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10.5px] font-semibold text-secondary-foreground">{t.marcaName}</span>
             )}
             <EstadoPill status={t.status} reReview={t.reReview} teRespondieron={t.teRespondieron} />
+            <LimiteRevisionChip limite={t.limite} className="py-px text-[11px]" />
           </span>
           <span className="block truncate text-[14.5px] font-semibold text-foreground">{nombreTarea(t)}</span>
           <span className="block truncate text-xs text-muted-foreground">
@@ -480,6 +483,9 @@ function PaqueteCard({ c, esDidi }: { c: Tarjeta; esDidi: boolean }) {
           </span>
         ))}
       </div>
+
+      {/* Lo que espera su revisión: la fecha más próxima de sus piezas (F4). */}
+      <LimiteRevisionChip limite={limiteMasCercano(c.ts.map((t) => t.limite))} />
 
       {nota && (
         <span
