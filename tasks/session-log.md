@@ -1,5 +1,10 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-20 — C4: referencias en el PDF del plan de rodaje EN VIVO (main 0e53adc, dpl_7zKzfpe4Gfp27iQY82emWV2gKW6X; ROLLBACK dpl_2tJJ9uqyzzhLSeift8vfUTQ8iZPe; sin migración) + tarjeta movida
+**Qué cambió:** las «Referencias» de la tarea salen en el PDF con su nombre y abren su link. CMCOMPARISSON (DiDi, A10) pasó de Ideas Greenlit a Diseño «Greenlit for adaptations» por orden de Pedro, sin aviso de Slack.
+**Pruebas:** npm test exit 0 (plan-pdf 49/0, lib 1823/0, db 1496/0), tsc 0, eslint 0, build 0. En vivo con la sesión de Pedro: PDF de CMCOMBOIPHONE A5 (3 links) y APCORKBOARD (1 link), iguales a los guardados; consola sin errores.
+**Pick up next:** F4 → F5 → C5 (plan en todo.md). Esperan a Pedro: F4, qué handover usan las tareas Normal; C5, si el cliente ve el resaltado. Estas notas están en la rama feat/pdf-referencia, sin subir.
+
 ## 2026-12-17 — Grupo 4 de los seis pedidos: perfil de Project Manager, área «Cuentas» (F1) — EN VIVO (main 83a66e8, dpl_2tJJ9uqyzzhLSeift8vfUTQ8iZPe; ROLLBACK dpl_Cjh4inSrUCZqukLc6Fpgo2LLLusj = main 9dfebfa; 0129 + 0130 APLICADAS)
 **Qué cambió:** área nueva «Cuentas» con rol propio «Project Manager» (pm ⇔ cuentas, lo exige la base). Ve sólo los clientes que un admin le pone en Admin › Equipo: tablero de Creativo, briefs, tareas, Entregas y portal, de lectura. Edita las fechas clave de briefs y paquetes, y desde una tarea las de su paquete (ese botón también les sale a admin y Master). En el portal anota cambios a nombre del cliente y los envía; aprobar no. Un aviso cuando la última tarea de un paquete llega a Listo para enviar. El aviso de Diseño sigue EN ESPERA (Pedro).
 **Base:** 0129 (valor del enum) y 0130 (área, clientes del PM, autor en los RPC del portal, trigger «Paquete completo»), ensayadas en vivo con DO+RAISE y aplicadas con «Apply 0129 + 0130». No quitan nada que use el código anterior.

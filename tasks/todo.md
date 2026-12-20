@@ -1,7 +1,7 @@
 # Greenlight · by Rünna — Build Todo
 
 ## 📝 2026-12-20 — Pedidos del equipo: F4 fechas · F5 avisos del cliente · C4 PDF · C5 negritas y resaltado
-Next Step: «Ship it» de Pedro para C4; sus respuestas de F4 (handover de Normal) y C5 (¿el cliente ve el resaltado?). Un grupo a la vez, cada uno con su rama, preview y «ship it».
+Next Step: C4 EN VIVO (main 0e53adc, dpl_7zKzfpe4Gfp27iQY82emWV2gKW6X; ROLLBACK dpl_2tJJ9uqyzzhLSeift8vfUTQ8iZPe). Faltan las respuestas de Pedro de F4 (handover de Normal) y C5 (¿el cliente ve el resaltado?). Un grupo a la vez, cada uno con su rama, preview y «ship it».
 - [x] Tarjeta CMCOMPARISSON (A10, DiDi Card, 52df7c6f) movida en la base en vivo por orden de Pedro: Ideas Greenlit → Diseño «Greenlit for adaptations» (produccion_etapa=handover, diseno_etapa=adaptaciones). Sin plan de rodaje. NO se avisó por Slack a Diseño. Para regresarla: las dos etapas (y sus _at/_por) a null.
 - [x] C4 (rama `feat/pdf-referencia`, SIN migración): las «Referencias» de la tarea (ideas.trend, las mismas ligas con nombre de la pantalla) salen en el PDF debajo de la tarjeta, cada una como link. No incluye las referencias por plano: la pantalla del plan tampoco las enseña.
 - [ ] F4 (CON migración): `handover` se queda como UGC (renombrar el letrero), columna nueva `handover_inhouse`, columna nueva `revision_cliente` (fecha y hora, hora de México). La cuenta regresiva de cada tarea Real usa la suya según formato_code (UGC / IN-HOUSE). Portal: «Revisar antes del …» en la lista y en la tarea por revisar. Pendiente de Pedro: tareas Normal (STOCK/ILLUS) no son ni UGC ni in-house y 9 paquetes ya tienen handover en Normal.
