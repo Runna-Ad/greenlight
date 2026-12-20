@@ -64,7 +64,7 @@ export function PortalAcciones({
   if (!puedeActuar)
     return (
       <Barra>
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        <div className={cn("flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground", limite && "grow basis-60")}>
           <Eye className="size-4 shrink-0" />
           Vista de solo lectura. Aprobar le toca al cliente; pedir cambios, al cliente o a su Project Manager.
         </div>
@@ -131,17 +131,18 @@ export function PortalAcciones({
 
   return (
     <Barra>
-      <div className="flex min-w-0 flex-col gap-1">
-      <p
-        className={cn(
-          "text-[13px]",
-          !esCuentas && "hidden sm:block", // para Cuentas es la única línea de la barra
-          reReview && !hayCambios ? "font-medium text-primary" : "text-muted-foreground",
-        )}
-      >
-        {ayuda}
-      </p>
-      <LimiteRevisionChip limite={limite} conZona />
+      {/* Con fecha límite, en pantallas angostas los botones bajan a su propio renglón. */}
+      <div className={cn("flex min-w-0 flex-col gap-1", limite && "grow basis-60")}>
+        <p
+          className={cn(
+            "text-[13px]",
+            !esCuentas && "hidden sm:block", // para Cuentas es la única línea de la barra
+            reReview && !hayCambios ? "font-medium text-primary" : "text-muted-foreground",
+          )}
+        >
+          {ayuda}
+        </p>
+        <LimiteRevisionChip limite={limite} conZona />
       </div>
       {/* Un solo botón que se transforma — Aprobar ⇄ Pedir cambios. La transición
           de color/tamaño le da el "click" de que algo cambió. Pedir cambios es
@@ -151,7 +152,7 @@ export function PortalAcciones({
           type="button"
           onClick={enviar}
           disabled={pend}
-          className="group inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:brightness-110 hover:shadow-md active:scale-[0.98] disabled:opacity-60"
+          className="group inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:brightness-110 hover:shadow-md active:scale-[0.98] disabled:opacity-60"
           style={{ background: "color-mix(in srgb, var(--status-corrections) 82%, #000)" }}
         >
           <RefreshCw className="size-4 transition-transform duration-500 group-hover:rotate-180" />
@@ -161,7 +162,7 @@ export function PortalAcciones({
           </span>
         </button>
       ) : esCuentas ? null : confirmando ? (
-        <div className="inline-flex items-center gap-2">
+        <div className="inline-flex shrink-0 items-center gap-2">
           <span className="hidden text-[13px] font-medium text-foreground sm:block">¿Aprobar esta idea?</span>
           <button
             type="button"
@@ -190,7 +191,7 @@ export function PortalAcciones({
           type="button"
           onClick={() => setConfirmando(true)}
           disabled={pend}
-          className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:brightness-110 hover:shadow-md active:scale-[0.98] disabled:opacity-60"
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-300 hover:brightness-110 hover:shadow-md active:scale-[0.98] disabled:opacity-60"
           style={{ background: "color-mix(in srgb, var(--status-completed) 90%, #000)" }}
         >
           <Check className="size-4" /> Aprobar
@@ -208,7 +209,7 @@ export function PortalAcciones({
  *  full-width del shell (px-4 sm:px-6 lg:px-8) para tocar los bordes del viewport. */
 function Barra({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky top-[calc(4rem+var(--portal-nav-h,4rem))] z-20 -mx-4 mb-4 flex items-center justify-between gap-3 border-b border-border bg-background/85 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <div className="sticky top-[calc(4rem+var(--portal-nav-h,4rem))] z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-background/85 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
       {children}
     </div>
   );

@@ -9,6 +9,9 @@
 -- Sólo agrega: tres columnas que aceptan vacío y la misma función con tres llaves más. El código
 -- que ya está en vivo no las manda, así que guarda igual que antes.
 
+-- Si la tabla está ocupada, mejor fallar y reintentar que formar en cola a todas las pantallas.
+set local lock_timeout = '5s';
+
 alter table produccion.fechas_clave
   add column if not exists handover_inhouse date null,
   add column if not exists revision         date null,

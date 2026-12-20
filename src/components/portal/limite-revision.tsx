@@ -29,7 +29,7 @@ export function LimiteRevisionChip({ limite, conZona = false, className }: { lim
       <AlarmClock className="size-3.5 shrink-0" aria-hidden />
       <span suppressHydrationWarning>
         {texto}
-        {conZona && limite.hora ? " (hora de México)" : ""}
+        {conZona && limite.hora ? <span className="hidden sm:inline"> (hora de México)</span> : null}
       </span>
     </span>
   );

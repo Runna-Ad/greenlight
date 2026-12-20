@@ -58,10 +58,8 @@ export function FechasClaveDialog({
 
   const cambiar = (div: string | null, key: LlaveFecha, v: string) => {
     const k = div ?? "";
-    // Quitar el día de la Revisión de cliente se lleva su hora: sola no dice nada.
-    const llaves: LlaveFecha[] = key === "revision" && !v ? ["revision", "revision_hora"] : [key];
-    setValores((prev) => ({ ...prev, [k]: { ...prev[k], ...Object.fromEntries(llaves.map((x) => [x, { ...prev[k][x], v }])) } }));
-    setTocados((prev) => new Set([...prev, ...llaves.map((x) => claveTocado(div, x))]));
+    setValores((prev) => ({ ...prev, [k]: { ...prev[k], [key]: { ...prev[k][key], v } } }));
+    setTocados((prev) => new Set([...prev, claveTocado(div, key)]));
   };
   const variaAun = (div: string | null, key: LlaveFecha) => valores[div ?? ""][key].varia && !tocados.has(claveTocado(div, key));
 
@@ -163,7 +161,9 @@ export function FechasClaveDialog({
                                 <input
                                   type="time"
                                   value={hora}
-                                  // Sin día no hay hora que poner (salvo que cada paquete ya tenga su día).
+                                  // Sin día no hay hora que poner (salvo que cada paquete ya tenga su día). La que
+                                  // había se queda a la vista: el navegador manda el día vacío mientras se teclea
+                                  // otro. Si se guarda sin día, filasParaGuardar quita la hora.
                                   disabled={!v && !varia}
                                   onChange={(e) => cambiar(f.id, "revision_hora", e.target.value)}
                                   aria-label={`Hora de ${nombre}`}

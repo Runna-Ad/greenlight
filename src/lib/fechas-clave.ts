@@ -148,9 +148,7 @@ export function filasParaGuardar(
       campos[key] = val.v || null;
     }
     // Una hora sin su día no dice nada (si el día varía entre paquetes, cada uno ya tiene el suyo).
-    if (campos.revision_hora && campos.revision === null) {
-      return { ok: false, error: `Pon también el día de «${LABEL.revision}» (${tituloFlujo(f)}).` };
-    }
+    if (campos.revision === null) campos.revision_hora = null;
     if (Object.keys(campos).length) filas.push({ division_id: f.id, campos });
   }
   return { ok: true, filas };
@@ -269,19 +267,19 @@ export function etapaAbierta(campo: CampoFecha, t: EtapaTarea): boolean {
   return d !== "hub";
 }
 
-const fechaTarea = (campo: CampoFecha, fila: Fechas, real: boolean, pendiente: boolean): FechaTarea => ({
+const fechaTarea = (campo: CampoFecha, fila: Fechas, t: EtapaTarea, pendiente: boolean): FechaTarea => ({
   campo,
   fecha: fila[campo]!,
   hora: campo === "revision" ? fila.revision_hora : null,
   pendiente,
-  nombre: nombreFecha(campo, real),
+  nombre: nombreFecha(campo, t.track === "real"),
 });
 
 /** Las fechas puestas de la tarea, en orden, con su etapa abierta o cerrada. */
 export function fechasDeTarea(fila: Fechas | null | undefined, t: EtapaTarea): FechaTarea[] {
   if (!fila) return [];
   return CAMPOS_FECHA.flatMap(({ key }) =>
-    fila[key] && fechaEsDeTarea(key, t) ? [fechaTarea(key, fila, esVideoReal(t), etapaAbierta(key, t))] : [],
+    fila[key] && fechaEsDeTarea(key, t) ? [fechaTarea(key, fila, t, etapaAbierta(key, t))] : [],
   );
 }
 
@@ -338,7 +336,7 @@ export function proximaDelFlujo(fila: Fechas | null | undefined, tareas: EtapaTa
   return masCercana(
     CAMPOS_FECHA.flatMap(({ key }) => {
       const t = fila[key] ? tareas.find((x) => fechaEsDeTarea(key, x) && etapaAbierta(key, x)) : undefined;
-      return t ? [fechaTarea(key, fila, esVideoReal(t), true)] : [];
+      return t ? [fechaTarea(key, fila, t, true)] : [];
     }),
   );
 }
@@ -350,9 +348,11 @@ export type LimiteRevision = { fecha: string; hora: string | null };
 
 /** El día y la hora de ese instante en México: «2026-12-18T17:05». */
 export function ahoraMexico(ahora: Date = new Date()): string {
-  return new Intl.DateTimeFormat("sv-SE", {
+  const partes = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).format(ahora).replace(" ", "T");
+  }).formatToParts(ahora);
+  const p = Object.fromEntries(partes.map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
 /** «jue 18 dic». */
@@ -372,6 +372,13 @@ export function textoLimite(l: LimiteRevision, ahora: string = ahoraMexico()): {
   const c = cuentaRegresiva(l.fecha, ahora.slice(0, 10));
   return { texto: `Revisar ${l.hora ? "antes del" : "a más tardar el"} ${cuando} · ${c.texto}`, tono: c.tono };
 }
+
+/**
+ * El límite que se le enseña. Una pieza que regresó después de sus cambios conserva su fecha, pero si
+ * ya pasó no se le dice: contestó, y el tiempo se fue en aplicar lo que pidió.
+ */
+export const limiteVisible = (l: LimiteRevision | null, reReview: boolean, ahora: string = ahoraMexico()): LimiteRevision | null =>
+  l && reReview && textoLimite(l, ahora).tono === "tarde" ? null : l;
 
 /** El límite más próximo de varias piezas (la tarjeta de un paquete); null si ninguna tiene. */
 export function limiteMasCercano(ls: (LimiteRevision | null)[]): LimiteRevision | null {

@@ -302,7 +302,7 @@ export async function ponerLinkBrief(
 }
 
 /**
- * Guarda las FECHAS CLAVE (0118, Pedro 2026-12-11): cinco fechas por flujo (DiDi: Real y Normal).
+ * Guarda las FECHAS CLAVE (0118, Pedro 2026-12-11): las fechas de cada flujo (DiDi: Real y Normal).
  * - Desde el brief («Agregar fechas»): van a TODOS los paquetes de sus tareas vivas y pisan lo que
  *   cada paquete tuviera (el pop up avisa antes si alguno se editó a mano).
  * - Desde un paquete («Ver fechas clave»): sólo ese paquete; queda marcado «editado a mano».

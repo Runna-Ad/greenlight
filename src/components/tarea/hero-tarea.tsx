@@ -138,7 +138,7 @@ export function HeroTarea({
 
       {equipo && equipo.length > 0 && <EquipoPorAreaCabecera grupos={equipo} className="mt-2" />}
 
-      {/* Fechas clave (0118): un botón que abre las 5 y, al lado, sólo la más cercana (Pedro
+      {/* Fechas clave (0118): un botón que abre todas y, al lado, sólo la más cercana (Pedro
           2026-12-11). En Modo Lectura y Edición; el cliente nunca las recibe (la página sólo las
           manda al equipo; el portal no las pasa). */}
       {((fechas && fechas.length > 0) || fechasEditor) && (

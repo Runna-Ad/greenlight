@@ -3674,7 +3674,7 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   eq("«In House» se lee igual", hand(Re("In House")), "Handover de in-house a diseño=2026-12-22");
   eq("Real sin formato cae en el de UGC", hand(Re(null)), "Handover de UGC a diseño=2026-12-20");
   eq("Normal conserva «Handover a diseño»", hand(T("todo")), "Handover a diseño=2026-12-20");
-  eq("imagen Real: no es UGC ni in-house", hand(Re("IN-HOUSE", "todo", { namingKind: "static" })), "Handover a diseño=2026-12-20");
+  eq("imagen Real: usa el de UGC, con el nombre del pop up", hand(Re("IN-HOUSE", "todo", { namingKind: "static" })), "Handover de UGC a diseño=2026-12-20");
   ok("in-house abierto hasta Enviar a diseño", F.etapaAbierta("handover_inhouse", Re("IN-HOUSE")) && !F.etapaAbierta("handover_inhouse", Re("IN-HOUSE", "delivered", { produccionEtapa: "handover" })));
   ok("revisión abierta con el cliente, cerrada en Greenlit", F.etapaAbierta("revision", T("published")) && !F.etapaAbierta("revision", T("delivered")));
   eq("la próxima es la más cercana en el calendario, no la primera de la lista", F.proximaFecha(F.fechasDeTarea(filaF4, Re("UGC", "published")))?.campo, "revision");
@@ -3691,7 +3691,11 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   ok("Normal nunca manda in-house", gF4.ok && !("handover_inhouse" in gF4.filas[1].campos) && "handover_inhouse" in gF4.filas[0].campos);
   const soloHora = structuredClone(iniF4); soloHora[N].revision_hora.v = "09:00";
   const gSolo = F.filasParaGuardar(flujos, soloHora, new Set());
-  ok("hora sin día = error que dice qué falta", !gSolo.ok && gSolo.error.includes("el día de «Revisión de cliente» (Flujo Normal)"));
+  ok("hora sin día: se guarda sin hora", gSolo.ok && gSolo.filas[1].campos.revision === null && gSolo.filas[1].campos.revision_hora === null);
+  // El navegador manda el día vacío mientras se teclea otro: la hora no se pierde.
+  const retecleo = structuredClone(iniF4); retecleo[R].revision.v = ""; retecleo[R].revision.v = "2026-12-21";
+  const gRe = F.filasParaGuardar(flujos, retecleo, new Set([F.claveTocado(R, "revision")]));
+  ok("cambiar el día conserva la hora", gRe.ok && gRe.filas[0].campos.revision === "2026-12-21" && gRe.filas[0].campos.revision_hora === "17:00");
   const iniVaria = F.valoresIniciales(flujos, [[fila(R, { revision: "2026-12-18" })], [fila(R, { revision: "2026-12-19" })]]);
   iniVaria[R].revision_hora.v = "12:00";
   const gVaria = F.filasParaGuardar(flujos, iniVaria, new Set([F.claveTocado(R, "revision_hora")]));
@@ -3712,6 +3716,9 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   eq("hora12", [F.hora12("00:05"), F.hora12("12:00"), F.hora12("17:30")].join(), "12:05 am,12:00 pm,5:30 pm");
   eq("límite más próximo: mismo día, gana el que tiene hora", JSON.stringify(F.limiteMasCercano([null, { fecha: "2026-12-18", hora: null }, L])), JSON.stringify(L));
   eq("ninguno → null", F.limiteMasCercano([null]), null);
+  eq("vencido la primera vez: se dice", F.limiteVisible(L, false, "2026-12-19T10:00"), L);
+  eq("vencido pero regresó con sus cambios: no se dice", F.limiteVisible(L, true, "2026-12-19T10:00"), null);
+  eq("regresó con cambios y sigue a tiempo: se dice", F.limiteVisible(L, true, "2026-12-17T10:00"), L);
 }
 
 console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");

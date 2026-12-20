@@ -10,7 +10,7 @@ import { estadoDeTimestamps, equipoEscribioUltimo, firmaCuentas, type Correccion
 import { ESTADOS_PORTAL, ESTADOS_EN_PRODUCCION, estadoBriefPanel } from "@/lib/portal-bucket";
 import { compararCodigoIdea, compararPaquetes, type PaqueteEquipo } from "@/lib/bundle";
 import { cargarPaquetes, limitesDeRevision } from "@/lib/paquetes-data";
-import type { LimiteRevision } from "@/lib/fechas-clave";
+import { limiteVisible, type LimiteRevision } from "@/lib/fechas-clave";
 import { agruparBriefsPortal } from "@/lib/portal-grupos";
 import { esClienteDidi, varianteDeTarea } from "@/lib/formulario-cliente-db";
 import { novedadDe } from "@/lib/archivo-novedad";
@@ -312,7 +312,7 @@ export async function cargarPortal(clienteSlug: string, briefPedido?: string): P
       track: i.track,
       tipoAsset: i.tipo_asset,
       piezas: piezasDeFila(i),
-      limite: limites.get(i.id) ?? null,
+      limite: limiteVisible(limites.get(i.id) ?? null, conRonda.has(i.id)),
     });
   }
   // Juntar dos pestañas mezcla dos listas ordenadas por código: se reordena dentro del brief.
@@ -752,7 +752,7 @@ export async function cargarTareaPortal(
     clienteSlug,
     naming: idea.naming_base,
     status: idea.status,
-    limite: limites.get(idea.id) ?? null,
+    limite: limiteVisible(limites.get(idea.id) ?? null, revisiones.some((c) => !c.sinCambio)),
     tipoAsset: idea.tipo_asset,
     // Fuera de DiDi, el Formato en lugar de «Animado» (mismo cálculo que la página de tarea).
     variante: await varianteDeTarea(db, brief.client_id, idea.formato_code).catch(() => undefined),
