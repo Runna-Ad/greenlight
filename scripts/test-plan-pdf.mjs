@@ -32,7 +32,7 @@ const bloque = (i, largo) => ({
   comentario: i % 2 ? "Cuidar el reflejo de la ventana." : "",
 });
 const base = {
-  naming: "PRUEBAPLAN", marca: "Marca", paquete: "Paquete de prueba", notaGuion: "1 actor en todo el video",
+  naming: "PRUEBAPLAN", marca: "Marca", paquete: "Paquete de prueba", notaGuion: "1 actor en todo el video", referencias: [],
   plataformas: ["Facebook"], duracion: "25-35s", locacion: { nombre: "Estudio 2", maps_url: "https://maps.example.com/abc", direccion: "Av Ejemplo del Río 111, Centro, 04319 Ciudad de México, CDMX" },
   fecha: "17/12/2026", hora: "11:00 am", horaFin: null, enProgreso: false, props: "", vestuario: "", talentos: [1, 2, 3, 4].map((n) => ({ nombre: `Nombre${n}`, apellido: "Apellido", foto: null })),
   horizontal: true, vertical: true, notas: "Llegar 30 minutos antes. Llevar cambio de outfit.",
@@ -124,6 +124,26 @@ for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   const links = (await (await (await getDocumentProxy(new Uint8Array(pdf))).getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link");
   ok(`el mapa abre el link entero (${url.length} letras)`, links.length === 1 && (links[0].unsafeUrl ?? links[0].url) === url);
   ok("el PDF dice la dirección y no el link", texto.includes(direccion.replace(/\s/g, "")) && !texto.includes("maps."));
+}
+// C4 (2026-12-20): las referencias de la tarea salen en el PDF con su nombre y el clic abre la liga entera.
+{
+  const referencias = [
+    { nombre: "Referencia 1", url: "https://drive.google.com/file/d/1swAw3Wg9tF4tntQv4l7ESw0VS/view?usp=sharing" },
+    { nombre: "Imagen 1", url: largo },
+    { nombre: "Video para Imagen 🎬", url: "https://example.com/c" },
+  ];
+  const r = await hacerPdf({ ...plan(7, 1), referencias });
+  if (salida) writeFileSync(join(salida, "plan-referencias.pdf"), r.pdf);
+  const { texto, fuera } = await leer(r.pdf);
+  const links = (await (await (await getDocumentProxy(new Uint8Array(r.pdf))).getPage(1)).getAnnotations()).filter((a) => a.subtype === "Link").map((a) => a.unsafeUrl ?? a.url);
+  ok("referencias: cada una abre su liga entera (más el mapa)", links.length === 4 && referencias.every((x) => links.includes(x.url)), `→ ${links.length} links`);
+  ok("referencias: se lee el nombre y no la liga", ["Referencias", "Referencia1", "Imagen1", "VideoparaImagen"].every((w) => texto.includes(w)) && !texto.includes("drive.google"));
+  ok("referencias: una hoja y nada fuera", r.paginas === 1 && fuera === 0, `→ ${r.paginas} hoja(s), escala ${r.escala}`);
+  const sin = await leer((await hacerPdf(plan(4, 1))).pdf);
+  ok("sin referencias no sale el renglón", !sin.texto.includes("Referencia"));
+  const muchas = await hacerPdf({ ...plan(4, 1), referencias: Array.from({ length: 15 }, (_, i) => ({ nombre: `Referencia con nombre largo ${i + 1}`, url: `https://example.com/${i}` })) });
+  const m = await leer(muchas.pdf);
+  ok("15 referencias: bajan de renglón, ninguna fuera", m.fuera === 0 && m.texto.includes("largo15"));
 }
 // Pedro 2026-12-03: negrita en la acción, resaltado en el comentario, sello, props, vestuario y llamado.
 {

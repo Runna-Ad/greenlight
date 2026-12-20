@@ -1,5 +1,15 @@
 # Greenlight · by Rünna — Build Todo
 
+## 📝 2026-12-20 — Pedidos del equipo: F4 fechas · F5 avisos del cliente · C4 PDF · C5 negritas y resaltado
+Next Step: «Ship it» de Pedro para C4; sus respuestas de F4 (handover de Normal) y C5 (¿el cliente ve el resaltado?). Un grupo a la vez, cada uno con su rama, preview y «ship it».
+- [x] Tarjeta CMCOMPARISSON (A10, DiDi Card, 52df7c6f) movida en la base en vivo por orden de Pedro: Ideas Greenlit → Diseño «Greenlit for adaptations» (produccion_etapa=handover, diseno_etapa=adaptaciones). Sin plan de rodaje. NO se avisó por Slack a Diseño. Para regresarla: las dos etapas (y sus _at/_por) a null.
+- [x] C4 (rama `feat/pdf-referencia`, SIN migración): las «Referencias» de la tarea (ideas.trend, las mismas ligas con nombre de la pantalla) salen en el PDF debajo de la tarjeta, cada una como link. No incluye las referencias por plano: la pantalla del plan tampoco las enseña.
+- [ ] F4 (CON migración): `handover` se queda como UGC (renombrar el letrero), columna nueva `handover_inhouse`, columna nueva `revision_cliente` (fecha y hora, hora de México). La cuenta regresiva de cada tarea Real usa la suya según formato_code (UGC / IN-HOUSE). Portal: «Revisar antes del …» en la lista y en la tarea por revisar. Pendiente de Pedro: tareas Normal (STOCK/ILLUS) no son ni UGC ni in-house y 9 paquetes ya tienen handover en Normal.
+- [ ] F5 (CON migración): por cliente y por canal (correo, Slack): apagado / por tarea / por paquete completo. «Paquete listo» = la última tarea viva del paquete ya se le envió; si regresa con cambios, avisa otra vez cuando todas volvieron. Nace en «por tarea», como hoy (5 clientes de DiDi activos). Dónde: menú de su avatar en el portal. La campana no cambia.
+- [ ] C5 (sin migración prevista): `TextoMarcado` del plan con las dos marcas (`**` y `==`) en los campos de texto largos. Cuidar: el ancla de los cambios (offsets del texto limpio), que HÜE, ortografía, reglas de marca, conteo de segundos, diálogo del plan y sheet reciban el texto sin signos, y los PDF. Fuera: nombres, ligas, fechas. Pendiente de Pedro: si el cliente ve el resaltado.
+### Review C4 (2026-12-20)
+- npm test exit 0 (lib 1823, plan-pdf 49 con 5 nuevas, prisma 990, formatos 797, db 1496, import 98, sync 45; 0 fallas), tsc 0, eslint 0, next build 0. PDF de muestra visto: 3 referencias en un renglón, una hoja.
+
 ## 📝 2026-12-17 — Seis pedidos del equipo (F1 PM/Cuentas · F2 filtro Tipo de asset · F3 Notas Leads · C1 duración editable · C2 Pre-aprobados · C3 scroll del Control de Cambios)
 Next Step: Pedro pone a los PM reales en Admin › Equipo; el aviso de Diseño a Cuentas sigue en espera. Grupo 4 EN VIVO (main 83a66e8, 0129 + 0130; ROLLBACK dpl_Cjh4inSrUCZqukLc6Fpgo2LLLusj, antes cambiar de rol a los PM). Grupo 1 EN VIVO (main 9af6a26); grupo 2 EN VIVO (main f2a1019, 0125); grupo 3 EN VIVO (main 9dfebfa, 0126-0128).
 **Grupo 3 — C2 Pre-aprobados (rama `feat/pre-aprobados`, CON migraciones 0126 + 0127 + 0128):**

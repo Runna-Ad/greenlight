@@ -5,6 +5,7 @@ import { diferenciasPendientes, fotoTalento, leerPlan } from "@/lib/plan-rodaje-
 import { hacerPdf, type DatosPdf } from "@/lib/plan-rodaje-pdf";
 import { nombreCorto } from "@/lib/plan-rodaje";
 import { canales } from "@/lib/iconos";
+import { parseReferencias } from "@/lib/referencia";
 
 /**
  * El PDF del plan de rodaje (0105), como descarga. Misma puerta que el plan; y como la revisión de
@@ -46,12 +47,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const [ideaRes, locRes, talRes] = await Promise.all([
       db
         .from("ideas")
-        .select("naming_base, code, nota_guion, plataformas, duracion, marca_id, paquete_id")
+        .select("naming_base, code, nota_guion, trend, plataformas, duracion, marca_id, paquete_id")
         .eq("id", id)
         .maybeSingle<{
           naming_base: string | null;
           code: string | null;
           nota_guion: string | null;
+          trend: string | null;
           plataformas: string[] | null;
           duracion: string[] | null;
           marca_id: string | null;
@@ -93,6 +95,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       marca: marca?.data?.name ?? null,
       paquete: paquete?.data?.nombre ?? null,
       notaGuion: idea.nota_guion,
+      // Las mismas que enseña la pantalla del plan (BotonReferencia): sólo las ligas, con su nombre.
+      referencias: parseReferencias(idea.trend).flatMap((x) => (x.tipo === "ref" ? [{ nombre: x.label, url: x.url }] : [])),
       plataformas: canales(idea.plataformas ?? []).map((c) => c.label),
       duracion: (idea.duracion ?? []).join(" / "),
       locacion: locRes.data,

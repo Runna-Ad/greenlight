@@ -10,6 +10,8 @@ export type DatosPdf = {
   marca: string | null;
   paquete: string | null;
   notaGuion: string | null;
+  /** Las ligas de «Referencias» de la tarea, con el nombre que se ve en pantalla (C4). */
+  referencias: { nombre: string; url: string }[];
   plataformas: string[];
   duracion: string;
   locacion: { nombre: string; maps_url: string | null; direccion: string | null } | null;
@@ -135,6 +137,7 @@ function estilos(k: number) {
     marca: { width: pt(5), height: pt(5), backgroundColor: "#111827" },
     tarjeta: { borderWidth: 0.8, borderColor: "#e2b48f", borderRadius: 6, padding: pt(7), marginBottom: pt(5) },
     nombre: { fontFamily: "Helvetica-Bold", fontSize: pt(17), lineHeight: 1.15 },
+    referencias: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: pt(5) },
     nomen: { flexDirection: "row", justifyContent: "space-between", marginBottom: pt(5) },
     izq: { width: "73%", borderLeftWidth: 0.7, borderRightWidth: 0.7, borderColor: LINEA, paddingHorizontal: pt(7), paddingVertical: pt(4) },
     der: { width: "25%", marginLeft: "2%", borderLeftWidth: 0.7, borderRightWidth: 0.7, borderColor: LINEA, borderStyle: "dashed", paddingHorizontal: pt(6), paddingVertical: pt(4) },
@@ -215,6 +218,18 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
           <Text style={s.nombre}>{enColumna(d.naming, 40)}</Text>
           {d.notaGuion?.trim() ? <Text style={{ marginTop: 2 * k }}>{enColumna(d.notaGuion, 80)}</Text> : null}
         </View>
+
+        {/* Links de verdad, como el mapa: se ve el nombre y el clic abre la liga entera (C4). */}
+        {d.referencias.length ? (
+          <View style={s.referencias}>
+            <Text style={[s.rotulo, { marginBottom: 0, marginRight: 8 * k }]}>{d.referencias.length === 1 ? "Referencia" : "Referencias"}</Text>
+            {d.referencias.map((ref, i) => (
+              <Link key={i} src={ref.url} style={[s.link, { marginRight: 10 * k }]}>
+                {enColumna(ref.nombre, 60) || `Referencia ${i + 1}`}
+              </Link>
+            ))}
+          </View>
+        ) : null}
 
         <View style={s.nomen}>
           <Text style={{ fontSize: s.chico.fontSize * 0.8, color: GRIS, width: "80%" }}>{`Nomenclatura de Tomas: ${NOMENCLATURA}`}</Text>
