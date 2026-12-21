@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
+import { useRef, useState } from "react";
 import { Plus, Trash2, Minus, FileText, Type, AlignLeft } from "lucide-react";
 import { toast } from "sonner";
 import { useAutoguardado } from "./campo";
@@ -395,10 +396,13 @@ function CampoCopy({
   soloLectura?: boolean;
 }) {
   const g = useAutoguardado(valorInicial, (ant, nue) => guardarCampo(tabla, filaId, campo, ant, nue));
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const [enfocado, setEnfocado] = useState(false);
   return (
     <label className="block scroll-mt-24" data-campo-key={keyCampo(tabla, filaId, campo)}>
       <div className="mb-0.5 flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+        {enfocado && !soloLectura && <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="ml-auto" />}
         {/* Estado de autoguardado en una región viva (no hay botón de guardar). (reap 2026-08-26) */}
         <span role="status" aria-live="polite">
           {g.estado === "guardando" && <span className="text-[10px] text-muted-foreground">Guardando…</span>}
@@ -411,9 +415,12 @@ function CampoCopy({
         </span>
       </div>
       <Textarea
+        ref={taRef}
         value={g.valor}
         onChange={(e) => g.alEscribir(e.target.value)}
-        onBlur={g.alSalir}
+        onFocus={() => setEnfocado(true)}
+        onBlur={() => { setEnfocado(false); g.alSalir(); }}
+        onKeyDown={soloLectura ? undefined : (e) => atajoNegrita(e, g.alEscribir)}
         rows={rows}
         readOnly={soloLectura}
         placeholder={placeholder}

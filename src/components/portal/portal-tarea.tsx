@@ -1,5 +1,6 @@
 "use client";
 
+import { SinResaltado } from "@/components/ui/resaltado-visible";
 import { WorkspaceProvider, useWorkspace } from "@/components/tarea/workspace-provider";
 import { LegalLectura } from "@/components/tarea/legal-lectura";
 import { HeroTarea } from "@/components/tarea/hero-tarea";
@@ -37,6 +38,8 @@ export function PortalTarea({
   colorCliente?: string;
 }) {
   return (
+    // Segunda capa (C5): aunque un texto llegara con `==`, el portal nunca pinta el resaltado.
+    <SinResaltado>
     <WorkspaceProvider
       key={t.ideaId}
       planosIniciales={t.planos}
@@ -78,6 +81,7 @@ export function PortalTarea({
       <CuerpoTarea t={t} colorCliente={colorCliente} />
       </CorreccionesClienteProvider>
     </WorkspaceProvider>
+    </SinResaltado>
   );
 }
 

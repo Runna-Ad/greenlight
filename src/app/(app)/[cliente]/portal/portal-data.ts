@@ -16,6 +16,11 @@ import { esClienteDidi, varianteDeTarea } from "@/lib/formulario-cliente-db";
 import { novedadDe } from "@/lib/archivo-novedad";
 import { fechaDelBrief, paqueteParaCliente, entregaDePaquete, conteoPaquete, piezasDeFila, ddmm, type PaquetePortal } from "@/lib/paquetes";
 import { idDeUnidad } from "@/lib/portal-paquetes";
+import { sinResaltado } from "@/lib/negrita";
+
+// El resaltado `==…==` es sólo del equipo (C5): el texto sale al portal ya sin él (la negrita sí va).
+const paraCliente = <T extends Record<string, unknown>>(fila: T): T =>
+  Object.fromEntries(Object.entries(fila).map(([k, v]) => [k, typeof v === "string" ? sinResaltado(v) : v])) as T;
 
 // El portal muestra SÓLO lo que ya se envió al cliente: published_at != null (el
 // mismo criterio que Entregas). Su estado ACTUAL puede ser published (en su
@@ -631,8 +636,8 @@ export async function cargarTareaPortal(
 
   // Un error de lectura no puede verse como "sin contenido" en el portal del cliente.
   if (planosRes.error) throw new Error(`planos: ${planosRes.error.message}`);
-  const planos = (planosRes.data ?? []) as PlanoVista[];
-  const estatico = (estaticoRes.data ?? null) as EstaticoVista | null;
+  const planos = ((planosRes.data ?? []) as PlanoVista[]).map(paraCliente);
+  const estatico = estaticoRes.data ? paraCliente(estaticoRes.data as EstaticoVista) : null;
   const plantilla = plantillaPara(idea.tipo_asset);
   const esEstatico = plantilla === "estatico";
 
@@ -657,10 +662,10 @@ export async function cargarTareaPortal(
       const porTema = new Map<string, TemaRow["copies"]>();
       for (const c of copiesRaw ?? []) {
         (porTema.get(c.tema_id) ?? porTema.set(c.tema_id, []).get(c.tema_id)!).push({
-          id: c.id, headline: c.headline, descripcion: c.descripcion, orden: c.orden,
+          id: c.id, headline: c.headline && sinResaltado(c.headline), descripcion: c.descripcion && sinResaltado(c.descripcion), orden: c.orden,
         });
       }
-      temas = filasTema.map((t) => ({ id: t.id, tema: t.tema, cuota: t.cuota, orden: t.orden, copies: porTema.get(t.id) ?? [] }));
+      temas = filasTema.map((t) => ({ id: t.id, tema: t.tema && sinResaltado(t.tema), cuota: t.cuota, orden: t.orden, copies: porTema.get(t.id) ?? [] }));
     }
   }
   // Referencias visuales, firmadas por render (bucket privado). El cliente ve la
@@ -677,7 +682,7 @@ export async function cargarTareaPortal(
     .eq("idea_id", idea.id)
     .limit(1)
     .maybeSingle<{ snippets: { body: string | null } | null }>();
-  const legal = legalSnip?.snippets?.body?.trim() || idea.legales_libres?.trim() || null;
+  const legal = sinResaltado(legalSnip?.snippets?.body?.trim() || idea.legales_libres?.trim() || "") || null;
 
   // Los nombres de quienes pusieron cambios a nombre del cliente (0130), sólo si mira el equipo.
   const nombreDe = new Map<string, string>();
@@ -763,10 +768,10 @@ export async function cargarTareaPortal(
     marcaName: marca?.name ?? null,
     marcaLogo: marca?.logo_url ?? null,
     briefLabel: briefLabel(brief),
-    notaGuion: idea.nota_guion,
+    notaGuion: idea.nota_guion && sinResaltado(idea.nota_guion),
     entregaUrl: idea.entrega_url,
-    concepto: idea.concepto,
-    trend: idea.trend,
+    concepto: idea.concepto && sinResaltado(idea.concepto),
+    trend: idea.trend && sinResaltado(idea.trend),
     plataformas: idea.plataformas ?? [],
     tamanos: idea.tamanos ?? [],
     duracion: idea.duracion ?? [],

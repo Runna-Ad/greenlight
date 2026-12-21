@@ -1790,7 +1790,7 @@ console.log("\n▶ Negrita (render helper)");
      desmarcarNegrita("a **b** c **d**").negritas.map((r) => r.start).join(","), "2,6");
   ok("desmarcarNegrita: el * suelto no crea rango", desmarcarNegrita("6% CASHBACK*").negritas.length === 0);
   eq("desmarcarNegrita: sin negrita → texto igual, cero rangos",
-     JSON.stringify(desmarcarNegrita("hola")), JSON.stringify({ texto: "hola", negritas: [] }));
+     JSON.stringify(desmarcarNegrita("hola")), JSON.stringify({ texto: "hola", negritas: [], resaltados: [] }));
 }
 
 // ── Atribución de autor (quién escribió la sección corregida) ──
@@ -3719,6 +3719,36 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   eq("vencido la primera vez: se dice", F.limiteVisible(L, false, "2026-12-19T10:00"), L);
   eq("vencido pero regresó con sus cambios: no se dice", F.limiteVisible(L, true, "2026-12-19T10:00"), null);
   eq("regresó con cambios y sigue a tiempo: se dice", F.limiteVisible(L, true, "2026-12-17T10:00"), L);
+}
+
+console.log("\n▶ Negrita y resaltado (lib/negrita, C5)");
+{
+  const N = await import("../src/lib/negrita.ts");
+  const d = N.desmarcarNegrita("Hola **==DiDi==** y ==tasa **0%**== fin");
+  eq("las dos marcas salen del texto", d.texto, "Hola DiDi y tasa 0% fin");
+  eq("…con sus rangos de negrita", JSON.stringify(d.negritas), JSON.stringify([{ start: 5, end: 9 }, { start: 17, end: 19 }]));
+  eq("…y de resaltado", JSON.stringify(d.resaltados), JSON.stringify([{ start: 5, end: 9 }, { start: 12, end: 19 }]));
+  eq("un `=` o `*` suelto se queda", N.sinNegrita("a == b, 3*2 = 6, CASHBACK*"), "a == b, 3*2 = 6, CASHBACK*");
+  eq("una marca no cruza renglones", N.sinNegrita("==uno\ndos=="), "==uno\ndos==");
+  eq("sinNegrita quita las dos (la IA ve el copy limpio)", N.sinNegrita("**Pide** tu ==tarjeta=="), "Pide tu tarjeta");
+  eq("el cliente: negrita sí, resaltado no", N.sinResaltado("**==Pide==** tu ==tarjeta== **hoy**"), "**Pide** tu tarjeta **hoy**");
+  eq("sin resaltado el texto no cambia", N.sinResaltado("**a** b"), "**a** b");
+  eq("runs con las dos marcas", JSON.stringify(N.partirNegrita("a **b ==c== d** e").map((r) => [r.texto, r.fuerte, !!r.resaltado])),
+    JSON.stringify([["a ", false, false], ["b ", true, false], ["c", true, true], [" d", true, false], [" e", false, false]]));
+  const alt = (v, a, b, s) => JSON.stringify(N.alternarSigno(v, a, b, s));
+  eq("botón: marca lo elegido", alt("hola mundo", 5, 10, "=="), JSON.stringify({ valor: "hola ==mundo==", inicio: 5, fin: 14 }));
+  eq("botón: sin los espacios de la orilla", alt("hola mundo ", 4, 11, "**"), JSON.stringify({ valor: "hola **mundo** ", inicio: 5, fin: 14 }));
+  eq("botón: elegido por dentro se quita", alt("hola ==mundo==", 7, 12, "=="), JSON.stringify({ valor: "hola mundo", inicio: 5, fin: 10 }));
+  eq("botón: elegido con sus signos se quita", alt("hola **mundo**", 5, 14, "**"), JSON.stringify({ valor: "hola mundo", inicio: 5, fin: 10 }));
+  eq("botón: varios renglones, un par por renglón", N.alternarSigno("uno\n\ndos", 0, 8, "==")?.valor, "==uno==\n\n==dos==");
+  eq("botón: nada elegido no hace nada", N.alternarSigno("hola", 2, 2, "**"), null);
+  eq("botón: negrita dentro de un resaltado", N.sinResaltado(N.alternarSigno("==hola mundo==", 2, 6, "**").valor), "**hola** mundo");
+  const { diffGuion } = await import("../src/lib/hue-diff.ts");
+  const p0 = { orden: 1, titulo: "P", accion: "Corre", copy_in: "Pide hoy", cta: null, sfx: null, gfx: null, edicion: null, dialogo: null };
+  eq("resaltar no cuenta como edición para H.Ü.E", diffGuion([p0], [{ ...p0, copy_in: "==Pide== hoy" }]).cambios.length, 0);
+  const { soloHablado, palabrasHabladas } = await import("../src/lib/plantilla.ts");
+  eq("el resaltado no cambia el conteo de palabras", palabrasHabladas("Pídelo ==ya== en **DiDi**"), palabrasHabladas("Pídelo ya en DiDi"));
+  void soloHablado;
 }
 
 console.log("\n▶ Mis avisos del cliente (lib/avisos-modo, F5)");

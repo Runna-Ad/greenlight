@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 import { Textarea } from "@/components/ui/textarea";
 import type { DatosPlan, Locacion, TalentoPlan } from "@/lib/plan-rodaje-data";
 import { MAX_DIRECCION, MAX_TALENTOS, type PlanEditable } from "@/lib/plan-rodaje";
@@ -29,6 +30,7 @@ const accion = "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text
 /** La parte de arriba del plan (maqueta): locación, fecha y llamado, talentos, ratio y la caja de props y vestuario. */
 export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; datos: DatosPlan; doc: PlanEditable; cambiar: Cambiar }) {
   const notasId = useId();
+  const notasRef = useRef<HTMLTextAreaElement>(null);
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:divide-x xl:divide-border">
@@ -66,13 +68,18 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
         </fieldset>
         {/* Crece con el espacio que sobre y no se encoge: siempre al menos 22rem. */}
         <div className="min-w-0 xl:flex-[1_0_22rem]">
-          <label htmlFor={notasId} className={titulo}>
-            Props y Vestuario
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={notasId} className={titulo}>
+              Props y Vestuario
+            </label>
+            <BotonesMarca taRef={notasRef} onCambiar={(notas) => cambiar({ notas })} />
+          </div>
           <Textarea
+            ref={notasRef}
             id={notasId}
             value={doc.notas}
             maxLength={4000}
+            onKeyDown={(e) => atajoNegrita(e, (notas) => cambiar({ notas }))}
             onChange={(e) => cambiar({ notas: e.target.value })}
             placeholder="Objetos que hay que llevar y ropa de cada talento"
             className="mt-1 min-h-20 text-xs"

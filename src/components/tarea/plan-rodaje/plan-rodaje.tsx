@@ -16,6 +16,7 @@ import { useWorkspaceView } from "../workspace-provider";
 import { CabeceraPlan } from "./cabecera-plan";
 import { RevisionDialogos } from "./revision-dialogos";
 import { TextoMarcado, type TextoMarcadoRef } from "./texto-marcado";
+import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 
 type Props = {
   ideaId: string;
@@ -625,20 +626,28 @@ function Texto({
   className: string;
 }) {
   const base = "col-start-1 row-start-1 w-full whitespace-pre-wrap break-words rounded px-1.5 py-1 [line-height:inherit]";
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const [enfocado, setEnfocado] = useState(false);
   return (
-    <div className={cn("grid leading-relaxed", className)}>
+    <div className={cn("relative grid leading-relaxed", className)}>
       <div aria-hidden className={cn(base, "invisible")}>
         {valor || placeholder}{" "}
       </div>
       <textarea
+        ref={taRef}
         aria-label={etiqueta}
         value={valor}
         maxLength={max}
         rows={1}
         placeholder={placeholder}
         onChange={(e) => alCambiar(e.target.value)}
+        onFocus={() => setEnfocado(true)}
+        onBlur={() => setEnfocado(false)}
+        onKeyDown={(e) => atajoNegrita(e, alCambiar)}
         className={cn(base, "resize-none overflow-hidden bg-transparent text-inherit outline-none [font:inherit] [text-align:inherit] [text-transform:inherit] placeholder:font-normal placeholder:text-muted-foreground hover:bg-secondary/40 focus-visible:bg-secondary/40 focus-visible:ring-1 focus-visible:ring-ring")}
       />
+      {/* Negrita y resaltado (C5): se ven los signos al escribir; el PDF los pinta. */}
+      {enfocado && <BotonesMarca taRef={taRef} onCambiar={alCambiar} className="absolute right-0 top-full z-30 mt-1 normal-case" />}
     </div>
   );
 }

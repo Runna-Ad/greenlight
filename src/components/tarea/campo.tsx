@@ -22,6 +22,7 @@ import {
   type EstadoCorreccion,
 } from "@/lib/correcciones";
 import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
+import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 
 const ANILLO: Record<EstadoCorreccion, string> = {
   open: "0 0 0 3px color-mix(in srgb, var(--status-corrections) 16%, transparent)",
@@ -294,6 +295,7 @@ export const Campo = memo(function Campo({
   }, [fijado]);
 
   const puedeSeleccionar = !!ctx?.esRevisor && !soloLectura;
+  const conMarcas = !soloLectura && campo !== "titulo";
   const capturarSeleccion = () => {
     const ta = taRef.current;
     if (!ta || !puedeSeleccionar) return;
@@ -420,6 +422,7 @@ export const Campo = memo(function Campo({
           onChange={(e) => g.alEscribir(e.target.value)}
           onFocus={() => setEditando(true)}
           onBlur={() => { setEditando(false); g.alSalir(); }}
+          onKeyDown={conMarcas ? (e) => atajoNegrita(e, g.alEscribir) : undefined}
           onScroll={hayResaltado ? sincronizarScroll : undefined}
           onSelect={puedeSeleccionar ? capturarSeleccion : undefined}
           onMouseUp={puedeSeleccionar ? capturarSeleccion : undefined}
@@ -433,6 +436,11 @@ export const Campo = memo(function Campo({
           }
           className={taClass}
         />
+
+        {/* Negrita y resaltado (C5): sólo mientras se escribe; el título del plano no lleva marcas. */}
+        {conMarcas && editando && (
+          <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="absolute right-0 top-full z-30 mt-1" />
+        )}
 
         {/* Al resaltar texto (sólo revisor): "Pedir cambio aquí" anclado a la frase.
             Flota ARRIBA del campo (bottom-full), alineado a la derecha, para NO

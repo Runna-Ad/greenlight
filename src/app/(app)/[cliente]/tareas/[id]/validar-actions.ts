@@ -218,8 +218,8 @@ export async function validarCambios(
     "arreglo exacto. Si no está o quedó a medias, propón cómo lograrlo.\n" +
     "- aplicar → el TEXTO COMPLETO Y FINAL que debería tener el campo con tu sugerencia YA aplicada " +
     "(todo el campo, no sólo la frase; edición MÍNIMA sobre el texto actual, conservando lo demás tal " +
-    "cual). Si el texto trae **negrita** en markdown, CONSÉRVALA EXACTA en aplicar (los mismos `**`, sin " +
-    "quitarlos ni agregarlos). Debe quedar listo para reemplazar el campo de un clic. Deja aplicar='' " +
+    "cual). Si el texto trae **negrita** en markdown o ==resaltado==, CONSÉRVALOS EXACTOS en aplicar (los " +
+    "mismos `**` y `==`, sin quitarlos ni agregarlos). Debe quedar listo para reemplazar el campo de un clic. Deja aplicar='' " +
     "(vacío) SÓLO si no hay un texto concreto que aplicar (petición ambigua, o ya está perfecto y sólo " +
     "hay que confirmarlo).\n\n" +
     "CÓMO LEER LA PETICIÓN (aquí se falla más):\n" +

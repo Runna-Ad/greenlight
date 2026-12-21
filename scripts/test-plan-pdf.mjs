@@ -14,10 +14,11 @@ const js = ts
   .transpileModule(readFileSync(join(ROOT, "src/lib/plan-rodaje-pdf.tsx"), "utf8"), {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   })
-  .outputText.replace(/"\.\/plan-rodaje\.ts"/g, JSON.stringify(pathToFileURL(join(ROOT, "src/lib/plan-rodaje.ts")).href));
+  .outputText.replace(/"\.\/plan-rodaje\.ts"/g, JSON.stringify(pathToFileURL(join(ROOT, "src/lib/plan-rodaje.ts")).href))
+  .replace(/"\.\/negrita\.ts"/g, JSON.stringify(pathToFileURL(join(ROOT, "src/lib/negrita.ts")).href));
 const archivo = join(CACHE, "plan-rodaje-pdf.mjs");
 writeFileSync(archivo, js);
-const { hacerPdf, textoPdf, tramosEnColumna } = await import(pathToFileURL(archivo).href);
+const { hacerPdf, textoPdf, tramosEnColumna, marcadoEnColumna } = await import(pathToFileURL(archivo).href);
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = "") => {
@@ -165,6 +166,18 @@ for (const url of ["https://maps.app.goo.gl/AbCdEfGh123456789", largo]) {
   ok("llamado con inicio y fin", texto.includes("Llamado:11:00ama3:00pm"));
   const limpio = await leer((await hacerPdf({ ...marcado, enProgreso: false, horaFin: null })).pdf);
   ok("aprobada: sin sello y con su llamado", !limpio.texto.includes("GUIONENPROGRESO") && limpio.texto.includes("Llamado:11:00am"));
+}
+// C5 (2026-12-21): negrita y resaltado en cualquier texto del plan.
+{
+  const mc = (x, n) => marcadoEnColumna(x, n).map((t) => `${t.negrita ? "N" : ""}${t.resaltado ? "R" : ""}:${t.texto}`).join("|");
+  ok("las dos marcas a la vez", mc("Ojo **==ya==** y ==tú==", 45) === ":Ojo |NR:ya|: y |R:tú", mc("Ojo **==ya==** y ==tú==", 45));
+  ok("la palabra larga se parte igual con marcas", mc("ab**cdefgh**ij", 4) === ":ab|N:cd\nefgh|:\nij", mc("ab**cdefgh**ij", 4));
+  const ambos = { ...base, notaGuion: "Nota ==NOTAz==", notas: "**PROPz** y ==VESTz==", bloques: [{ titulo: "**Plano** ==uno==", accion: "Entra ==RESz== **NEGz**", dialogo: "(Actor) **DIAz** ==LOGz==", comentario: "**COMz** ==ENTz==" }] };
+  const r = await hacerPdf(ambos);
+  const { texto, fuera } = await leer(r.pdf);
+  if (salida) writeFileSync(join(salida, "plan-dos-marcas.pdf"), r.pdf);
+  ok("dos marcas: una hoja, nada fuera, palabras sí y signos no", r.paginas === 1 && fuera === 0 &&
+    ["NOTAz", "PROPz", "VESTz", "RESz", "NEGz", "DIAz", "LOGz", "COMz", "ENTz", "PLANOUNO"].every((w) => texto.includes(w)) && !texto.includes("**") && !texto.includes("=="), texto.slice(0, 400));
 }
 ok("el español queda igual", textoPdf("¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*") === "¿Qué? ¡Sí! ñ á ü «cita» “comillas” — $1,234 m.n. PRUEBA*");
 ok("lo que la letra no puede escribir no sale raro", textoPdf("a → b 🎬 ok") === "a -> b  ok");

@@ -1,11 +1,12 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { NotebookPen } from "lucide-react";
 
 import { guardarNotasLeads } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { MAX_NOTAS_LEADS } from "@/lib/campos";
-import { Linkify } from "@/components/ui/linkify";
+import { TextoRico } from "@/components/ui/linkify";
+import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 import { Indicador, PanelConflicto, useAutoguardado } from "./campo";
 
 /**
@@ -43,7 +44,7 @@ export function NotasLeads({
         {puedeEditar ? (
           <Editor ideaId={ideaId} valorInicial={valorInicial} />
         ) : (
-          <Linkify className="block text-sm leading-relaxed text-foreground">{valorInicial}</Linkify>
+          <TextoRico className="block text-sm leading-relaxed text-foreground">{valorInicial}</TextoRico>
         )}
       </div>
     </section>
@@ -53,9 +54,12 @@ export function NotasLeads({
 function Editor({ ideaId, valorInicial }: { ideaId: string; valorInicial: string | null }) {
   const ayudaId = useId();
   const g = useAutoguardado(valorInicial, (anterior, nuevo) => guardarNotasLeads(ideaId, anterior, nuevo));
+  const taRef = useRef<HTMLTextAreaElement>(null);
   return (
     <>
       <textarea
+        ref={taRef}
+        onKeyDown={(e) => atajoNegrita(e, g.alEscribir)}
         value={g.valor}
         rows={4}
         maxLength={MAX_NOTAS_LEADS}
@@ -67,6 +71,7 @@ function Editor({ ideaId, valorInicial }: { ideaId: string; valorInicial: string
         className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring"
       />
       <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+        <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} />
         <span id={ayudaId}>Las ve todo el equipo de esta tarea. El cliente no.</span>
         <span className="ml-auto">
           <Indicador estado={g.estado} />

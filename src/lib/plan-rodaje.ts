@@ -1,7 +1,7 @@
 // Plan de Rodaje (0105) — reglas puras: copiar el guion, limpiar lo que manda el navegador,
 // comparar los diálogos contra lo aprobado y aplicar lo que la persona decide. Sin
 // `server-only`: las usan el editor, las acciones, el PDF y test-lib.
-import { desmarcarNegrita } from "./negrita.ts";
+import { desmarcarNegrita, sinResaltado } from "./negrita.ts";
 import { encabezadoPlano } from "./plantilla.ts";
 import type { ClienteCuentas, Talento } from "./talentos.ts";
 
@@ -122,8 +122,9 @@ const bloqueDe = (p: PlanoAprobado, numero: number, id: string): Bloque => ({
   id,
   origen: p.id,
   titulo: encabezadoPlano(p.titulo, numero),
-  // La acción conserva las negritas del guion (`**así**`); el diálogo no lleva marcas.
-  accion: (p.accion ?? "").trim(),
+  // La acción conserva las negritas del guion (`**así**`); su caja del plan no pinta el
+  // resaltado de Creativo (C5), así que ése no se copia. El diálogo no lleva marcas.
+  accion: sinResaltado(p.accion ?? "").trim(),
   dialogo: plano(p.dialogo),
   comentario: "",
 });

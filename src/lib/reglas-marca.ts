@@ -12,7 +12,8 @@ export type MarcaSlug = "card" | "prestamos";
 export type CampoRevisar = { label: string; campo: string; texto: string };
 export type AvisoMarca = { campoLabel: string; problema: string };
 
-const sinNegrita = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "$1");
+// Sin `**` ni `==` (C5): el mismo limpiador que la ortografía y el validador.
+import { sinNegrita } from "./negrita.ts";
 const unicos = (xs: string[]) => [...new Set(xs.map((x) => x.trim()))];
 const lista = (xs: string[]) => unicos(xs).map((x) => `"${x}"`).join(", ");
 

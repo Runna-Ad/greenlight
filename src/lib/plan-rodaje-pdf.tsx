@@ -1,6 +1,7 @@
 import { Document, Font, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { getDocumentProxy } from "unpdf";
 import { NOMENCLATURA, leerMarcas, tramosDe, type Bloque, type Tramo } from "./plan-rodaje.ts";
+import { partirNegrita } from "./negrita.ts";
 
 // El plan de rodaje en PDF tamaño carta (0105). Se imprime: primero intenta una hoja (P13),
 // achicando la letra hasta donde todavía se lee; si no hay forma, dos.
@@ -90,6 +91,30 @@ export function tramosEnColumna(s: string | null | undefined, n: number, marca: 
   );
 }
 
+/** Un tramo con sus dos marcas (C5): negrita (`**`) y resaltado (`==`). */
+export type TramoMarcado = { texto: string; negrita: boolean; resaltado: boolean };
+
+/**
+ * Como `tramosEnColumna`, con las DOS marcas a la vez (C5: cualquier texto del plan puede llevar
+ * negrita y resaltado). Devuelve los tramos sin signos, con la palabra larga partida a `n` letras.
+ */
+export function marcadoEnColumna(s: string | null | undefined, n: number): TramoMarcado[] {
+  const runs = partirNegrita(s ?? "").map((r) => ({ ...r, texto: textoPdf(r.texto) })).filter((r) => r.texto);
+  let corrida = 0;
+  const out: TramoMarcado[] = [];
+  for (const r of runs) {
+    let t = "";
+    for (const c of r.texto) {
+      if (/\s/.test(c)) corrida = 0;
+      else if (corrida === n) { t += "\n"; corrida = 0; }
+      if (!/\s/.test(c)) corrida++;
+      t += c;
+    }
+    out.push({ texto: t, negrita: r.fuerte, resaltado: !!r.resaltado });
+  }
+  return out;
+}
+
 /** Cuántos renglones ocupa, de más y no de menos, en una columna de `n` letras. */
 const renglones = (s: string, n: number): number => (s.trim() ? s.trim().split("\n").reduce((t, l) => t + Math.max(1, Math.ceil(l.length / n)), 0) : 0);
 
@@ -105,6 +130,23 @@ const notasLargas = (s: string): boolean => renglones(s, 26) > 30;
 
 /** «12:30 am» con un espacio que no se parte (U+00A0, que Helvetica sí escribe). */
 const junta = (hora: string): string => hora.replace(/ /g, " ");
+
+/** Un texto del plan con negrita y resaltado ya pintados (C5). */
+function Marcado({ texto, n, mayusculas = false }: { texto: string | null | undefined; n: number; mayusculas?: boolean }) {
+  return (
+    <>
+      {marcadoEnColumna(mayusculas ? (texto ?? "").toUpperCase() : texto, n).map((t, j) =>
+        t.negrita || t.resaltado ? (
+          <Text key={j} style={{ ...(t.negrita ? { fontFamily: "Helvetica-Bold" } : {}), ...(t.resaltado ? { backgroundColor: FOSFO } : {}) }}>
+            {t.texto}
+          </Text>
+        ) : (
+          t.texto
+        ),
+      )}
+    </>
+  );
+}
 
 const ROJO = "#c5221f";
 /** Verde fosfo del resaltado (Pedro, 2026-12-03). */
@@ -209,14 +251,14 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
           </View>
           <View style={s.colProps}>
             <Text style={s.rotulo}>Props y Vestuario</Text>
-            <Text style={s.comentario}>{largas ? "Ver abajo" : enColumna(d.notas, 24)}</Text>
+            <Text style={s.comentario}>{largas ? "Ver abajo" : <Marcado texto={d.notas} n={24} />}</Text>
           </View>
         </View>
-        {largas ? <Text style={[s.comentario, { marginBottom: 6 * k }]}>{enColumna(d.notas, 90)}</Text> : null}
+        {largas ? <Text style={[s.comentario, { marginBottom: 6 * k }]}><Marcado texto={d.notas} n={90} /></Text> : null}
         <View style={s.tarjeta}>
           <Text style={s.chico}>{enColumna([d.marca, d.paquete].filter(Boolean).join("  ·  "), 90)}</Text>
           <Text style={s.nombre}>{enColumna(d.naming, 40)}</Text>
-          {d.notaGuion?.trim() ? <Text style={{ marginTop: 2 * k }}>{enColumna(d.notaGuion, 80)}</Text> : null}
+          {d.notaGuion?.trim() ? <Text style={{ marginTop: 2 * k }}><Marcado texto={d.notaGuion} n={80} /></Text> : null}
         </View>
 
         {/* Links de verdad, como el mapa: se ve el nombre y el clic abre la liga entera (C4). */}
@@ -245,33 +287,17 @@ function Plan({ d, k }: { d: DatosPdf; k: number }) {
         {d.bloques.map((b, i) => (
           <View key={i} style={s.fila} wrap={esAlto(b)}>
             <View style={s.izq}>
-              <Text style={s.titulo}>{enColumna((b.titulo.trim() || `Plano ${i + 1}`).toUpperCase(), 45)}</Text>
+              <Text style={s.titulo}><Marcado texto={b.titulo.trim() || `Plano ${i + 1}`} n={45} mayusculas /></Text>
               {b.accion.trim() ? (
                 <Text style={{ marginTop: 2 * k }}>
-                  {tramosEnColumna(b.accion.trim(), 45, "negrita").map((t, j) =>
-                    t.on ? (
-                      <Text key={j} style={{ fontFamily: "Helvetica-Bold" }}>
-                        {t.texto}
-                      </Text>
-                    ) : (
-                      t.texto
-                    ),
-                  )}
+                  <Marcado texto={b.accion.trim()} n={45} />
                 </Text>
               ) : null}
-              {b.dialogo.trim() ? <Text style={s.dialogo}>{enColumna(b.dialogo.trim(), 45)}</Text> : null}
+              {b.dialogo.trim() ? <Text style={s.dialogo}><Marcado texto={b.dialogo.trim()} n={45} /></Text> : null}
             </View>
             <View style={s.der}>
               <Text style={s.comentario}>
-                {tramosEnColumna(b.comentario.trim(), 20, "resaltado").map((t, j) =>
-                  t.on ? (
-                    <Text key={j} style={{ backgroundColor: FOSFO }}>
-                      {t.texto}
-                    </Text>
-                  ) : (
-                    t.texto
-                  ),
-                )}
+                <Marcado texto={b.comentario.trim()} n={20} />
               </Text>
             </View>
           </View>

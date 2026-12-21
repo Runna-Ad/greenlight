@@ -3,6 +3,7 @@ import { supabaseAdmin, hasSupabase } from "@/lib/supabase-admin";
 import { resolverMes } from "@/app/(app)/performance/data";
 import { diffGuion, esEdicionUtil, type DiffGuion } from "@/lib/hue-diff";
 import type { PlanoParsed } from "@/lib/guion";
+import { sinResaltado } from "@/lib/negrita";
 
 /**
  * Loaders de datos del H.Ü.E HUB (server-only, sin gate — el gate lo pone hue-actions).
@@ -216,10 +217,11 @@ export async function cargarWinners(): Promise<Winner[]> {
   for (const p of (planos ?? []) as (WinnerPlano & { idea_id: string })[]) {
     (planosByIdea.get(p.idea_id) ?? planosByIdea.set(p.idea_id, []).get(p.idea_id)!).push({
       orden: p.orden,
-      accion: p.accion,
-      copy_in: p.copy_in,
-      cta: p.cta,
-      dialogo: p.dialogo,
+      // El resaltado `==` es una nota del equipo, no copy: los ejemplos de H.Ü.E van sin él (C5).
+      accion: p.accion && sinResaltado(p.accion),
+      copy_in: p.copy_in && sinResaltado(p.copy_in),
+      cta: p.cta && sinResaltado(p.cta),
+      dialogo: p.dialogo && sinResaltado(p.dialogo),
     });
   }
 

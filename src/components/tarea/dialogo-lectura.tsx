@@ -1,5 +1,8 @@
+"use client";
+
 import { type ReactNode } from "react";
 import { desmarcarNegrita, unirRangos, type RangoNegrita } from "@/lib/negrita";
+import { CLASE_RESALTADO, useResaltadoVisible } from "@/components/ui/resaltado-visible";
 import { rangosLocutor } from "@/lib/dialogo";
 
 /**
@@ -12,23 +15,30 @@ import { rangosLocutor } from "@/lib/dialogo";
  * modo interactivo (campo-lectura) y la vista de sólo-lectura (DialogoLectura) la
  * comparten, así el diálogo se ve idéntico en las dos rutas.
  */
-export function pintarNegrita(limpio: string, negritas: RangoNegrita[], a: number, b: number): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  let i = a;
-  let k = 0;
-  for (const r of negritas) {
+export function pintarNegrita(
+  limpio: string,
+  negritas: RangoNegrita[],
+  a: number,
+  b: number,
+  /** Resaltado del equipo (C5), en el mismo espacio. Vacío o `[]` = no se pinta. */
+  resaltados: RangoNegrita[] = [],
+): ReactNode[] {
+  const cortes = new Set<number>([a, b]);
+  for (const r of [...negritas, ...resaltados]) {
     if (r.end <= a || r.start >= b) continue; // sin traslape con este segmento
-    const bs = Math.max(r.start, a);
-    const be = Math.min(r.end, b);
-    if (bs > i) nodes.push(<span key={k++}>{limpio.slice(i, bs)}</span>);
-    nodes.push(
-      <strong key={k++} className="font-semibold">
-        {limpio.slice(bs, be)}
-      </strong>,
-    );
-    i = be;
+    cortes.add(Math.max(r.start, a));
+    cortes.add(Math.min(r.end, b));
   }
-  if (i < b) nodes.push(<span key={k++}>{limpio.slice(i, b)}</span>);
+  const orden = [...cortes].sort((x, y) => x - y);
+  const dentro = (rs: RangoNegrita[], i: number) => rs.some((r) => r.start <= i && i < r.end);
+  const nodes: ReactNode[] = [];
+  for (let k = 0; k + 1 < orden.length; k++) {
+    const [s, e] = [orden[k], orden[k + 1]];
+    if (e <= s) continue;
+    const t = limpio.slice(s, e);
+    const n = dentro(negritas, s) ? <strong className="font-semibold">{t}</strong> : t;
+    nodes.push(dentro(resaltados, s) ? <mark key={k} className={CLASE_RESALTADO}>{n}</mark> : <span key={k}>{n}</span>);
+  }
   return nodes;
 }
 
@@ -44,12 +54,13 @@ export function pintarNegrita(limpio: string, negritas: RangoNegrita[], a: numbe
  * anclaje. Devuelve null si no hay diálogo.
  */
 export function DialogoLectura({ texto }: { texto: string | null }) {
-  const { texto: limpio, negritas } = desmarcarNegrita(texto ?? "");
+  const resaltar = useResaltadoVisible();
+  const { texto: limpio, negritas, resaltados } = desmarcarNegrita(texto ?? "");
   if (!limpio.trim()) return null;
   const negritasVista = unirRangos(negritas, rangosLocutor(limpio));
   return (
     <div className="whitespace-pre-wrap px-1.5 py-1 text-[13px] leading-relaxed text-foreground">
-      {pintarNegrita(limpio, negritasVista, 0, limpio.length)}
+      {pintarNegrita(limpio, negritasVista, 0, limpio.length, resaltar ? resaltados : [])}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/react
 import { desmarcarNegrita, unirRangos } from "@/lib/negrita";
 import { rangosLocutor } from "@/lib/dialogo";
 import { pintarNegrita } from "./dialogo-lectura";
+import { useResaltadoVisible } from "@/components/ui/resaltado-visible";
 import { useCorrecciones } from "./correcciones/contexto";
 import { SelectorTipoCambio, TagTipoCambio, BadgeCliente } from "./selector-tipo-cambio";
 import { VeredictoChip } from "./veredicto-chip";
@@ -94,7 +95,10 @@ export function CampoLectura({
   // nunca parte un par `**` (no hay marcadores que partir) — el cliente ve negrita
   // real Y el resaltado limpio, y la cita/offset guardada vive en el mismo espacio
   // que el texto que se ve y se selecciona.
-  const { texto: limpio, negritas } = desmarcarNegrita(valor);
+  // Resaltado del equipo (C5): mismo espacio limpio; el portal nunca lo recibe.
+  const { texto: limpio, negritas, resaltados: marcados } = desmarcarNegrita(valor);
+  const resaltadoVisible = useResaltadoVisible();
+  const marcadosVista = resaltadoVisible ? marcados : [];
   // El LOCUTOR del diálogo ("(Actriz 1)") también va en negrita en lectura — igual que
   // la vista bonita (DialogoContenido) — pero SIN reformatear el texto, para no romper
   // los offsets ni la cita de las correcciones. Se suma a la negrita de marca POR RANGO.
@@ -409,10 +413,10 @@ export function CampoLectura({
               style={{ background: MARCA[sg.corr.estado], borderRadius: "2px" }}
               className="cursor-help text-foreground"
             >
-              {pintarNegrita(limpio, negritasVista, sg.start, sg.end)}
+              {pintarNegrita(limpio, negritasVista, sg.start, sg.end, marcadosVista)}
             </mark>
           ) : (
-            <span key={i}>{pintarNegrita(limpio, negritasVista, sg.start, sg.end)}</span>
+            <span key={i}>{pintarNegrita(limpio, negritasVista, sg.start, sg.end, marcadosVista)}</span>
           ),
         )}
       </div>

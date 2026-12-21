@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Pencil } from "lucide-react";
 import {
@@ -10,6 +10,8 @@ import {
 } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { cn } from "@/lib/utils";
 import { urlsDe } from "@/lib/urls";
+import { TextoRico } from "@/components/ui/linkify";
+import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 import { Indicador, PanelConflicto, useAutoguardado } from "./campo";
 
 type CampoIdea =
@@ -47,6 +49,7 @@ export function CampoIntake({
   onGuardado,
   onCambio,
   enlaces,
+  marcas,
 }: {
   ideaId?: string;
   briefId?: string;
@@ -72,9 +75,14 @@ export function CampoIntake({
   /** Debajo de la caja, los links que haya en el texto como botones clicables
    *  (un textarea no puede tener links). Pedido del equipo, 2026-11-05. */
   enlaces?: boolean;
+  /** Negrita y resaltado (C5): botones al escribir; sin el foco, el texto se ve ya marcado. */
+  marcas?: boolean;
 }) {
   const listaId = useId();
   const router = useRouter();
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const [enfocado, setEnfocado] = useState(false);
+  const [pidioEditar, setPidioEditar] = useState(false);
   const g = useAutoguardado(
     valorInicial,
     async (anterior, nuevo) => {
@@ -91,6 +99,13 @@ export function CampoIntake({
     },
     onCambio,
   );
+
+  // Al pedir editar el texto marcado, se pinta la caja y se le da el foco con el cursor al final.
+  useEffect(() => {
+    if (!pidioEditar) return;
+    const ta = taRef.current;
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }, [pidioEditar]);
 
   // Recuadro visible (caja) vs. estilo dato (borde sólo al enfocar).
   const clase = cn(
@@ -119,17 +134,36 @@ export function CampoIntake({
         </div>
       )}
 
-      {rows > 1 ? (
-        <textarea
-          value={g.valor}
-          rows={rows}
-          readOnly={soloLectura}
-          onChange={(e) => g.alEscribir(e.target.value)}
-          onBlur={g.alSalir}
-          placeholder={placeholder}
-          aria-label={ariaLabel}
-          className={cn(clase, "resize-y")}
-        />
+      {rows > 1 && marcas && !enfocado && !pidioEditar && /\*\*.+?\*\*|==.+?==/.test(g.valor) ? (
+        // Sin el foco, el texto ya marcado (sin signos). Un clic (o Enter) abre la caja para escribir.
+        <div
+          role={soloLectura ? undefined : "button"}
+          tabIndex={soloLectura ? undefined : 0}
+          aria-label={soloLectura ? undefined : `Editar ${ariaLabel}`}
+          onClick={soloLectura ? undefined : () => setPidioEditar(true)}
+          onKeyDown={soloLectura ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPidioEditar(true); } }}
+          className={cn(clase, "block whitespace-pre-wrap break-words", !soloLectura && "cursor-text")}
+          style={{ minHeight: `${rows * 1.25 + 0.75}rem` }}
+        >
+          <TextoRico>{g.valor}</TextoRico>
+        </div>
+      ) : rows > 1 ? (
+        <>
+          <textarea
+            ref={taRef}
+            value={g.valor}
+            rows={rows}
+            readOnly={soloLectura}
+            onChange={(e) => g.alEscribir(e.target.value)}
+            onFocus={() => setEnfocado(true)}
+            onBlur={() => { setEnfocado(false); setPidioEditar(false); g.alSalir(); }}
+            onKeyDown={marcas && !soloLectura ? (e) => atajoNegrita(e, g.alEscribir) : undefined}
+            placeholder={placeholder}
+            aria-label={ariaLabel}
+            className={cn(clase, "resize-y")}
+          />
+          {marcas && !soloLectura && enfocado && <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="mt-1" />}
+        </>
       ) : (
         <>
           <input

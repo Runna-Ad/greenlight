@@ -115,6 +115,7 @@ export function RunnaToolsTab({
               rows={5}
               caja
               enlaces
+              marcas
               soloLectura={soloLectura}
             />
           </div>

@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { partirNegrita } from "@/lib/negrita";
+import { partirNegrita, type RunNegrita } from "@/lib/negrita";
+import { CLASE_RESALTADO, useResaltadoVisible } from "@/components/ui/resaltado-visible";
+
+/** Un tramo con sus marcas: negrita (`**`) y, si el equipo lo ve, resaltado (`==`). */
+function tramo(r: RunNegrita, key: number, hijos: ReactNode, resaltar: boolean): ReactNode {
+  const conNegrita = r.fuerte ? <strong className="font-semibold">{hijos}</strong> : hijos;
+  if (r.resaltado && resaltar) return <mark key={key} className={CLASE_RESALTADO}>{conNegrita}</mark>;
+  return <span key={key}>{conNegrita}</span>;
+}
 
 /**
  * Convierte las URLs de un texto en nodos clicables (más el texto entre ellas).
@@ -73,20 +81,9 @@ export function Linkify({
  * (sin wrapper) para poder anidarlo dentro de un <mark>/<span>/<p> existente.
  */
 export function Negrita({ children }: { children: string | null | undefined }) {
+  const resaltar = useResaltadoVisible();
   const runs = partirNegrita(children ?? "");
-  return (
-    <>
-      {runs.map((r, i) =>
-        r.fuerte ? (
-          <strong key={i} className="font-semibold">
-            {r.texto}
-          </strong>
-        ) : (
-          <span key={i}>{r.texto}</span>
-        ),
-      )}
-    </>
-  );
+  return <>{runs.map((r, i) => tramo(r, i, r.texto, resaltar))}</>;
 }
 
 /**
@@ -101,21 +98,13 @@ export function TextoRico({
   children: string | null | undefined;
   className?: string;
 }) {
+  const resaltar = useResaltadoVisible();
   const texto = children ?? "";
   if (!texto) return null;
   const runs = partirNegrita(texto);
   return (
     <span className={className} style={{ whiteSpace: "pre-line" }}>
-      {runs.map((r, i) => {
-        const nodos = linkificarTexto(r.texto, i * 1000);
-        return r.fuerte ? (
-          <strong key={i} className="font-semibold">
-            {nodos}
-          </strong>
-        ) : (
-          <span key={i}>{nodos}</span>
-        );
-      })}
+      {runs.map((r, i) => tramo(r, i, linkificarTexto(r.texto, i * 1000), resaltar))}
     </span>
   );
 }

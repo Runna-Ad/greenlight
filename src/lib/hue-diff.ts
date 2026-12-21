@@ -4,6 +4,7 @@
 // los diffs YA computados aquí (lección: el código computa, la IA redacta).
 
 import type { PlanoParsed, EstaticoParsed } from "@/lib/guion";
+import { sinResaltado } from "./negrita.ts";
 
 /** Un campo que cambió entre el borrador de H.Ü.E y lo que se publicó. */
 export type CambioCampo = {
@@ -38,7 +39,8 @@ const CAMPOS_COPY: { key: keyof EstaticoParsed; label: string }[] = [
   { key: "copy_cta", label: "CTA" },
 ];
 
-const norm = (v: string | null | undefined): string => (v ?? "").trim();
+// Resaltar o quitar un resaltado `==` (C5) no es editar el copy: no cuenta como cambio.
+const norm = (v: string | null | undefined): string => sinResaltado(v).trim();
 
 function armar(cambios: CambioCampo[], comparados: number, cambiados: number, nB: number, nP: number): DiffGuion {
   return { cambios, editRate: comparados ? cambiados / comparados : 0, planosBorrador: nB, planosPublicado: nP };
