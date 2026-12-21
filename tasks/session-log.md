@@ -3977,3 +3977,10 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Plan de los 6 pedidos (F1 Cuentas/PM, F2, F3, C1, C2, C3) y 4 decisiones de Pedro en tasks/todo.md de la rama `feat/scroll-filtro-tipo` (C2: «Aprobar» lo da cualquier lead o admin; F1 fechas por paquete; aviso de Diseño en espera; orden C3+F2 → F3+C1 → C2 → F1).
 - «Ship it» después de sin pre-carga: main 9af6a26, dpl_64qCc5EKV52XwqPBHSh2AWL9MouU; ROLLBACK dpl_9U7TYFQkvY5ybKnr9yBoRb31BYZQ. Visto en vivo: filtro 7/6/6/2 de 21, panel de CMCOMBOIPHONE con scroll propio, consola sin errores. Sin migración.
 - Siguiente: grupo 2 (F3 Notas Leads + C1 duración editable), con migración. Notas completas en la rama (0475eb0). Esta línea es commit local SIN push.
+
+## 2026-12-20 · F4 fechas clave en vivo
+- Qué cambió: en Real, «Handover de UGC a diseño» y «Handover de in-house a diseño» por separado; Normal conserva «Handover a diseño» (opción 1 de Pedro). Fecha nueva «Revisión de cliente» con hora opcional (hora de México). El cliente ve en su portal hasta cuándo tiene para revisar (lista, paquete y junto a Aprobar), ámbar a 2 días o menos, rojo si ya pasó; no se le enseña vencida a una pieza que regresó con sus cambios.
+- 0131 aplicada con «Apply 0131»; main 48b145d en vivo con «Ship it» (dpl_AJDF8TfjsGHpWY6p7fZx6yxfCZBX); rollback dpl_7zKzfpe4Gfp27iQY82emWV2gKW6X.
+- Prueba del portal con un brief desechable de Quiksilver, ya en la Papelera, 0 avisos. Lección: el botón «Borrar brief» manda Slack a los admins si una tarea ya está en el portal.
+- Decisiones: C5 opción 1, el cliente no ve el resaltado.
+- Siguiente: F5 (avisos del cliente por tarea o por paquete, correo y Slack aparte; necesita migración), luego C5.
