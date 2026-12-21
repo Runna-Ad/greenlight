@@ -1,5 +1,16 @@
 # Session log — Greenlight · by Rünna
 
+## 2026-12-20/21 — Pedidos del equipo F4 + F5 + C5 EN VIVO (main a4c089f, dpl_3chx1PkjiKA38jj9Hy9Ga55Si8j4; ROLLBACK de lo último dpl_2N4aBYZTn5bhfEob1finV7FuABVz; 0131 + 0132 APLICADAS)
+**Qué cambió:**
+- F4 (main 48b145d, 0131): fechas clave «Handover de UGC a diseño», «Handover de in-house a diseño» (sólo Real; Normal conserva «Handover a diseño», opción 1 de Pedro) y «Revisión de cliente» con hora opcional; el portal muestra al cliente su fecha límite (ámbar/rojo).
+- F5 (main 81ab544, 0132): cada usuario cliente elige en «Mis avisos» correo y Slack por separado: cada pieza, paquete completo o apagado. Trigger nuevo `ideas_cliente_paquete_au`; el seed de clientes nuevos ya trae Slack.
+- C5 (main 44ff62f): botones Negrita y Resaltar (⌘B) en las cajas largas del equipo: documento (guion, estáticos, copies), Notas Leads, comentarios creativo de Rünna tools, encabezado/diálogo/Props del plan; el cliente nunca recibe el resaltado (servidor + <SinResaltado>). Candado contra marcas cruzadas o media palabra.
+- C5 plan (main a4c089f): Acción y Comentario del plan de rodaje con las dos marcas; el resaltado se estira a palabras completas para que el PDF siempre lo pinte.
+**Pruebas:** npm test exit 0 en cada envío (último: lib 1920, plan-pdf 52, prisma 990, formatos 797, db 1533, import 98, sync 45), tsc 0, eslint 0 en lo cambiado (2 errores viejos en brief-builder.tsx), build 0. Dos revisiones independientes de C5 (arreglado lo serio). Preview: F4 con un brief de prueba en Quiksilver (a la Papelera por SQL); F5 con la cuenta de prueba de Quiksilver (desactivada después); C5 sin guardar nada; plan con el guardado bloqueado en la pestaña (md5 igual antes y después). En vivo: cada envío revisado (tarea, plan, portal de DiDi; consola limpia).
+**Sin ver en pantalla:** un resaltado guardado y pintado; el correo real de «Paquete completo».
+**Lecciones:** sin tarea de prueba viva para probar escrituras (todas las PRUEBA… en la Papelera); bloquear server actions en la pestaña para probar sin escribir.
+**Pick up next:** nada pendiente de esta lista. Antes de la próxima prueba que escriba, crear una tarea de prueba que se quede viva.
+
 ## 2026-12-20 — C4: referencias en el PDF del plan de rodaje EN VIVO (main 0e53adc, dpl_7zKzfpe4Gfp27iQY82emWV2gKW6X; ROLLBACK dpl_2tJJ9uqyzzhLSeift8vfUTQ8iZPe; sin migración) + tarjeta movida
 **Qué cambió:** las «Referencias» de la tarea salen en el PDF con su nombre y abren su link. CMCOMPARISSON (DiDi, A10) pasó de Ideas Greenlit a Diseño «Greenlit for adaptations» por orden de Pedro, sin aviso de Slack.
 **Pruebas:** npm test exit 0 (plan-pdf 49/0, lib 1823/0, db 1496/0), tsc 0, eslint 0, build 0. En vivo con la sesión de Pedro: PDF de CMCOMBOIPHONE A5 (3 links) y APCORKBOARD (1 link), iguales a los guardados; consola sin errores.
