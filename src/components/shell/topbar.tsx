@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "@/components/ui/link-intencion";
-import { User, UserRound, LogOut, KeyRound } from "lucide-react";
+import { User, UserRound, LogOut, KeyRound, BellRing } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { PersonaAvatar } from "@/components/ui/persona-avatar";
 import {
@@ -21,6 +21,7 @@ import { MobileNav } from "./sidebar";
 import type { AvisosCliente } from "@/lib/avisos-cliente";
 import { cerrarSesion } from "@/app/(app)/logout-actions";
 import { CambiarContrasena } from "./cambiar-contrasena";
+import { MisAvisosDialog } from "./mis-avisos";
 
 export function Topbar({
   title,
@@ -36,6 +37,7 @@ export function Topbar({
   avisosCliente?: AvisosCliente | null;
 }) {
   const [cambiarClave, setCambiarClave] = useState(false);
+  const [misAvisos, setMisAvisos] = useState(false);
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground shadow-sm md:px-6">
       <MobileNav
@@ -89,6 +91,9 @@ export function Topbar({
                 <DropdownMenuItem className="cursor-pointer" onSelect={() => setCambiarClave(true)}>
                   <KeyRound className="size-4" /> Cambiar contraseña
                 </DropdownMenuItem>
+                <DropdownMenuItem className="cursor-pointer" onSelect={() => setMisAvisos(true)}>
+                  <BellRing className="size-4" /> Mis avisos
+                </DropdownMenuItem>
               </>
             )}
             {canSee(role, "mi-perfil") && (
@@ -114,6 +119,7 @@ export function Topbar({
           </DropdownMenuContent>
         </DropdownMenu>
         {role === "client" && <CambiarContrasena open={cambiarClave} onOpenChange={setCambiarClave} />}
+        {role === "client" && <MisAvisosDialog open={misAvisos} onOpenChange={setMisAvisos} />}
       </div>
     </header>
   );

@@ -3721,6 +3721,32 @@ console.log("\n▶ Exportar Pool de Talentos a Excel (lib/talentos-excel)");
   eq("regresó con cambios y sigue a tiempo: se dice", F.limiteVisible(L, true, "2026-12-17T10:00"), L);
 }
 
+console.log("\n▶ Mis avisos del cliente (lib/avisos-modo, F5)");
+{
+  const M = await import("../src/lib/avisos-modo.ts");
+  const R = await import("../src/lib/notif-routing.ts");
+  eq("sin filas guardadas: cada pieza (como siempre)", M.modoDe(true, undefined, undefined), "pieza");
+  eq("interruptor apagado: apagado aunque haya filas", M.modoDe(false, true, true), "apagado");
+  eq("paquete encendido gana", M.modoDe(true, false, true), "paquete");
+  eq("encendido pero ninguno de los dos: apagado", M.modoDe(true, false, false), "apagado");
+  const f = M.filasDeModos({ email: "paquete", slack: "apagado" });
+  eq("correo por paquete, Slack apagado: interruptores", JSON.stringify(f.perfil), JSON.stringify({ notify_email: true, notify_slack: false }));
+  eq("…filas de preferencia", JSON.stringify(f.prefs), JSON.stringify([
+    { event_type: "ready_for_review", email: false, slack: false },
+    { event_type: "paquete_para_revisar", email: true, slack: false },
+  ]));
+  const g = M.filasDeModos({ email: "pieza", slack: "paquete" });
+  eq("cada canal por su lado", JSON.stringify(g.prefs.map((p) => [p.email, p.slack])), JSON.stringify([[true, false], [false, true]]));
+  for (const m of ["pieza", "paquete", "apagado"]) {
+    const h = M.filasDeModos({ email: m, slack: m });
+    const pz = h.prefs[0], pq = h.prefs[1];
+    eq(`ida y vuelta: ${m}`, M.modoDe(h.perfil.notify_email, pz.email, pq.email) + "/" + M.modoDe(h.perfil.notify_slack, pz.slack, pq.slack), `${m}/${m}`);
+  }
+  ok("sólo acepta las tres opciones", M.esModoAviso("pieza") && !M.esModoAviso("todo") && !M.esModoAviso(undefined));
+  ok("el aviso del paquete se manda por correo y es de cara al cliente", R.tipoEmailea("paquete_para_revisar") && R.CLIENT_TYPES.has("paquete_para_revisar"));
+  ok("en modo paquete la pieza suelta no sale por correo", !R.decisionEmail({ type: "ready_for_review", notifyEmail: true, email: "a@b.mx", eventPref: false }).enviar);
+}
+
 console.log("\n▶ Tablero de Diseño (lib/diseno, 0119)");
 {
   const D = await import("../src/lib/diseno.ts");

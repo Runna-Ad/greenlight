@@ -144,8 +144,8 @@ export async function dispatchPendingSlack(limit = 50): Promise<SlackDispatchRes
       ? db.from("profiles").select("id, email, notify_slack, role, client_id, slack_user_id, slack_team_id, active").in("id", perfilesNecesarios)
       : Promise.resolve({ data: [] as Profile[], error: null }),
     perfilesNecesarios.length
-      ? db.from("notification_prefs").select("profile_id, event_type, email").in("profile_id", perfilesNecesarios)
-      : Promise.resolve({ data: [] as { profile_id: string; event_type: string; email: boolean }[], error: null }),
+      ? db.from("notification_prefs").select("profile_id, event_type, email, slack").in("profile_id", perfilesNecesarios)
+      : Promise.resolve({ data: [] as { profile_id: string; event_type: string; email: boolean; slack: boolean }[], error: null }),
   ]);
   const lecturaFallida = membersRes.error ?? rosterRes.error ?? perfilesRes.error ?? prefsRes.error;
   if (lecturaFallida) {
@@ -154,9 +154,11 @@ export async function dispatchPendingSlack(limit = 50): Promise<SlackDispatchRes
     return { ...vacio, held: todos.length };
   }
   const perfilById = new Map(((perfilesRes.data ?? []) as Profile[]).map((p) => [p.id, p]));
+  // El equipo tiene un solo interruptor por aviso (la columna `email`) para correo y Slack. El
+  // cliente elige cada canal por separado (F5, «Mis avisos»): en sus avisos manda `slack`.
   const prefByKey = new Map(
-    ((prefsRes.data ?? []) as { profile_id: string; event_type: string; email: boolean }[])
-      .map((r) => [`${r.profile_id}|${r.event_type}`, r.email]),
+    ((prefsRes.data ?? []) as { profile_id: string; event_type: string; email: boolean; slack: boolean }[])
+      .map((r) => [`${r.profile_id}|${r.event_type}`, CLIENT_TYPES.has(r.event_type) ? r.slack : r.email]),
   );
 
   const deMiembro = (m: Member): Persona => {

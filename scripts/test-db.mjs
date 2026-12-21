@@ -388,7 +388,7 @@ console.log("\n▶ Candado RLS 0056 (anon/authenticated fuera de produccion)");
 // 0084: un usuario con sesión NO reclama la cola de correos (0088: tampoco lee el gasto de Gemini).
 // Va aquí: el bloque de abajo le re-concede todas las rutinas a `authenticated` a propósito.
 console.log("\n▶ 0084 — candado de la cola de correos (authenticated)");
-for (const fn of ["produccion.cuentas_lleva_idea(uuid,uuid)", "produccion.avisar_paquete_listo()", "produccion.rpc_client_add_change(uuid,text,uuid,text,text,text,text,int,int,uuid)", "produccion.rpc_client_submit_changes(uuid,uuid)", "produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)", "produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)"]) {
+for (const fn of ["produccion.cuentas_lleva_idea(uuid,uuid)", "produccion.avisar_paquete_listo()", "produccion.rpc_client_add_change(uuid,text,uuid,text,text,text,text,int,int,uuid)", "produccion.rpc_client_submit_changes(uuid,uuid)", "produccion.rpc_reclamar_emails(int)", "produccion.rpc_reservar_envio(text,uuid[])", "produccion.prisma_gemini_resumen()", "produccion.prisma_actividad_eventos(date,date)", "produccion.prisma_actividad_personas(date,date)", "produccion.prisma_actividad_proyectos(date,date)", "produccion.prisma_actividad_linea(date,date,int)", "produccion.rpc_plano_mover(uuid,int)", "produccion.rpc_plano_insertar_debajo(uuid)", "produccion._planos_renumerar(uuid)", "produccion.rpc_reclamar_slack(int)", "produccion.rpc_set_asignados_produccion(uuid,uuid,uuid[],uuid)", "produccion.rpc_avisar_cambio_guion(uuid,uuid,text)", "produccion._rellenar_cliente_didi()", "produccion._sincronizar_equipo_didi(uuid)", "produccion._rellenar_didi_0110()", "produccion.rpc_crear_brief(jsonb)", "produccion._rellenar_didi_0111()", "produccion.rpc_ordenar_vocab(uuid,produccion.vocab_set,uuid[])", "produccion.rpc_ordenar_divisiones(uuid,uuid[])", "produccion.rpc_guardar_tabla(uuid,uuid,jsonb,text[])", "produccion.terminos_en_uso(uuid)", "produccion.rpc_borrar_termino(uuid,uuid)", "produccion.rpc_revisor_paquete(uuid,uuid,uuid,uuid)", "produccion.ideas_revisor_de_paquete()", "produccion.rpc_guardar_fechas_clave(uuid,uuid[],jsonb,uuid,boolean)", "produccion._hub_de_paquete(uuid)", "produccion.ideas_hub_de_paquete()", "produccion.rpc_set_asignados_diseno(uuid,uuid,uuid[],uuid)", "produccion.rpc_editar_detalles(uuid,jsonb,jsonb)", "produccion.rpc_task_pre_approve(uuid,uuid,uuid,text)", "produccion.avisar_cliente_paquete()"]) {
   ok(`authenticated NO puede ejecutar ${fn}`,
      !(await scalar(`select has_function_privilege('authenticated', $1, 'execute')`, [fn])));
 }
@@ -5491,6 +5491,112 @@ console.log("\n▶ 0129/0130 — Cuentas / Project Manager");
   await db.query(`delete from produccion.track_members where rama='cuentas' or id=$1`, [mudada]);
   await db.query(`delete from produccion.profiles where email like 'cuentas0%'`);
   await db.query(`delete from produccion.clients where id=$1`, [QS]);
+}
+
+// ── 0132: avisos del cliente por paquete completo (F5) ──
+console.log("\n▶ 0132 — Mis avisos del cliente: paquete completo");
+{
+  const DIDI = "00000000-0000-0000-0000-000000000001";
+  const forzar = (id, st) => db.exec(`select set_config('produccion.lead_override','on',false);
+    update produccion.ideas set status='${st}' where id='${id}';
+    select set_config('produccion.lead_override','',false)`);
+  const cliente = async (n, modo) => {
+    const id = `00000000-0000-0000-0000-0000000d00${n}`;
+    await db.query(`insert into produccion.profiles (id, email, full_name, role, client_id) values ($1,$2,$3,'client',$4)`,
+      [id, `cliente${n}@didi.mx`, `Cliente ${n}`, DIDI]);
+    // Al crear un perfil la base ya le siembra sus preferencias: se reescriben (o se quitan).
+    await db.query(`delete from produccion.notification_prefs where profile_id=$1 and event_type in ('ready_for_review','paquete_para_revisar')`, [id]);
+    if (modo) await db.query(`insert into produccion.notification_prefs (profile_id, event_type, email, slack) values ($1,'ready_for_review',$2,$2),($1,'paquete_para_revisar',$3,false)`,
+      [id, modo === "pieza", modo === "paquete"]);
+    return id;
+  };
+  const porPaquete = await cliente("01", "paquete");
+  const porPieza = await cliente("02", "pieza");
+  const sinFilas = await cliente("03", null);
+  const B = await scalar(`insert into produccion.briefs (client_id, code, title, track, brief_date) values ($1,'T0132','T0132','normal','2026-12-21') returning id`, [DIDI]);
+  const F = await scalar(`insert into produccion.idea_families (brief_id, letter) values ($1,'Z') returning id`, [B]);
+  const P = await scalar(`insert into produccion.paquetes (client_id, brief_date, nombre) values ($1,'2026-12-21','LT 0132') returning id`, [DIDI]);
+  const idea = (n, paq = P) => scalar(`insert into produccion.ideas (family_id, brief_id, variant_number, track, naming_kind, paquete_id)
+    values ($1,$2,$3,'normal','normal',$4) returning id`, [F, B, n, paq]);
+  const [i1, i2, i3] = [await idea(1), await idea(2), await idea(3)];
+  const avisos = (perfil) => q(`select id, entity_type, entity_id, title, body, url from produccion.notifications
+    where type='paquete_para_revisar' and recipient_id=$1 order by created_at`, [perfil]);
+
+  await forzar(i1, "published");
+  await forzar(i2, "published");
+  eq("faltando una pieza, nadie recibe el paquete", (await avisos(porPaquete)).length, 0);
+  await forzar(i3, "published");
+  const a1 = await avisos(porPaquete);
+  eq("la última pieza del paquete avisa UNA vez a quien eligió paquete", a1.length, 1);
+  eq("…con el paquete en el título", a1[0]?.title, "Paquete completo para tu revisión: LT 0132");
+  eq("…cuántas son", a1[0]?.body, "Brief 21/12. Sus 3 piezas ya están en tu portal.");
+  eq("…la liga abre su portal", a1[0]?.url, `/${await scalar(`select slug from produccion.clients where id=$1`, [DIDI])}/portal`);
+  eq("…de la entidad paquete", `${a1[0]?.entity_type}:${a1[0]?.entity_id}`, `paquete:${P}`);
+  eq("…por la campana, el correo y Slack", (await q(`select channel::text || ':' || status as c from produccion.notification_deliveries where notification_id=$1 order by 1`, [a1[0]?.id])).map((r) => r.c).join(" "),
+    "email:pending in_app:sent slack:pending");
+  eq("quien eligió cada pieza no recibe el del paquete", (await avisos(porPieza)).length, 0);
+  eq("quien nunca eligió nada tampoco", (await avisos(sinFilas)).length, 0);
+
+  // El cliente aprueba una y pide cambios en otra; regresa: paquete completo otra vez.
+  await forzar(i1, "delivered");
+  await forzar(i2, "in_corrections");
+  eq("con una en cambios no avisa", (await avisos(porPaquete)).length, 1);
+  await forzar(i2, "published");
+  const a2 = await avisos(porPaquete);
+  eq("cuando todas vuelven a estar con él avisa otra vez", a2.length, 2);
+  eq("…y dice cuántas esperan y cuántas aprobó", a2[1]?.body, "Brief 21/12. 2 de sus 3 piezas esperan tu revisión; la otra ya la aprobaste.");
+
+  // Varias enviadas en la misma operación: un solo aviso.
+  await forzar(i2, "in_corrections");
+  await forzar(i3, "in_corrections");
+  await db.exec(`select set_config('produccion.lead_override','on',false);
+    update produccion.ideas set status='published' where id in ('${i2}','${i3}');
+    select set_config('produccion.lead_override','',false)`);
+  eq("dos enviadas de un golpe: un solo aviso", (await avisos(porPaquete)).length, 3);
+
+  // Todas aprobadas: no hay nada por revisar.
+  await forzar(i2, "delivered");
+  await forzar(i3, "delivered");
+  eq("aprobar todo no avisa", (await avisos(porPaquete)).length, 3);
+
+  // Una pieza en la papelera no cuenta como pendiente.
+  const i4 = await idea(4), i5 = await idea(5);
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [i5]);
+  await forzar(i4, "published");
+  eq("una en la papelera no frena el paquete", (await avisos(porPaquete)).length, 4);
+
+  // Sin paquete: la pieza es su propio paquete.
+  const suelta = await idea(6, null);
+  await forzar(suelta, "published");
+  const a5 = await avisos(porPaquete);
+  eq("una pieza sin paquete avisa sola", `${a5.length}:${a5[4]?.entity_type}:${a5[4]?.entity_id}`, `5:idea:${suelta}`);
+
+  // Un cliente desactivado o de otra empresa no recibe.
+  await db.query(`update produccion.profiles set active=false where id=$1`, [porPaquete]);
+  await forzar(suelta, "in_corrections");
+  await forzar(suelta, "published");
+  eq("desactivado no recibe", (await avisos(porPaquete)).length, 5);
+  eq("ningún aviso falló en silencio", Number(await scalar(
+    `select count(*) from produccion.activity_log where verb='notify_failed' and payload->>'aviso'='paquete_para_revisar'`)), 0);
+  eq("anon no puede llamar la función", await scalar(`select has_function_privilege('anon', 'produccion.avisar_cliente_paquete()', 'execute')`), false);
+
+  const nueva = await cliente("04", null);
+  await db.query(`delete from produccion.profiles where id=$1`, [nueva]);
+  await db.query(`insert into produccion.profiles (id, email, full_name, role, client_id) values ($1,'cliente04@didi.mx','Nueva','client',$2)`, [nueva, DIDI]);
+  eq("una persona del cliente nueva nace con cada pieza en correo y Slack", JSON.stringify(await q(
+    `select event_type, email, slack from produccion.notification_prefs where profile_id=$1`, [nueva])),
+    JSON.stringify([{ event_type: "ready_for_review", email: true, slack: true }]));
+  // La copia de datos: el Slack del cliente sigue a su correo.
+  eq("la migración dejó slack = email en las preferencias de clientes", Number(await scalar(
+    `select count(*) from produccion.notification_prefs np join produccion.profiles p on p.id=np.profile_id
+      where p.role='client' and np.event_type in ('ready_for_review','change_reply_client') and np.slack is distinct from np.email
+        and p.id not in ($1,$2,$3)`, [porPaquete, porPieza, sinFilas])), 0);
+
+  await db.query(`delete from produccion.ideas where brief_id=$1`, [B]);
+  await db.query(`delete from produccion.paquetes where id=$1`, [P]);
+  await db.query(`delete from produccion.idea_families where id=$1`, [F]);
+  await db.query(`delete from produccion.briefs where id=$1`, [B]);
+  await db.query(`delete from produccion.profiles where email like 'cliente0%@didi.mx'`);
 }
 
 console.log(`\n${fail === 0 ? "✅" : "❌"} ${pass} pass, ${fail} fail\n`);

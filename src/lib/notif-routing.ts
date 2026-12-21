@@ -15,11 +15,12 @@ export const EMAIL_TYPES = new Set<string>([
   "change_reply", // "te contestaron en un cambio" → lead/especialista (0083)
   "change_reply_client", // "el equipo te contestó" → al CLIENTE (0083)
   "paquete_listo", // "el paquete completo ya se puede enviar" → a Cuentas (0130)
+  "paquete_para_revisar", // "tu paquete completo está en tu portal" → al CLIENTE que lo eligió (0132)
 ]);
 
 /** Avisos de cara al CLIENTE: su liga va al PORTAL (no se reescribe a /tareas) y el pie del
  *  correo no le habla de /admin. Fuente única para el dispatcher y la plantilla. */
-export const CLIENT_TYPES = new Set<string>(["ready_for_review", "change_reply_client"]);
+export const CLIENT_TYPES = new Set<string>(["ready_for_review", "change_reply_client", "paquete_para_revisar"]);
 
 export function tipoEmailea(type: string | null | undefined): boolean {
   return !!type && EMAIL_TYPES.has(type);
