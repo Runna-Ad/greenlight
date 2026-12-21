@@ -11,7 +11,8 @@ import {
 import { cn } from "@/lib/utils";
 import { urlsDe } from "@/lib/urls";
 import { TextoRico } from "@/components/ui/linkify";
-import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
+import { ATAJO_NEGRITA, BotonesMarca, atajoNegrita, useFocoDentro } from "@/components/ui/botones-marca";
+import { sinNegrita } from "@/lib/negrita";
 import { Indicador, PanelConflicto, useAutoguardado } from "./campo";
 
 type CampoIdea =
@@ -81,7 +82,8 @@ export function CampoIntake({
   const listaId = useId();
   const router = useRouter();
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const [enfocado, setEnfocado] = useState(false);
+  // La barra de formato sigue a la vista mientras el foco esté en la caja o en sus botones.
+  const foco = useFocoDentro();
   const [pidioEditar, setPidioEditar] = useState(false);
   const g = useAutoguardado(
     valorInicial,
@@ -134,13 +136,22 @@ export function CampoIntake({
         </div>
       )}
 
-      {rows > 1 && marcas && !enfocado && !pidioEditar && /\*\*.+?\*\*|==.+?==/.test(g.valor) ? (
+      {rows > 1 && marcas && !foco.dentro && !pidioEditar && sinNegrita(g.valor) !== g.valor ? (
         // Sin el foco, el texto ya marcado (sin signos). Un clic (o Enter) abre la caja para escribir.
         <div
           role={soloLectura ? undefined : "button"}
           tabIndex={soloLectura ? undefined : 0}
-          aria-label={soloLectura ? undefined : `Editar ${ariaLabel}`}
-          onClick={soloLectura ? undefined : () => setPidioEditar(true)}
+          aria-label={soloLectura ? undefined : `Editar ${ariaLabel}: ${recortar(sinNegrita(g.valor), 140)}`}
+          onClick={
+            soloLectura
+              ? undefined
+              : (e) => {
+                  // Un link se abre, y quien elige texto para copiarlo no abre la caja.
+                  if ((e.target as HTMLElement).closest("a")) return;
+                  if (window.getSelection()?.isCollapsed === false) return;
+                  setPidioEditar(true);
+                }
+          }
           onKeyDown={soloLectura ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPidioEditar(true); } }}
           className={cn(clase, "block whitespace-pre-wrap break-words", !soloLectura && "cursor-text")}
           style={{ minHeight: `${rows * 1.25 + 0.75}rem` }}
@@ -148,22 +159,28 @@ export function CampoIntake({
           <TextoRico>{g.valor}</TextoRico>
         </div>
       ) : rows > 1 ? (
-        <>
+        <div
+          onFocus={foco.props.onFocus}
+          onBlur={(e) => {
+            foco.props.onBlur(e);
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPidioEditar(false);
+          }}
+        >
           <textarea
             ref={taRef}
             value={g.valor}
             rows={rows}
             readOnly={soloLectura}
             onChange={(e) => g.alEscribir(e.target.value)}
-            onFocus={() => setEnfocado(true)}
-            onBlur={() => { setEnfocado(false); setPidioEditar(false); g.alSalir(); }}
+            onBlur={() => g.alSalir()}
             onKeyDown={marcas && !soloLectura ? (e) => atajoNegrita(e, g.alEscribir) : undefined}
+            aria-keyshortcuts={marcas && !soloLectura ? ATAJO_NEGRITA : undefined}
             placeholder={placeholder}
             aria-label={ariaLabel}
             className={cn(clase, "resize-y")}
           />
-          {marcas && !soloLectura && enfocado && <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="mt-1" />}
-        </>
+          {marcas && !soloLectura && foco.dentro && <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="mt-1" />}
+        </div>
       ) : (
         <>
           <input
@@ -224,4 +241,10 @@ function Enlaces({ texto }: { texto: string }) {
       })}
     </div>
   );
+}
+
+/** Corta un texto largo para leerlo en voz alta (lectores de pantalla). */
+function recortar(t: string, n: number): string {
+  const una = t.replace(/\s+/g, " ").trim();
+  return una.length > n ? `${una.slice(0, n - 1)}…` : una;
 }

@@ -3741,7 +3741,20 @@ console.log("\n▶ Negrita y resaltado (lib/negrita, C5)");
   eq("botón: elegido por dentro se quita", alt("hola ==mundo==", 7, 12, "=="), JSON.stringify({ valor: "hola mundo", inicio: 5, fin: 10 }));
   eq("botón: elegido con sus signos se quita", alt("hola **mundo**", 5, 14, "**"), JSON.stringify({ valor: "hola mundo", inicio: 5, fin: 10 }));
   eq("botón: varios renglones, un par por renglón", N.alternarSigno("uno\n\ndos", 0, 8, "==")?.valor, "==uno==\n\n==dos==");
-  eq("botón: nada elegido no hace nada", N.alternarSigno("hola", 2, 2, "**"), null);
+  eq("botón: nada elegido no hace nada", alt("hola", 2, 2, "**"), JSON.stringify({ error: "vacio" }));
+  eq("botón: una selección que cruza otra marca no se hace", alt("**hola mundo** fin", 7, 18, "=="), JSON.stringify({ error: "cruza" }));
+  eq("botón: media palabra no se resalta", alt("Pídelo ya", 0, 3, "=="), JSON.stringify({ error: "cruza" }));
+  eq("botón: negrita sobre dos negritas no se hace", alt("**a** y **b**", 0, 13, "**"), JSON.stringify({ error: "cruza" }));
+  eq("botón: resaltar dos negritas las envuelve", N.alternarSigno("**a** y **b**", 0, 13, "==").valor, "==**a** y **b**==");
+  eq("botón: varios renglones marcados se quitan juntos", N.alternarSigno("==uno==\n\n==dos==", 0, 16, "==").valor, "uno\n\ndos");
+  eq("`a == b == c` no es resaltado", N.sinNegrita("a == b == c"), "a == b == c");
+  eq("un link con `==` no se toca", N.sinNegrita("https://x.com/?t=AbC==&u=XyZ=="), "https://x.com/?t=AbC==&u=XyZ==");
+  eq("`===` no es resaltado", N.sinNegrita("a === b"), "a === b");
+  for (const roto of ["**a ==b** c==", "==a **b== c**", "x ==y== **z"]) {
+    const c = N.sinResaltado(roto);
+    eq(`el cliente no recibe resaltado: ${roto}`, N.desmarcarNegrita(c).resaltados.length, 0);
+    eq(`…y se lee igual en su pantalla: ${roto}`, N.sinResaltado(c), c);
+  }
   eq("botón: negrita dentro de un resaltado", N.sinResaltado(N.alternarSigno("==hola mundo==", 2, 6, "**").valor), "**hola** mundo");
   const { diffGuion } = await import("../src/lib/hue-diff.ts");
   const p0 = { orden: 1, titulo: "P", accion: "Corre", copy_in: "Pide hoy", cta: null, sfx: null, gfx: null, edicion: null, dialogo: null };

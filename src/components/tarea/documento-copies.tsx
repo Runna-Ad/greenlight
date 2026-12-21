@@ -1,7 +1,7 @@
 "use client";
 
-import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
-import { useRef, useState } from "react";
+import { ATAJO_NEGRITA, BotonesMarca, atajoNegrita, useFocoDentro } from "@/components/ui/botones-marca";
+import { useId, useRef, useState } from "react";
 import { Plus, Trash2, Minus, FileText, Type, AlignLeft } from "lucide-react";
 import { toast } from "sonner";
 import { useAutoguardado } from "./campo";
@@ -397,12 +397,15 @@ function CampoCopy({
 }) {
   const g = useAutoguardado(valorInicial, (ant, nue) => guardarCampo(tabla, filaId, campo, ant, nue));
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const [enfocado, setEnfocado] = useState(false);
+  const id = useId();
+  // La barra sigue a la vista mientras el foco esté en la caja o en sus botones. Va FUERA de un
+  // <label>: un botón dentro de la etiqueta le robaría el clic a la caja.
+  const foco = useFocoDentro();
   return (
-    <label className="block scroll-mt-24" data-campo-key={keyCampo(tabla, filaId, campo)}>
+    <div className="block scroll-mt-24" data-campo-key={keyCampo(tabla, filaId, campo)} {...(soloLectura ? {} : foco.props)}>
       <div className="mb-0.5 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
-        {enfocado && !soloLectura && <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="ml-auto" />}
+        <label htmlFor={id} className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</label>
+        {foco.dentro && !soloLectura && <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="ml-auto" />}
         {/* Estado de autoguardado en una región viva (no hay botón de guardar). (reap 2026-08-26) */}
         <span role="status" aria-live="polite">
           {g.estado === "guardando" && <span className="text-[10px] text-muted-foreground">Guardando…</span>}
@@ -416,11 +419,12 @@ function CampoCopy({
       </div>
       <Textarea
         ref={taRef}
+        id={id}
         value={g.valor}
         onChange={(e) => g.alEscribir(e.target.value)}
-        onFocus={() => setEnfocado(true)}
-        onBlur={() => { setEnfocado(false); g.alSalir(); }}
+        onBlur={() => g.alSalir()}
         onKeyDown={soloLectura ? undefined : (e) => atajoNegrita(e, g.alEscribir)}
+        aria-keyshortcuts={soloLectura ? undefined : ATAJO_NEGRITA}
         rows={rows}
         readOnly={soloLectura}
         placeholder={placeholder}
@@ -439,6 +443,6 @@ function CampoCopy({
           </div>
         </div>
       )}
-    </label>
+    </div>
   );
 }

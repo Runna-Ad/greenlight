@@ -6,7 +6,7 @@ import { NotebookPen } from "lucide-react";
 import { guardarNotasLeads } from "@/app/(app)/[cliente]/tareas/[id]/actions";
 import { MAX_NOTAS_LEADS } from "@/lib/campos";
 import { TextoRico } from "@/components/ui/linkify";
-import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
+import { ATAJO_NEGRITA, BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 import { Indicador, PanelConflicto, useAutoguardado } from "./campo";
 
 /**
@@ -60,6 +60,7 @@ function Editor({ ideaId, valorInicial }: { ideaId: string; valorInicial: string
       <textarea
         ref={taRef}
         onKeyDown={(e) => atajoNegrita(e, g.alEscribir)}
+        aria-keyshortcuts={ATAJO_NEGRITA}
         value={g.valor}
         rows={4}
         maxLength={MAX_NOTAS_LEADS}

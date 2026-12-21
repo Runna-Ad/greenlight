@@ -22,7 +22,7 @@ import {
   type EstadoCorreccion,
 } from "@/lib/correcciones";
 import { TextoConLigas } from "@/components/tarea/correcciones/texto-con-ligas";
-import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
+import { ATAJO_NEGRITA, BotonesMarca, atajoNegrita, useFocoDentro } from "@/components/ui/botones-marca";
 
 const ANILLO: Record<EstadoCorreccion, string> = {
   open: "0 0 0 3px color-mix(in srgb, var(--status-corrections) 16%, transparent)",
@@ -296,6 +296,8 @@ export const Campo = memo(function Campo({
 
   const puedeSeleccionar = !!ctx?.esRevisor && !soloLectura;
   const conMarcas = !soloLectura && campo !== "titulo";
+  // La barra sigue a la vista mientras el foco esté en la caja o en sus botones (Tab llega a ellos).
+  const foco = useFocoDentro();
   const capturarSeleccion = () => {
     const ta = taRef.current;
     if (!ta || !puedeSeleccionar) return;
@@ -372,7 +374,7 @@ export const Campo = memo(function Campo({
         </div>
       )}
 
-      <div className="relative min-w-0">
+      <div className="relative min-w-0" {...(conMarcas ? foco.props : {})}>
         {/* En inline el indicador de guardado va como marca sutil en la esquina
             (no cabe junto a la etiqueta de 64px). */}
         {inline && (
@@ -423,6 +425,7 @@ export const Campo = memo(function Campo({
           onFocus={() => setEditando(true)}
           onBlur={() => { setEditando(false); g.alSalir(); }}
           onKeyDown={conMarcas ? (e) => atajoNegrita(e, g.alEscribir) : undefined}
+          aria-keyshortcuts={conMarcas ? ATAJO_NEGRITA : undefined}
           onScroll={hayResaltado ? sincronizarScroll : undefined}
           onSelect={puedeSeleccionar ? capturarSeleccion : undefined}
           onMouseUp={puedeSeleccionar ? capturarSeleccion : undefined}
@@ -438,7 +441,7 @@ export const Campo = memo(function Campo({
         />
 
         {/* Negrita y resaltado (C5): sólo mientras se escribe; el título del plano no lleva marcas. */}
-        {conMarcas && editando && (
+        {conMarcas && foco.dentro && (
           <BotonesMarca taRef={taRef} onCambiar={g.alEscribir} className="absolute right-0 top-full z-30 mt-1" />
         )}
 

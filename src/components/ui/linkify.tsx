@@ -75,8 +75,9 @@ export function Linkify({
 }
 
 /**
- * Renderiza un texto pintando en <strong> los tramos `**…**` (negrita del copy).
- * SÓLO negrita (sin links) — para segmentos donde no queremos linkificar (p. ej.
+ * Renderiza un texto pintando en <strong> los tramos `**…**` (negrita del copy) y en <mark> los
+ * `==…==` (resaltado del equipo, C5; apagado dentro de <SinResaltado>). Sin links: para
+ * segmentos donde no queremos linkificar (p. ej.
  * el diálogo, o los segmentos de corrección de CampoLectura). Devuelve un Fragment
  * (sin wrapper) para poder anidarlo dentro de un <mark>/<span>/<p> existente.
  */

@@ -9,7 +9,7 @@ import { canOverrideStatus } from "@/lib/roles";
 import { getViewAs } from "@/lib/view-as";
 import { getSoyId } from "@/lib/soy";
 import { assertCanActOnTask } from "@/lib/auth/task-scope";
-import { sinNegrita } from "@/lib/negrita";
+import { desmarcarNegrita, sinNegrita } from "@/lib/negrita";
 import { COLS_PLANO } from "@/lib/vista-tipos";
 import { registrarVeredictos, marcarVeredictoAplicado, ignorarVeredicto } from "@/lib/hue-log";
 
@@ -149,11 +149,8 @@ export async function validarCambios(
     return base;
   };
 
-  // Se quitan los marcadores de negrita `**` del texto actual y de la cita: la IA
-  // juzga el copy limpio (los `**` son formato, no contenido) — así el veredicto no
-  // se confunde por los marcadores.
-  // Texto ACTUAL con su negrita markdown INTACTA (`**…**`): H.Ü.E debe CONSERVAR esos
-  // marcadores en `aplicar`, o "Aplicar" borraría la negrita del campo (precios/ofertas
+  // Texto ACTUAL con sus marcas INTACTAS (negrita `**…**` y resaltado `==…==`, C5): H.Ü.E debe
+  // CONSERVARLAS en `aplicar`, o "Aplicar" borraría el formato del campo (precios/ofertas
   // llevan negrita). Sólo la CITA va limpia (se capturó en espacio limpio). Para contenido
   // SIN negrita el input es idéntico al de antes (no hay `**` que mostrar) → el veredicto no
   // cambia; sólo difiere cuando el campo trae `**`, que es justo lo que hay que preservar.
@@ -295,9 +292,11 @@ export async function validarCambios(
       // — H.Ü.E reescribe TODO el campo). El lead además ve el texto completo antes de aplicar.
       const orig = rawDe.get(id) ?? "";
       if (aplicar) {
-        // (a) Negrita: si el campo traía `**` y aplicar los perdió, aplicarlo borraría la
+        // (a) Negrita: si el campo traía `**` y aplicar perdió alguna, aplicarlo borraría la
         //     negrita (precios/ofertas) → no ofrecer el botón.
-        if (orig.includes("**") && !aplicar.includes("**")) aplicar = null;
+        //     Igual con el resaltado (C5): si se perdió alguno, no se ofrece.
+        if (cuantas(orig).negritas > cuantas(aplicar).negritas) aplicar = null;
+        else if (cuantas(orig).resaltados > cuantas(aplicar).resaltados) aplicar = null;
         // (b) El placeholder "(campo vacío)" NUNCA es contenido real → nunca escribirlo.
         else if (aplicar.includes("(campo vacío)")) aplicar = null;
         // (c) Longitud desbocada (el modelo se fue de largo) → no ofrecer un reemplazo gigante.
@@ -414,4 +413,10 @@ export async function marcarVeredictoIgnorado(
   if (!scope.ok) return { ok: false };
   await ignorarVeredicto(ideaId, correccionId);
   return { ok: true };
+}
+
+/** Cuántos tramos en negrita y resaltados trae un texto (para la guarda de «Aplicar»). */
+function cuantas(t: string): { negritas: number; resaltados: number } {
+  const d = desmarcarNegrita(t);
+  return { negritas: d.negritas.length, resaltados: d.resaltados.length };
 }

@@ -16,7 +16,7 @@ import { useWorkspaceView } from "../workspace-provider";
 import { CabeceraPlan } from "./cabecera-plan";
 import { RevisionDialogos } from "./revision-dialogos";
 import { TextoMarcado, type TextoMarcadoRef } from "./texto-marcado";
-import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
+import { ATAJO_NEGRITA, BotonesMarca, atajoNegrita, useFocoDentro } from "@/components/ui/botones-marca";
 
 type Props = {
   ideaId: string;
@@ -627,9 +627,9 @@ function Texto({
 }) {
   const base = "col-start-1 row-start-1 w-full whitespace-pre-wrap break-words rounded px-1.5 py-1 [line-height:inherit]";
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const [enfocado, setEnfocado] = useState(false);
+  const foco = useFocoDentro();
   return (
-    <div className={cn("relative grid leading-relaxed", className)}>
+    <div className={cn("relative grid leading-relaxed", className)} {...foco.props}>
       <div aria-hidden className={cn(base, "invisible")}>
         {valor || placeholder}{" "}
       </div>
@@ -641,13 +641,12 @@ function Texto({
         rows={1}
         placeholder={placeholder}
         onChange={(e) => alCambiar(e.target.value)}
-        onFocus={() => setEnfocado(true)}
-        onBlur={() => setEnfocado(false)}
         onKeyDown={(e) => atajoNegrita(e, alCambiar)}
+        aria-keyshortcuts={ATAJO_NEGRITA}
         className={cn(base, "resize-none overflow-hidden bg-transparent text-inherit outline-none [font:inherit] [text-align:inherit] [text-transform:inherit] placeholder:font-normal placeholder:text-muted-foreground hover:bg-secondary/40 focus-visible:bg-secondary/40 focus-visible:ring-1 focus-visible:ring-ring")}
       />
       {/* Negrita y resaltado (C5): se ven los signos al escribir; el PDF los pinta. */}
-      {enfocado && <BotonesMarca taRef={taRef} onCambiar={alCambiar} className="absolute right-0 top-full z-30 mt-1 normal-case" />}
+      {foco.dentro && <BotonesMarca taRef={taRef} onCambiar={alCambiar} className="absolute right-0 top-full z-30 mt-1 normal-case" />}
     </div>
   );
 }

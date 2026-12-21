@@ -13,11 +13,6 @@
 /** Un tramo de texto: `fuerte` = iba entre `**…**` (negrita); `resaltado` = entre `==…==`. */
 export type RunNegrita = { texto: string; fuerte: boolean; resaltado?: boolean };
 
-// Pares `**…**` en UNA línea (`.` no cruza saltos, así una negrita no atraviesa
-// renglones — como en markdown). Lazy (`.+?`) para que `**a** **b**` sean dos
-// runs, no uno. Un `*` SUELTO (p. ej. "CASHBACK*") no forma par y sobrevive como
-// texto normal.
-const NEGRITA_RE = /\*\*(.+?)\*\*/g;
 
 /**
  * Parte un texto en runs según sus pares `**…**` y `==…==` (cada tramo con sus dos marcas).
@@ -48,9 +43,6 @@ export function partirNegrita(texto: string): RunNegrita[] {
  */
 export const sinNegrita = (s: string | null | undefined): string => desmarcarNegrita(s ?? "").texto;
 
-/** Lo mismo con su nombre de hoy: el texto sin ninguna marca. */
-export const sinMarcas = sinNegrita;
-
 /**
  * Lo que recibe el CLIENTE: conserva la negrita y quita el resaltado (es sólo del equipo). Se
  * aplica en el SERVIDOR antes de mandar el texto al portal: el `==` nunca viaja a su navegador.
@@ -58,15 +50,23 @@ export const sinMarcas = sinNegrita;
 export function sinResaltado(s: string | null | undefined): string {
   const t = s ?? "";
   if (!t.includes("==")) return t;
-  return partirNegrita(t).map((r) => (r.fuerte ? `**${r.texto}**` : r.texto)).join("");
+  const out = partirNegrita(t).map((r) => (r.fuerte ? `**${r.texto}**` : r.texto)).join("");
+  // Red de seguridad: si al volver a leerlo el texto limpio cambia (signos que se cruzaban, algo
+  // que los botones no dejan hacer pero sí se puede teclear), al cliente va el texto sin ninguna
+  // marca, limpiado hasta que ya no quede ninguna que leer. Nunca un resaltado.
+  if (sinNegrita(out) === sinNegrita(t) && !desmarcarNegrita(out).resaltados.length) return out;
+  let limpio = sinNegrita(t);
+  for (let i = 0; i < 5 && sinNegrita(limpio) !== limpio; i++) limpio = sinNegrita(limpio);
+  return limpio;
 }
 
 /** Un rango [start, end) —en coordenadas del texto LIMPIO— que iba en negrita. */
 export type RangoNegrita = { start: number; end: number };
 
-// Un par de una sola línea (`.` no cruza saltos), el más cercano primero. `\1` cierra con el
-// mismo signo que abrió: `**a == b**` es una negrita con un `==` suelto adentro.
-const PAR_RE = /(\*\*|==)(.+?)\1/g;
+// Un par de una sola línea (`.` no cruza saltos), el más cercano primero. La negrita es la de
+// siempre. El resaltado pide palabras completas y sin espacios en la orilla, para que un `==` del
+// texto normal no cuente: «a == b == c», una liga «?t=AbC==&u=XyZ==» o «===» quedan como están.
+const PAR_RE = /(\*\*)(.+?)\*\*|(?<![=\p{L}\p{N}])(==)(?=[^\s=])(.+?)(?<=[^\s=])==(?![=\p{L}\p{N}])/gu;
 
 /**
  * Quita los marcadores `**` y `==` y devuelve el texto LIMPIO + los rangos en negrita y los
@@ -83,17 +83,19 @@ export function desmarcarNegrita(
   let last = 0;
   const negritas: RangoNegrita[] = [];
   const resaltados: RangoNegrita[] = [];
-  const re = new RegExp(PAR_RE.source, "g");
+  const re = new RegExp(PAR_RE.source, "gu");
   let m: RegExpExecArray | null;
   while ((m = re.exec(s)) !== null) {
-    if (!permitidos.includes(m[1])) { re.lastIndex = m.index + 1; continue; }
+    const signo = m[1] ?? m[3];
+    const contenido = m[2] ?? m[4];
+    if (!permitidos.includes(signo)) { re.lastIndex = m.index + 1; continue; }
     out += s.slice(last, m.index); // texto normal antes del par
     const start = out.length;
-    const dentro = desmarcarNegrita(m[2], permitidos.filter((x) => x !== m![1]));
+    const dentro = desmarcarNegrita(contenido, permitidos.filter((x) => x !== signo));
     for (const r of dentro.negritas) negritas.push({ start: start + r.start, end: start + r.end });
     for (const r of dentro.resaltados) resaltados.push({ start: start + r.start, end: start + r.end });
     out += dentro.texto;
-    (m[1] === "**" ? negritas : resaltados).push({ start, end: out.length });
+    (signo === "**" ? negritas : resaltados).push({ start, end: out.length });
     last = m.index + m[0].length;
   }
   out += s.slice(last);
@@ -103,35 +105,46 @@ export function desmarcarNegrita(
 
 export type SignoMarca = "**" | "==";
 
+/** Qué contestan los botones: el texto nuevo y lo elegido, o por qué no se pudo. */
+export type ResultadoSigno =
+  | { valor: string; inicio: number; fin: number }
+  | { error: "vacio" | "cruza" };
+
 /**
  * Los botones «Negrita» y «Resaltar» de una caja de texto: pone (o quita) el signo alrededor de
  * lo elegido. Sin espacios en las orillas (`** hola**` no sería negrita); varios renglones van
- * cada uno con su par. Si lo elegido ya estaba marcado con ese signo, lo quita. Devuelve el texto
- * nuevo y la selección para dejarla sobre el mismo texto.
+ * cada uno con su par. Si lo elegido ya estaba marcado con ese signo, lo quita.
+ *
+ * Candado: el texto que se lee (sin signos) no puede cambiar. Si poner el signo cruzaría otra
+ * marca, cortaría una palabra a medias (el resaltado pide palabras completas) o dejaría un signo
+ * suelto, contesta `cruza` y no toca nada: así nunca queda un `==` a la vista del cliente.
  */
-export function alternarSigno(
-  valor: string,
-  inicio: number,
-  fin: number,
-  signo: SignoMarca,
-): { valor: string; inicio: number; fin: number } | null {
+export function alternarSigno(valor: string, inicio: number, fin: number, signo: SignoMarca): ResultadoSigno {
   let a = Math.max(0, Math.min(inicio, fin, valor.length));
   let b = Math.min(valor.length, Math.max(inicio, fin));
   while (a < b && /\s/.test(valor[a])) a++;
   while (b > a && /\s/.test(valor[b - 1])) b--;
-  if (b <= a) return null;
+  if (b <= a) return { error: "vacio" };
   const n = signo.length;
-  // Ya marcado por fuera (`**|hola|**`) o por dentro (`|**hola**|`): se quita.
-  if (valor.slice(a - n, a) === signo && valor.slice(b, b + n) === signo && a - n >= 0) {
-    return { valor: valor.slice(0, a - n) + valor.slice(a, b) + valor.slice(b + n), inicio: a - n, fin: b - n };
+  const limpioAntes = sinNegrita(valor);
+  const listo = (nuevo: string, i: number, f: number): ResultadoSigno =>
+    sinNegrita(nuevo) === limpioAntes ? { valor: nuevo, inicio: i, fin: f } : { error: "cruza" };
+  // Ya marcado por fuera (`**|hola|**`): se quita.
+  if (a - n >= 0 && valor.slice(a - n, a) === signo && valor.slice(b, b + n) === signo) {
+    return listo(valor.slice(0, a - n) + valor.slice(a, b) + valor.slice(b + n), a - n, b - n);
   }
   const elegido = valor.slice(a, b);
-  if (elegido.length > 2 * n && elegido.startsWith(signo) && elegido.endsWith(signo) && !elegido.includes("\n")) {
-    const sin = elegido.slice(n, -n);
-    return { valor: valor.slice(0, a) + sin + valor.slice(b), inicio: a, fin: a + sin.length };
+  const lineas = elegido.split("\n");
+  const marcada = (l: string) => {
+    const t = l.trim();
+    return t.length > 2 * n && t.startsWith(signo) && t.endsWith(signo) && !t.slice(n, -n).includes(signo);
+  };
+  // Ya marcado por dentro (`|**hola**|`), en uno o en todos sus renglones: se quita.
+  if (lineas.some((l) => l.trim()) && lineas.every((l) => !l.trim() || marcada(l))) {
+    const sin = lineas.map((l) => (l.trim() ? l.replace(l.trim(), l.trim().slice(n, -n)) : l)).join("\n");
+    return listo(valor.slice(0, a) + sin + valor.slice(b), a, a + sin.length);
   }
-  const marcado = elegido
-    .split("\n")
+  const marcado = lineas
     .map((l) => {
       const t = l.trim();
       if (!t) return l;
@@ -139,7 +152,7 @@ export function alternarSigno(
       return l.slice(0, ini) + signo + t + signo + l.slice(ini + t.length);
     })
     .join("\n");
-  return { valor: valor.slice(0, a) + marcado + valor.slice(b), inicio: a, fin: a + marcado.length };
+  return listo(valor.slice(0, a) + marcado + valor.slice(b), a, a + marcado.length);
 }
 
 /**

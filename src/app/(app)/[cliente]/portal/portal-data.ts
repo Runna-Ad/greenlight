@@ -20,7 +20,9 @@ import { sinResaltado } from "@/lib/negrita";
 
 // El resaltado `==…==` es sólo del equipo (C5): el texto sale al portal ya sin él (la negrita sí va).
 const paraCliente = <T extends Record<string, unknown>>(fila: T): T =>
-  Object.fromEntries(Object.entries(fila).map(([k, v]) => [k, typeof v === "string" ? sinResaltado(v) : v])) as T;
+  Object.fromEntries(
+    Object.entries(fila).map(([k, v]) => [k, typeof v === "string" && !k.endsWith("_url") && !k.endsWith("_id") && k !== "id" ? sinResaltado(v) : v]),
+  ) as T;
 
 // El portal muestra SÓLO lo que ya se envió al cliente: published_at != null (el
 // mismo criterio que Entregas). Su estado ACTUAL puede ser published (en su
@@ -746,7 +748,7 @@ export async function cargarTareaPortal(
       // Cinturón y tirantes: aunque la consulta ya filtra, nada interno pasa de aquí.
       if (!r.de_cliente && !r.para_cliente) continue;
       const lista = porCambio.get(r.comment_id) ?? [];
-      lista!.push({ id: r.id, body: r.body, autor: autorDe(r), createdAt: r.created_at, deCliente: r.de_cliente, paraCliente: r.para_cliente, editado: !!r.edited_at });
+      lista!.push({ id: r.id, body: sinResaltado(r.body), autor: autorDe(r), createdAt: r.created_at, deCliente: r.de_cliente, paraCliente: r.para_cliente, editado: !!r.edited_at });
       porCambio.set(r.comment_id, lista);
     }
     for (const c of enviados) c.respuestas = porCambio.get(c.id) ?? [];

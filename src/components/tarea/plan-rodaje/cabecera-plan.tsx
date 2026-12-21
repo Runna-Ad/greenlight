@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
+import { ATAJO_NEGRITA, BotonesMarca, atajoNegrita } from "@/components/ui/botones-marca";
 import { Textarea } from "@/components/ui/textarea";
 import type { DatosPlan, Locacion, TalentoPlan } from "@/lib/plan-rodaje-data";
 import { MAX_DIRECCION, MAX_TALENTOS, type PlanEditable } from "@/lib/plan-rodaje";
@@ -80,6 +80,7 @@ export function CabeceraPlan({ ideaId, datos, doc, cambiar }: { ideaId: string; 
             value={doc.notas}
             maxLength={4000}
             onKeyDown={(e) => atajoNegrita(e, (notas) => cambiar({ notas }))}
+            aria-keyshortcuts={ATAJO_NEGRITA}
             onChange={(e) => cambiar({ notas: e.target.value })}
             placeholder="Objetos que hay que llevar y ropa de cada talento"
             className="mt-1 min-h-20 text-xs"

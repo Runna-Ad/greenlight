@@ -4,8 +4,8 @@ import { createContext, useContext, type ReactNode } from "react";
 
 /**
  * ¿Se pinta el resaltado `==…==`? Es sólo del equipo (C5, Pedro 2026-12-20, opción 1): el portal
- * ya recibe el texto sin `==` (portal-data lo quita en el servidor), y la «Vista cliente» del
- * equipo lo apaga con este contexto para enseñar lo mismo que ve el cliente.
+ * ya recibe el texto sin `==` (portal-data lo quita en el servidor) y además va envuelto en
+ * <SinResaltado>. El Modo Lectura del equipo SÍ lo pinta: es una vista de trabajo del equipo.
  */
 const ResaltadoVisible = createContext(true);
 

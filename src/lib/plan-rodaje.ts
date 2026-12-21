@@ -252,10 +252,10 @@ export function diferencias(bloques: Bloque[], planos: PlanoAprobado[]): Diferen
     const p = par.get(b.id);
     if (p) {
       if (normalizarDialogo(b.dialogo) !== normalizarDialogo(p.dialogo)) {
-        out.push({ clave: `b:${b.id}`, tipo: "cambio", titulo, mio: b.dialogo.trim(), aprobado: plano(p.dialogo) });
+        out.push({ clave: `b:${b.id}`, tipo: "cambio", titulo, mio: plano(b.dialogo), aprobado: plano(p.dialogo) });
       }
     } else if (normalizarDialogo(b.dialogo)) {
-      out.push({ clave: `b:${b.id}`, tipo: "sobra", titulo, mio: b.dialogo.trim(), aprobado: "" });
+      out.push({ clave: `b:${b.id}`, tipo: "sobra", titulo, mio: plano(b.dialogo), aprobado: "" });
     }
   });
   orden.forEach((p, i) => {
