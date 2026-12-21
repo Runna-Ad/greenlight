@@ -523,11 +523,9 @@ function Plano({
   const [comentando, setComentando] = useState(false);
   const accionRef = useRef<TextoMarcadoRef>(null);
   const comentarioRef = useRef<TextoMarcadoRef>(null);
-  const negrita = () => {
-    if (!accionRef.current?.alternar()) toast("Primero elige con el cursor las palabras de la acción.");
-  };
-  const resaltar = () => {
-    if (!comentarioRef.current?.alternar()) toast("Primero elige con el cursor las palabras del comentario.");
+  // Negrita y resaltado en las dos cajas (C5): cada botón marca lo elegido en SU caja.
+  const marcar = (ref: typeof accionRef, marca: "negrita" | "resaltado", caja: string) => {
+    if (!ref.current?.alternar(marca)) toast(`Primero elige con el cursor las palabras ${caja}.`);
   };
   return (
     <li className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-3">
@@ -537,7 +535,8 @@ function Plano({
             <Texto etiqueta={`Encabezado del plano ${numero}`} valor={bloque.titulo} max={2000} placeholder={`Plano ${numero}`} alCambiar={(titulo) => alCambiar({ titulo })} className="text-xs font-medium uppercase text-foreground" />
           </div>
           <div className="flex shrink-0">
-            <BotonPlano label="Negrita en la acción" numero={numero} Icono={Bold} onClick={negrita} />
+            <BotonPlano label="Negrita en la acción" numero={numero} Icono={Bold} onClick={() => marcar(accionRef, "negrita", "de la acción")} />
+            <BotonPlano label="Resaltar en la acción" numero={numero} Icono={Highlighter} onClick={() => marcar(accionRef, "resaltado", "de la acción")} />
             <BotonPlano label="Subir" numero={numero} Icono={ArrowUp} onClick={alSubir} disabled={primero} />
             <BotonPlano label="Bajar" numero={numero} Icono={ArrowDown} onClick={alBajar} disabled={ultimo} />
             <BotonPlano label="Agregar plano abajo" numero={numero} Icono={Plus} onClick={alAgregar} disabled={lleno} />
@@ -546,7 +545,6 @@ function Plano({
         </div>
         <TextoMarcado
           ref={accionRef}
-          marca="negrita"
           etiqueta={`Acción del plano ${numero}`}
           valor={bloque.accion}
           max={20_000}
@@ -561,7 +559,6 @@ function Plano({
           <>
             <TextoMarcado
               ref={comentarioRef}
-              marca="resaltado"
               etiqueta={`Comentario del plano ${numero}`}
               valor={bloque.comentario}
               max={4000}
@@ -573,7 +570,10 @@ function Plano({
               alSalir={() => setComentando(false)}
               className="min-h-16 min-w-0 flex-1 text-xs text-foreground"
             />
-            <BotonPlano label="Resaltar en el comentario" numero={numero} Icono={Highlighter} onClick={resaltar} />
+            <div className="flex shrink-0 flex-col">
+              <BotonPlano label="Negrita en el comentario" numero={numero} Icono={Bold} onClick={() => marcar(comentarioRef, "negrita", "del comentario")} />
+              <BotonPlano label="Resaltar en el comentario" numero={numero} Icono={Highlighter} onClick={() => marcar(comentarioRef, "resaltado", "del comentario")} />
+            </div>
           </>
         ) : (
           <button

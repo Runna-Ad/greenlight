@@ -29,7 +29,7 @@ export type DatosPdf = {
   notas: string;
   props: string;
   vestuario: string;
-  /** La acción puede traer negritas (`**así**`) y el comentario resaltados (`==así==`). */
+  /** Cualquier texto del plan puede traer negritas (`**así**`) y resaltados (`==así==`). */
   bloques: Pick<Bloque, "titulo" | "accion" | "dialogo" | "comentario">[];
 };
 

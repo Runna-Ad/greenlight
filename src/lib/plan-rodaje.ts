@@ -5,7 +5,7 @@ import { desmarcarNegrita, sinResaltado } from "./negrita.ts";
 import { encabezadoPlano } from "./plantilla.ts";
 import type { ClienteCuentas, Talento } from "./talentos.ts";
 
-// El PDF importa sólo este archivo: las marcas (negrita en la acción, resaltado en el comentario) salen por aquí.
+// El PDF importa sólo este archivo: las marcas (negrita y resaltado) salen por aquí.
 export { leerMarcas, tramosDe, type Tramo } from "./marcas.ts";
 
 /** Antes 4; con la burbuja «+N» de la cabecera caben más (Pedro 2026-12-04). En el PDF van 4 por renglón. */
@@ -122,8 +122,8 @@ const bloqueDe = (p: PlanoAprobado, numero: number, id: string): Bloque => ({
   id,
   origen: p.id,
   titulo: encabezadoPlano(p.titulo, numero),
-  // La acción conserva las negritas del guion (`**así**`); su caja del plan no pinta el
-  // resaltado de Creativo (C5), así que ése no se copia. El diálogo no lleva marcas.
+  // La acción conserva las negritas del guion (`**así**`). El resaltado del guion es una nota de
+  // Creativo y no se copia: en el plan, Producción pone el suyo con el botón. El diálogo no lleva marcas.
   accion: sinResaltado(p.accion ?? "").trim(),
   dialogo: plano(p.dialogo),
   comentario: "",

@@ -3756,6 +3756,21 @@ console.log("\n▶ Negrita y resaltado (lib/negrita, C5)");
     eq(`…y se lee igual en su pantalla: ${roto}`, N.sinResaltado(c), c);
   }
   eq("botón: negrita dentro de un resaltado", N.sinResaltado(N.alternarSigno("==hola mundo==", 2, 6, "**").valor), "**hola** mundo");
+  // El editor del plan (Acción y Comentario con las dos marcas): de rangos a signos y de vuelta.
+  const ida = (t, n, h) => { const v = N.marcarTexto(t, n, h); const d = N.desmarcarNegrita(v); return { v, d }; };
+  const r1 = ida("Red flags de las tarjetas", [{ start: 0, end: 9 }], [{ start: 4, end: 9 }]);
+  eq("plan: negrita por fuera, resaltado por dentro", r1.v, "**Red ==flags==** de las tarjetas");
+  eq("plan: se lee igual de vuelta", JSON.stringify([r1.d.texto, r1.d.negritas, r1.d.resaltados]),
+    JSON.stringify(["Red flags de las tarjetas", [{ start: 0, end: 9 }], [{ start: 4, end: 9 }]]));
+  eq("plan: un resaltado que cruza una negrita se parte bien", ida("abc def", [{ start: 1, end: 2 }], [{ start: 0, end: 3 }]).v, "==a==**==b==**==c== def");
+  eq("plan: media palabra se resalta entera", ida("hola mundo", [], [{ start: 1, end: 3 }]).v, "==hola== mundo");
+  eq("plan: sin espacios en la orilla", ida("hola mundo", [], [{ start: 4, end: 10 }]).v, "hola ==mundo==");
+  eq("plan: varios renglones, renglón por renglón", ida("uno\ndos", [{ start: 0, end: 7 }], [{ start: 0, end: 7 }]).v, "**==uno==**\n**==dos==**");
+  eq("plan: sólo espacios no se resalta", N.ajustarResaltado("a   b", 1, 4), null);
+  for (const [t, n, h] of [["Pídelo ya en DiDi", [{ start: 0, end: 6 }], [{ start: 10, end: 17 }]], ["x == y", [], [{ start: 0, end: 6 }]], ["a\n\nb", [{ start: 0, end: 4 }], [{ start: 0, end: 4 }]]]) {
+    const { d } = ida(t, n, h);
+    eq(`plan: el texto no cambia nunca (${JSON.stringify(t)})`, d.texto, t);
+  }
   const { diffGuion } = await import("../src/lib/hue-diff.ts");
   const p0 = { orden: 1, titulo: "P", accion: "Corre", copy_in: "Pide hoy", cta: null, sfx: null, gfx: null, edicion: null, dialogo: null };
   eq("resaltar no cuenta como edición para H.Ü.E", diffGuion([p0], [{ ...p0, copy_in: "==Pide== hoy" }]).cambios.length, 0);

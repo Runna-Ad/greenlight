@@ -172,3 +172,82 @@ export function unirRangos(a: RangoNegrita[], b: RangoNegrita[]): RangoNegrita[]
   }
   return out;
 }
+
+const LETRA = /[\p{L}\p{N}]/u;
+
+/**
+ * Un resaltado sólo vale en palabras completas y sin espacios en la orilla (si no, `==` no se lee
+ * como marca, ver PAR_RE). Para el editor del plan, que pinta lo elegido sin signos: estira el
+ * rango hasta la palabra entera y le quita los espacios de las orillas. Vacío = nada que resaltar.
+ */
+export function ajustarResaltado(texto: string, start: number, end: number): RangoNegrita | null {
+  let a = Math.max(0, Math.min(start, end));
+  let b = Math.min(texto.length, Math.max(start, end));
+  while (a < b && /\s/.test(texto[a])) a++;
+  while (b > a && /\s/.test(texto[b - 1])) b--;
+  if (b <= a) return null;
+  while (a > 0 && LETRA.test(texto[a - 1]) && LETRA.test(texto[a])) a--;
+  while (b < texto.length && LETRA.test(texto[b]) && LETRA.test(texto[b - 1])) b++;
+  return { start: a, end: b };
+}
+
+/**
+ * Lo contrario de `desmarcarNegrita`: el texto limpio y sus rangos, de vuelta a texto con signos
+ * (el editor del plan guarda así). La negrita va por fuera y el resaltado por dentro; una marca de
+ * varios renglones se escribe renglón por renglón. Si algún resaltado no se podría volver a leer
+ * igual, se guarda sin él (y si ni así, sin marcas): nunca un `==` suelto ni un texto distinto.
+ */
+export function marcarTexto(texto: string, negritas: RangoNegrita[], resaltados: RangoNegrita[]): string {
+  const res = unirRangos([], resaltados.map((r) => ajustarResaltado(texto, r.start, r.end)).filter((r): r is RangoNegrita => !!r));
+  const neg = unirRangos([], negritas.map((r) => ({ start: Math.max(0, r.start), end: Math.min(texto.length, r.end) })));
+  const intentos: [RangoNegrita[], RangoNegrita[]][] = [[neg, res], [neg, []], [[], []]];
+  for (const [n, h] of intentos) {
+    const v = escribir(texto, n, h);
+    const d = desmarcarNegrita(v);
+    if (d.texto === texto && iguales(d.negritas, recortarRenglones(texto, n)) && iguales(d.resaltados, recortarRenglones(texto, h))) return v;
+  }
+  return texto;
+}
+
+function escribir(texto: string, neg: RangoNegrita[], res: RangoNegrita[]): string {
+  const en = (rs: RangoNegrita[], i: number) => rs.some((r) => r.start <= i && i < r.end);
+  let out = "";
+  let i = 0;
+  while (i < texto.length) {
+    if (texto[i] === "\n") { out += "\n"; i++; continue; }
+    // Un tramo en negrita (o sin ella) dentro del mismo renglón; adentro, sus resaltados.
+    const fuerte = en(neg, i);
+    let j = i;
+    while (j < texto.length && texto[j] !== "\n" && en(neg, j) === fuerte) j++;
+    let dentro = "";
+    let k = i;
+    while (k < j) {
+      const h = en(res, k);
+      let m = k;
+      while (m < j && en(res, m) === h) m++;
+      dentro += h ? `==${texto.slice(k, m)}==` : texto.slice(k, m);
+      k = m;
+    }
+    out += fuerte ? `**${dentro}**` : dentro;
+    i = j;
+  }
+  return out;
+}
+
+/** Los rangos como quedan al escribirlos renglón por renglón (sin los saltos), para comparar. */
+function recortarRenglones(texto: string, rs: RangoNegrita[]): RangoNegrita[] {
+  const out: RangoNegrita[] = [];
+  for (const r of rs) {
+    let a = r.start;
+    for (let i = r.start; i <= r.end; i++) {
+      if (i === r.end || texto[i] === "\n") {
+        if (i > a) out.push({ start: a, end: i });
+        a = i + 1;
+      }
+    }
+  }
+  return unirRangos([], out);
+}
+
+const iguales = (x: RangoNegrita[], y: RangoNegrita[]): boolean =>
+  x.length === y.length && x.every((r, i) => r.start === y[i].start && r.end === y[i].end);

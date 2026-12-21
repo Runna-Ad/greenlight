@@ -2,30 +2,32 @@
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from "react";
 
-import { alternarRango, leerMarcas, ponerMarcas, recorrerRangos, tramosDe, type Marca, type Rango } from "@/lib/marcas";
+import { alternarRango, recorrerRangos, type Marca, type Rango } from "@/lib/marcas";
+import { ajustarResaltado, desmarcarNegrita, marcarTexto, partirNegrita } from "@/lib/negrita";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
 /** `alternar` marca o desmarca lo que está elegido; false = no hay nada elegido en este texto. */
-export type TextoMarcadoRef = { alternar: () => boolean };
+export type TextoMarcadoRef = { alternar: (marca: Marca) => boolean };
 
-const ETIQUETA: Record<Marca, string> = { negrita: "strong", resaltado: "mark" };
+/** Lo que hay en el texto: las letras (sin signos) y dónde va cada marca. */
+type Leido = { texto: string; negritas: Rango[]; resaltados: Rango[] };
 
 const escapar = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** El texto guardado (con signos) como HTML: sólo texto, <br> y la etiqueta de la marca. */
-function aHtml(valor: string, marca: Marca): string {
-  const { texto, rangos } = leerMarcas(valor, marca);
-  const tag = ETIQUETA[marca];
-  const html = tramosDe(texto, rangos)
+/** El texto guardado (con signos) como HTML: sólo texto, <br>, <strong> y <mark>. */
+function aHtml(valor: string): string {
+  const runs = partirNegrita(valor);
+  const html = runs
     .map((t) => {
-      const h = escapar(t.texto).replace(/\n/g, "<br>");
-      return t.on ? `<${tag}>${h}</${tag}>` : h;
+      let h = escapar(t.texto).replace(/\n/g, "<br>");
+      if (t.resaltado) h = `<mark>${h}</mark>`;
+      return t.fuerte ? `<strong>${h}</strong>` : h;
     })
     .join("");
   // Un <br> al final de un bloque no se ve: hace falta otro para que el último renglón vacío exista.
-  return texto.endsWith("\n") ? `${html}<br>` : html;
+  return runs.map((r) => r.texto).join("").endsWith("\n") ? `${html}<br>` : html;
 }
 
 const estaMarcado = (n: Node, raiz: Node, marca: Marca): boolean => {
@@ -40,14 +42,17 @@ const estaMarcado = (n: Node, raiz: Node, marca: Marca): boolean => {
 };
 
 /** Lo que hay en pantalla, de vuelta a texto y rangos. `entero` = es el campo completo (no un pedazo). */
-function leerDom(raiz: Node, marca: Marca, entero: boolean): { texto: string; rangos: Rango[] } {
+function leerDom(raiz: Node, entero: boolean): Leido {
   let texto = "";
-  const rangos: Rango[] = [];
+  const negritas: Rango[] = [];
+  const resaltados: Rango[] = [];
   const andar = (n: Node) => {
     if (n.nodeType === Node.TEXT_NODE) {
       const s = n.nodeValue ?? "";
       if (!s) return;
-      if (estaMarcado(n, raiz, marca)) rangos.push({ start: texto.length, end: texto.length + s.length });
+      const r = { start: texto.length, end: texto.length + s.length };
+      if (estaMarcado(n, raiz, "negrita")) negritas.push(r);
+      if (estaMarcado(n, raiz, "resaltado")) resaltados.push({ ...r });
       texto += s;
     } else if (n.nodeName === "BR") {
       texto += "\n";
@@ -67,15 +72,16 @@ function leerDom(raiz: Node, marca: Marca, entero: boolean): { texto: string; ra
     juntar(raiz);
     if (hojas[hojas.length - 1]?.nodeName === "BR") texto = texto.slice(0, -1);
   }
-  return { texto, rangos: rangos.filter((r) => r.start < texto.length) };
+  const dentro = (rs: Rango[]) => rs.filter((r) => r.start < texto.length).map((r) => ({ start: r.start, end: Math.min(r.end, texto.length) }));
+  return { texto, negritas: dentro(negritas), resaltados: dentro(resaltados) };
 }
 
 /** En qué letra del texto cae un punto de la selección. */
-function indice(raiz: HTMLElement, nodo: Node, offset: number, marca: Marca): number {
+function indice(raiz: HTMLElement, nodo: Node, offset: number): number {
   const r = document.createRange();
   r.setStart(raiz, 0);
   r.setEnd(nodo, offset);
-  return leerDom(r.cloneContents(), marca, false).texto.length;
+  return leerDom(r.cloneContents(), false).texto.length;
 }
 
 /** El punto del DOM donde cae la letra `k`. */
@@ -104,22 +110,22 @@ function elegir(raiz: HTMLElement, a: number, b: number) {
 }
 
 /** Dónde está la selección, si está toda dentro de este texto. */
-function seleccion(raiz: HTMLElement, marca: Marca): { a: number; b: number } | null {
+function seleccion(raiz: HTMLElement): { a: number; b: number } | null {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return null;
   const r = sel.getRangeAt(0);
   if (!raiz.contains(r.startContainer) || !raiz.contains(r.endContainer)) return null;
-  return { a: indice(raiz, r.startContainer, r.startOffset, marca), b: indice(raiz, r.endContainer, r.endOffset, marca) };
+  return { a: indice(raiz, r.startContainer, r.startOffset), b: indice(raiz, r.endContainer, r.endOffset) };
 }
 
 /**
- * Un texto del plan donde se pueden marcar palabras: negrita en la acción, resaltado en el
- * comentario. Lo que se ve es lo que sale en el PDF; se guarda como texto con signos (`**` o `==`).
+ * Un texto del plan donde se pueden marcar palabras con negrita y resaltado (C5: las dos en la
+ * acción y en el comentario). Lo que se ve es lo que sale en el PDF; se guarda como texto con
+ * signos (`**` y `==`, la misma regla que el resto de Greenlight, ver lib/negrita).
  * El navegador escribe directo en el <div>; React sólo lo vuelve a pintar cuando el valor llega de fuera.
  */
 export function TextoMarcado({
   ref,
-  marca,
   etiqueta,
   valor,
   max,
@@ -131,7 +137,6 @@ export function TextoMarcado({
   className,
 }: {
   ref?: Ref<TextoMarcadoRef>;
-  marca: Marca;
   etiqueta: string;
   valor: string;
   max: number;
@@ -144,11 +149,11 @@ export function TextoMarcado({
 }) {
   const el = useRef<HTMLDivElement>(null);
   // El HTML del primer render (también en el servidor). Después manda el DOM: React no lo vuelve a tocar.
-  const [inicial] = useState(() => ({ __html: aHtml(valor, marca) }));
+  const [inicial] = useState(() => ({ __html: aHtml(valor) }));
   const ultimo = useRef(valor);
 
   const pintar = (v: string) => {
-    if (el.current) el.current.innerHTML = aHtml(v, marca);
+    if (el.current) el.current.innerHTML = aHtml(v);
   };
 
   // Llegó otro valor de fuera (deshacer, revisión de diálogos): se pinta. Lo que uno mismo escribe, no.
@@ -156,8 +161,7 @@ export function TextoMarcado({
     if (valor === ultimo.current) return;
     ultimo.current = valor;
     pintar(valor);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `pintar` sólo usa el ref y la marca
-  }, [valor, marca]);
+  }, [valor]);
 
   useEffect(() => {
     if (enfocar) el.current?.focus();
@@ -170,29 +174,39 @@ export function TextoMarcado({
     alCambiar(v);
   };
 
-  /** Deja el DOM y el valor con `texto` y `rangos`, y el cursor de `a` a `b`. */
-  const poner = (texto: string, rangos: Rango[], a: number, b: number) => {
+  /** Deja el DOM y el valor con el texto y sus marcas, y el cursor de `a` a `b`. */
+  const poner = ({ texto, negritas, resaltados }: Leido, a: number, b: number) => {
     const raiz = el.current;
     if (!raiz) return;
-    const v = ponerMarcas(texto, rangos, marca);
+    const v = marcarTexto(texto, negritas, resaltados);
     if (v.length > max) {
       toast.error("Ese texto ya no cabe: es demasiado largo.");
       return;
     }
     pintar(v);
     // Signos escritos a mano («**así**») se vuelven marca al repintar y el texto se acorta: el cursor se recorre.
-    const largo = leerMarcas(v, marca).texto.length;
+    const largo = desmarcarNegrita(v).texto.length;
     const menos = texto.length - largo;
     elegir(raiz, Math.max(0, Math.min(a - menos, largo)), Math.max(0, Math.min(b - menos, largo)));
     avisar(v);
   };
 
-  const alternar = (): boolean => {
+  const alternar = (marca: Marca): boolean => {
     const raiz = el.current;
-    const s = raiz && seleccion(raiz, marca);
+    const s = raiz && seleccion(raiz);
     if (!raiz || !s || s.a === s.b) return false;
-    const { texto, rangos } = leerDom(raiz, marca, true);
-    poner(texto, alternarRango(rangos, s.a, s.b, texto.length), Math.min(s.a, s.b), Math.max(s.a, s.b));
+    const leido = leerDom(raiz, true);
+    let a = Math.min(s.a, s.b);
+    let b = Math.max(s.a, s.b);
+    if (marca === "negrita") {
+      poner({ ...leido, negritas: alternarRango(leido.negritas, a, b, leido.texto.length) }, a, b);
+      return true;
+    }
+    // El resaltado va en palabras completas: lo elegido se estira a la palabra entera.
+    const r = ajustarResaltado(leido.texto, a, b);
+    if (!r) return false;
+    ({ start: a, end: b } = r);
+    poner({ ...leido, resaltados: alternarRango(leido.resaltados, a, b, leido.texto.length) }, a, b);
     return true;
   };
   useImperativeHandle(ref, () => ({ alternar }));
@@ -200,10 +214,10 @@ export function TextoMarcado({
   const alEscribir = () => {
     const raiz = el.current;
     if (!raiz) return;
-    const { texto, rangos } = leerDom(raiz, marca, true);
+    const { texto, negritas, resaltados } = leerDom(raiz, true);
     // Vacío de verdad (sin el <br> que deja el navegador): así vuelve a salir el texto de ayuda.
     if (!texto) raiz.replaceChildren();
-    const v = ponerMarcas(texto, rangos, marca);
+    const v = marcarTexto(texto, negritas, resaltados);
     if (v.length > max) {
       // Como el tope de una caja normal: lo que no cabe no entra (el servidor tampoco lo guardaría).
       pintar(ultimo.current);
@@ -217,16 +231,24 @@ export function TextoMarcado({
   /** Cambia lo elegido por `nuevo` (pegar, o el salto de renglón). Lo que no cabe en `max` no entra. */
   const insertar = (nuevo: string) => {
     const raiz = el.current;
-    const s = raiz && seleccion(raiz, marca);
+    const s = raiz && seleccion(raiz);
     if (!raiz || !s) return;
     const a = Math.min(s.a, s.b);
     const b = Math.max(s.a, s.b);
-    const actual = leerDom(raiz, marca, true);
+    const actual = leerDom(raiz, true);
     // El tope cuenta el texto CON sus signos, igual que el servidor.
-    const usado = ponerMarcas(actual.texto, actual.rangos, marca).length - (b - a);
+    const usado = marcarTexto(actual.texto, actual.negritas, actual.resaltados).length - (b - a);
     const cabe = nuevo.slice(0, Math.max(0, max - usado));
     if (!cabe && a === b) return;
-    poner(actual.texto.slice(0, a) + cabe + actual.texto.slice(b), recorrerRangos(actual.rangos, a, b, cabe.length), a + cabe.length, a + cabe.length);
+    poner(
+      {
+        texto: actual.texto.slice(0, a) + cabe + actual.texto.slice(b),
+        negritas: recorrerRangos(actual.negritas, a, b, cabe.length),
+        resaltados: recorrerRangos(actual.resaltados, a, b, cabe.length),
+      },
+      a + cabe.length,
+      a + cabe.length,
+    );
   };
 
   const alTeclear = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -243,7 +265,7 @@ export function TextoMarcado({
     if (k === "b" || k === "i" || k === "u") {
       // El formato del navegador (cursiva, subrayado) no se guarda: no se deja poner.
       e.preventDefault();
-      if (k === "b" && marca === "negrita") alternar();
+      if (k === "b") alternar("negrita");
     }
   };
 
