@@ -3731,10 +3731,15 @@ console.log("\n▶ Mis avisos del cliente (lib/avisos-modo, F5)");
   eq("encendido pero ninguno de los dos: apagado", M.modoDe(true, false, false), "apagado");
   const f = M.filasDeModos({ email: "paquete", slack: "apagado" });
   eq("correo por paquete, Slack apagado: interruptores", JSON.stringify(f.perfil), JSON.stringify({ notify_email: true, notify_slack: false }));
-  eq("…filas de preferencia", JSON.stringify(f.prefs), JSON.stringify([
-    { event_type: "ready_for_review", email: false, slack: false },
+  eq("…filas de preferencia (Slack apagado no toca las suyas: sin filas, las de siempre)", JSON.stringify(f.prefs), JSON.stringify([
+    { event_type: "ready_for_review", email: false, slack: true },
     { event_type: "paquete_para_revisar", email: true, slack: false },
   ]));
+  const antes = { pieza: { email: false, slack: false }, paquete: { email: true, slack: true } };
+  const off = M.filasDeModos({ email: "apagado", slack: "pieza" }, antes);
+  eq("apagar el correo deja sus filas como estaban", JSON.stringify(off.prefs.map((p) => p.email)), JSON.stringify([false, true]));
+  eq("…y si Admin lo vuelve a encender regresa a paquete", M.modoDe(true, off.prefs[0].email, off.prefs[1].email), "paquete");
+  eq("…mientras tanto se lee apagado", M.modoDe(off.perfil.notify_email, off.prefs[0].email, off.prefs[1].email), "apagado");
   const g = M.filasDeModos({ email: "pieza", slack: "paquete" });
   eq("cada canal por su lado", JSON.stringify(g.prefs.map((p) => [p.email, p.slack])), JSON.stringify([[true, false], [false, true]]));
   for (const m of ["pieza", "paquete", "apagado"]) {

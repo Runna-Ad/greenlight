@@ -31,16 +31,31 @@ export function modoDe(encendido: boolean, pieza: boolean | undefined, paquete: 
   return "pieza";
 }
 
-/** Lo que se guarda para los dos canales a la vez: el interruptor de cada uno y las dos filas de preferencia. */
-export function filasDeModos(m: MisAvisos): {
+/** Lo guardado hoy en las dos filas (para no tocar las de un canal que se apaga). */
+export type PrefsAviso = { pieza?: { email: boolean; slack: boolean }; paquete?: { email: boolean; slack: boolean } };
+
+/**
+ * Lo que se guarda para los dos canales a la vez: el interruptor de cada uno y las dos filas de
+ * preferencia. Un canal «apagado» sólo baja su interruptor y deja sus filas como estaban: si un
+ * admin lo vuelve a encender en Admin › Notificaciones, regresa a lo que la persona tenía.
+ */
+export function filasDeModos(m: MisAvisos, antes: PrefsAviso = {}): {
   perfil: { notify_email: boolean; notify_slack: boolean };
   prefs: { event_type: string; email: boolean; slack: boolean }[];
 } {
   return {
     perfil: { notify_email: m.email !== "apagado", notify_slack: m.slack !== "apagado" },
     prefs: [
-      { event_type: EVENTO_PIEZA, email: m.email === "pieza", slack: m.slack === "pieza" },
-      { event_type: EVENTO_PAQUETE, email: m.email === "paquete", slack: m.slack === "paquete" },
+      {
+        event_type: EVENTO_PIEZA,
+        email: m.email === "apagado" ? antes.pieza?.email ?? true : m.email === "pieza",
+        slack: m.slack === "apagado" ? antes.pieza?.slack ?? true : m.slack === "pieza",
+      },
+      {
+        event_type: EVENTO_PAQUETE,
+        email: m.email === "apagado" ? antes.paquete?.email ?? false : m.email === "paquete",
+        slack: m.slack === "apagado" ? antes.paquete?.slack ?? false : m.slack === "paquete",
+      },
     ],
   };
 }

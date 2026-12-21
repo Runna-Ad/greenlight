@@ -5529,7 +5529,7 @@ console.log("\n▶ 0132 — Mis avisos del cliente: paquete completo");
   const a1 = await avisos(porPaquete);
   eq("la última pieza del paquete avisa UNA vez a quien eligió paquete", a1.length, 1);
   eq("…con el paquete en el título", a1[0]?.title, "Paquete completo para tu revisión: LT 0132");
-  eq("…cuántas son", a1[0]?.body, "Brief 21/12. Sus 3 piezas ya están en tu portal.");
+  eq("…cuántas son", a1[0]?.body, "Brief 21/12. Las 3 piezas ya están en tu portal.");
   eq("…la liga abre su portal", a1[0]?.url, `/${await scalar(`select slug from produccion.clients where id=$1`, [DIDI])}/portal`);
   eq("…de la entidad paquete", `${a1[0]?.entity_type}:${a1[0]?.entity_id}`, `paquete:${P}`);
   eq("…por la campana, el correo y Slack", (await q(`select channel::text || ':' || status as c from produccion.notification_deliveries where notification_id=$1 order by 1`, [a1[0]?.id])).map((r) => r.c).join(" "),
@@ -5544,7 +5544,7 @@ console.log("\n▶ 0132 — Mis avisos del cliente: paquete completo");
   await forzar(i2, "published");
   const a2 = await avisos(porPaquete);
   eq("cuando todas vuelven a estar con él avisa otra vez", a2.length, 2);
-  eq("…y dice cuántas esperan y cuántas aprobó", a2[1]?.body, "Brief 21/12. 2 de sus 3 piezas esperan tu revisión; la otra ya la aprobaste.");
+  eq("…y dice cuántas esperan y cuántas aprobó", a2[1]?.body, "Brief 21/12. 2 de las 3 piezas esperan tu revisión; la otra ya la aprobaste.");
 
   // Varias enviadas en la misma operación: un solo aviso.
   await forzar(i2, "in_corrections");
@@ -5565,17 +5565,41 @@ console.log("\n▶ 0132 — Mis avisos del cliente: paquete completo");
   await forzar(i4, "published");
   eq("una en la papelera no frena el paquete", (await avisos(porPaquete)).length, 4);
 
+  // La única que faltaba se va a la Papelera: el paquete queda completo.
+  const i6 = await idea(7), i7 = await idea(8);
+  await forzar(i6, "published");
+  eq("con una pendiente no avisa", (await avisos(porPaquete)).length, 4);
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [i7]);
+  eq("borrar la única que faltaba avisa", (await avisos(porPaquete)).length, 5);
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [i6]);
+  eq("borrar una que ya tenía no avisa", (await avisos(porPaquete)).length, 5);
+
+  // Con el correo apagado y Slack sin elegir paquete, no hay a dónde avisar.
+  await db.query(`update produccion.profiles set notify_email=false where id=$1`, [porPaquete]);
+  const i8 = await idea(9);
+  await forzar(i8, "published");
+  eq("canal apagado: no recibe el del paquete", (await avisos(porPaquete)).length, 5);
+  await db.query(`update produccion.profiles set notify_email=true where id=$1`, [porPaquete]);
+  await db.query(`update produccion.ideas set deleted_at=now() where id=$1`, [i8]);
+
+  // Un paquete de otra empresa (dato roto): nada.
+  const OTRA = await scalar(`insert into produccion.clients (name, slug) values ('Otra 0132','otra-0132') returning id`);
+  const PO = await scalar(`insert into produccion.paquetes (client_id, brief_date, nombre) values ($1,'2026-12-21','AJENO 0132') returning id`, [OTRA]);
+  const rota = await idea(10, PO);
+  await forzar(rota, "published");
+  eq("un paquete de otra empresa no avisa", (await avisos(porPaquete)).length, 5);
+
   // Sin paquete: la pieza es su propio paquete.
   const suelta = await idea(6, null);
   await forzar(suelta, "published");
   const a5 = await avisos(porPaquete);
-  eq("una pieza sin paquete avisa sola", `${a5.length}:${a5[4]?.entity_type}:${a5[4]?.entity_id}`, `5:idea:${suelta}`);
+  eq("una pieza sin paquete avisa sola", `${a5.length}:${a5[5]?.entity_type}:${a5[5]?.entity_id}`, `6:idea:${suelta}`);
 
   // Un cliente desactivado o de otra empresa no recibe.
   await db.query(`update produccion.profiles set active=false where id=$1`, [porPaquete]);
   await forzar(suelta, "in_corrections");
   await forzar(suelta, "published");
-  eq("desactivado no recibe", (await avisos(porPaquete)).length, 5);
+  eq("desactivado no recibe", (await avisos(porPaquete)).length, 6);
   eq("ningún aviso falló en silencio", Number(await scalar(
     `select count(*) from produccion.activity_log where verb='notify_failed' and payload->>'aviso'='paquete_para_revisar'`)), 0);
   eq("anon no puede llamar la función", await scalar(`select has_function_privilege('anon', 'produccion.avisar_cliente_paquete()', 'execute')`), false);
@@ -5593,8 +5617,9 @@ console.log("\n▶ 0132 — Mis avisos del cliente: paquete completo");
         and p.id not in ($1,$2,$3)`, [porPaquete, porPieza, sinFilas])), 0);
 
   await db.query(`delete from produccion.ideas where brief_id=$1`, [B]);
-  await db.query(`delete from produccion.paquetes where id=$1`, [P]);
+  await db.query(`delete from produccion.paquetes where id = any($1::uuid[])`, [[P, PO]]);
   await db.query(`delete from produccion.idea_families where id=$1`, [F]);
+  await db.query(`delete from produccion.clients where id=$1`, [OTRA]);
   await db.query(`delete from produccion.briefs where id=$1`, [B]);
   await db.query(`delete from produccion.profiles where email like 'cliente0%@didi.mx'`);
 }

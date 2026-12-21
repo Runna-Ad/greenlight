@@ -6,6 +6,7 @@ import { getViewAs } from "@/lib/view-as";
 import { getSoyId } from "@/lib/soy";
 import { getCurrentUser } from "@/lib/identity";
 import { EVENTOS_VALIDOS, SCOPES_VALIDOS, type MisPrefs } from "@/lib/notif-eventos";
+import { CLIENT_TYPES } from "@/lib/notif-routing";
 import { canAdmin, canAssignAdmins } from "@/lib/roles";
 import { ESTADOS_ACTIVOS } from "@/lib/workload";
 import { slugify } from "@/lib/slug";
@@ -315,6 +316,8 @@ export async function guardarPrefEvento(eventType: string, email: boolean): Prom
   const u = await getCurrentUser();
   if (!u) return { ok: false, error: "Inicia sesión para editar tus notificaciones." };
   if (!EVENTOS_VALIDOS.has(eventType)) return { ok: false, error: "Evento no válido." };
+  // Los avisos del cliente se eligen en «Mis avisos», con correo y Slack por separado (F5).
+  if (CLIENT_TYPES.has(eventType)) return { ok: false, error: "Esos avisos se cambian en «Mis avisos», en tu menú de cuenta." };
   const { error } = await supabaseAdmin()
     .from("notification_prefs")
     .upsert(

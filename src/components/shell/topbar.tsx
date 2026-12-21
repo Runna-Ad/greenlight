@@ -119,7 +119,7 @@ export function Topbar({
           </DropdownMenuContent>
         </DropdownMenu>
         {role === "client" && <CambiarContrasena open={cambiarClave} onOpenChange={setCambiarClave} />}
-        {role === "client" && <MisAvisosDialog open={misAvisos} onOpenChange={setMisAvisos} />}
+        {role === "client" && misAvisos && <MisAvisosDialog open onOpenChange={setMisAvisos} />}
       </div>
     </header>
   );

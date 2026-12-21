@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 /**
  * «Mis avisos» del CLIENTE, desde su menú de cuenta (F5, equipo 2026-12-20): por correo y por
  * Slack, cada pieza, el paquete completo o nada. La campana de su portal no cambia.
+ * Se monta sólo mientras está abierto (topbar): cada vez que se abre lee lo guardado desde cero.
  */
 export function MisAvisosDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [cargado, setCargado] = useState<{ modos: MisAvisos; correo: string | null; slackConectado: boolean } | null>(null);
@@ -23,7 +24,6 @@ export function MisAvisosDialog({ open, onOpenChange }: { open: boolean; onOpenC
   useEffect(() => {
     if (!open) return;
     let vivo = true;
-    setError(null);
     leerMisAvisos()
       .then((r) => {
         if (!vivo) return;
@@ -53,7 +53,7 @@ export function MisAvisosDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   return (
     <Dialog open={open} onOpenChange={(v) => !guardando && onOpenChange(v)}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Mis avisos</DialogTitle>
           <DialogDescription>

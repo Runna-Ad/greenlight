@@ -9,6 +9,11 @@
 -- La columna `email` de notification_prefs es la del correo y `slack` la de Slack. La campana
 -- sigue avisando cada pieza a todos.
 --
+-- REVERTIR (en una migración nueva, no a mano): 1) quitar el trigger y la función;
+-- 2) a quien eligió «Paquete completo», encender otra vez 'ready_for_review' (email y slack) y
+-- borrar sus filas 'paquete_para_revisar'; 3) marcar 'skipped' las entregas pendientes de ese
+-- tipo. La copia de datos y la semilla pueden quedarse: el código viejo no lee `slack`.
+--
 -- Sólo agrega: una función, su trigger y una copia de datos. El código en vivo no lee
 -- 'paquete_para_revisar' (sólo quien elige «Paquete completo» lo recibe, y nadie puede elegirlo
 -- hasta que salga el código nuevo).
@@ -63,8 +68,9 @@ begin
 end $$;
 
 -- «Paquete completo para tu revisión»: cuando sale al cliente la última pieza viva del paquete
--- (todas las demás ya las tiene: por revisar o aprobadas). Si alguna regresa con cambios, avisa
--- otra vez cuando todas vuelven a estar con él. Una pieza sin paquete cuenta como paquete de una.
+-- (todas las demás ya las tiene: por revisar o aprobadas), o cuando la única que faltaba se va a
+-- la Papelera. Si alguna regresa con cambios, avisa otra vez cuando todas vuelven a estar con él.
+-- Una pieza sin paquete cuenta como paquete de una.
 create or replace function produccion.avisar_cliente_paquete()
 returns trigger
 language plpgsql
@@ -103,16 +109,18 @@ begin
       if v_fuera > 0 or v_revisar = 0 then return null; end if;
 
       select 'Paquete completo para tu revisión: ' || p.nombre,
-             'Brief ' || to_char(p.brief_date, 'DD/MM') || '. '
-               || case when v_total = 1 then 'Su pieza ya está en tu portal.'
-                       when v_revisar = v_total then 'Sus ' || v_total || ' piezas ya están en tu portal.'
-                       else v_revisar || ' de sus ' || v_total || ' piezas '
+             coalesce('Brief ' || to_char(p.brief_date, 'DD/MM') || '. ', '')
+               || case when v_total = 1 then 'La pieza ya está en tu portal.'
+                       when v_revisar = v_total then 'Las ' || v_total || ' piezas ya están en tu portal.'
+                       else v_revisar || ' de las ' || v_total || ' piezas '
                             || case when v_revisar = 1 then 'espera' else 'esperan' end
                             || ' tu revisión; '
                             || case when v_total - v_revisar = 1 then 'la otra ya la aprobaste.' else 'las demás ya las aprobaste.' end
                   end
         into v_titulo, v_body
-        from produccion.paquetes p where p.id = new.paquete_id;
+        from produccion.paquetes p where p.id = new.paquete_id and p.client_id = v_client;
+      -- Un paquete de otra empresa (dato roto): no se avisa nada.
+      if v_titulo is null then return null; end if;
       v_entidad := 'paquete';
       v_id := new.paquete_id;
     else
@@ -126,10 +134,10 @@ begin
       select p.id as profile_id
         from produccion.profiles p
        where p.role = 'client' and p.active and p.client_id = v_client
-         -- Sólo quien eligió «Paquete completo» en algún canal.
+         -- Sólo quien eligió «Paquete completo» en algún canal que tiene encendido.
          and exists (select 1 from produccion.notification_prefs np
                       where np.profile_id = p.id and np.event_type = 'paquete_para_revisar'
-                        and (np.email or np.slack))
+                        and ((np.email and p.notify_email) or (np.slack and p.notify_slack)))
          -- Varias piezas enviadas en la misma operación: un solo aviso.
          and not exists (select 1 from produccion.notifications n
                           where n.recipient_id = p.id and n.type = 'paquete_para_revisar'
@@ -154,7 +162,13 @@ begin
 end $$;
 revoke all on function produccion.avisar_cliente_paquete() from public, anon, authenticated;
 
+drop trigger if exists ideas_cliente_paquete_au on produccion.ideas;
 create trigger ideas_cliente_paquete_au
-  after update of status on produccion.ideas
-  for each row when (new.status = 'published' and old.status is distinct from 'published' and new.deleted_at is null)
+  after update of status, deleted_at on produccion.ideas
+  for each row when (
+    -- La pieza sale al cliente…
+    (new.status = 'published' and old.status is distinct from 'published' and new.deleted_at is null)
+    -- … o la única que faltaba del paquete se va a la Papelera.
+    or (new.paquete_id is not null and new.deleted_at is not null and old.deleted_at is null
+        and new.status not in ('published', 'delivered')))
   execute function produccion.avisar_cliente_paquete();

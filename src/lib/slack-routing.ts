@@ -1,7 +1,8 @@
 // Lógica PURA del bot de Slack «Greenlight» (sin server, testeable).
 // Mismas compuertas que el correo (notif-routing): el EVENTO le toca a la persona y la
-// persona tiene Slack encendido. Slack sigue la MISMA elección por evento que el correo
-// (Mi perfil ▸ «Qué me llega por correo y Slack»): no hay una segunda matriz que mantener.
+// persona tiene Slack encendido. Para el EQUIPO, Slack sigue la misma elección por evento que el
+// correo (Mi perfil, columna `email`). El CLIENTE elige cada canal aparte en «Mis avisos» (F5):
+// en sus avisos manda la columna `slack` (notif-slack.ts).
 
 import { tipoEmailea } from "./notif-routing.ts";
 
@@ -28,7 +29,7 @@ export function decisionSlack(args: {
   notifySlack: boolean;
   slackUserId: string | null | undefined;
   email: string | null | undefined;
-  /** Preferencia por-evento de la persona (notification_prefs.email). undefined = sin fila → default. */
+  /** Preferencia por-evento de la persona (equipo: notification_prefs.email; cliente: .slack). undefined = sin fila → default. */
   eventPref?: boolean | null;
   /** El aviso es de una tarea SUYA (recipient_member_id lleno): siempre le llega. */
   esMiTarea?: boolean;

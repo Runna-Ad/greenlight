@@ -6,6 +6,13 @@ import {
   EVENTO_PAQUETE, EVENTO_PIEZA, esModoAviso, filasDeModos, modoDe, type MisAvisos,
 } from "@/lib/avisos-modo";
 
+type FilaPref = { event_type: string; email: boolean; slack: boolean };
+
+/** Las dos filas de preferencia de la persona (la del aviso por pieza y la del paquete). */
+const leerFilas = (userId: string) =>
+  supabaseAdmin().from("notification_prefs").select("event_type, email, slack").eq("profile_id", userId)
+    .in("event_type", [EVENTO_PIEZA, EVENTO_PAQUETE]).returns<FilaPref[]>();
+
 export type LeerMisAvisos =
   | { ok: true; modos: MisAvisos; correo: string | null; slackConectado: boolean }
   | { ok: false; error: string };
@@ -24,8 +31,7 @@ export async function leerMisAvisos(): Promise<LeerMisAvisos> {
   const [perfil, prefs, slack] = await Promise.all([
     db.from("profiles").select("email, notify_email, notify_slack").eq("id", yo.userId)
       .maybeSingle<{ email: string | null; notify_email: boolean; notify_slack: boolean }>(),
-    db.from("notification_prefs").select("event_type, email, slack").eq("profile_id", yo.userId)
-      .in("event_type", [EVENTO_PIEZA, EVENTO_PAQUETE]).returns<{ event_type: string; email: boolean; slack: boolean }[]>(),
+    leerFilas(yo.userId),
     db.from("slack_conexiones").select("id", { count: "exact", head: true }).eq("client_id", yo.clientId).eq("active", true),
   ]);
   const error = perfil.error ?? prefs.error ?? slack.error;
@@ -52,11 +58,20 @@ export async function guardarMisAvisos(entrada: MisAvisos): Promise<{ ok: true }
   const yo = await getCurrentUser();
   if (!yo) return { ok: false, error: "Tu sesión venció. Vuelve a entrar." };
   if (yo.role !== "client" || !yo.clientId) return { ok: false, error: "Esto es para las cuentas de cliente." };
-  const { perfil, prefs } = filasDeModos({ email: entrada.email, slack: entrada.slack });
   const db = supabaseAdmin();
+  const actuales = await leerFilas(yo.userId);
+  if (actuales.error) {
+    console.error("[mis-avisos] no se pudieron leer:", actuales.error.message);
+    return { ok: false, error: "No se pudieron guardar tus avisos. Intenta de nuevo." };
+  }
+  const fila = (evento: string) => actuales.data?.find((r) => r.event_type === evento);
+  const { perfil, prefs } = filasDeModos(
+    { email: entrada.email, slack: entrada.slack },
+    { pieza: fila(EVENTO_PIEZA), paquete: fila(EVENTO_PAQUETE) },
+  );
   const ahora = new Date().toISOString();
-  // Primero las preferencias y después el interruptor: si lo segundo falla, la persona sigue
-  // recibiendo por donde ya recibía (nunca queda callada por un guardado a medias).
+  // Primero las preferencias y después el interruptor. Un canal que se apaga no toca sus filas:
+  // si lo segundo falla, ese canal sigue avisando como antes.
   const { error: e1 } = await db.from("notification_prefs").upsert(
     prefs.map((p) => ({ profile_id: yo.userId, ...p, updated_at: ahora })),
     { onConflict: "profile_id,event_type" },
