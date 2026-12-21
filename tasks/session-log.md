@@ -3984,3 +3984,10 @@ LIVE 2026-11-20: «Ship it» from Pedro; main d380d76, deploy dpl_J4GXeJ3mFTev4s
 - Prueba del portal con un brief desechable de Quiksilver, ya en la Papelera, 0 avisos. Lección: el botón «Borrar brief» manda Slack a los admins si una tarea ya está en el portal.
 - Decisiones: C5 opción 1, el cliente no ve el resaltado.
 - Siguiente: F5 (avisos del cliente por tarea o por paquete, correo y Slack aparte; necesita migración), luego C5.
+
+## 2026-12-21 · F5 «Mis avisos» del cliente en vivo
+- Qué cambió: en el menú de su cuenta el cliente elige, para correo y para Slack por separado, «Cada pieza», «Paquete completo» o «Apagado». El aviso de paquete completo sale cuando la última pieza viva del paquete ya está en su portal (o la única que faltaba se va a la Papelera), y otra vez si regresan tras cambios. La campana sigue avisando cada pieza. Apagar un canal deja guardada la elección: si Admin lo enciende, vuelve.
+- 0132 aplicada con «Apply 0132»; main 81ab544 en vivo con «Ship it» (dpl_DN6PogJqSdYvVWuAJQ2mHjzcyDeN); rollback dpl_AJDF8TfjsGHpWY6p7fZx6yxfCZBX.
+- Probado en la preview con una cuenta de cliente de prueba de Quiksilver que creó Pedro; ya desactivada. Las revisiones encontraron dos huecos (pieza borrada al final, Apagado contra el interruptor de Admin), arreglados antes de aplicar.
+- Hallazgo: la semilla en vivo creaba clientes nuevos con Slack apagado por pieza; 0132 lo corrige.
+- Siguiente: C5 (negritas y resaltado en todos los campos de texto; el cliente sólo ve negritas).
